@@ -7,8 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 1.0.1)'
+        description: 'Display version (e.g. 1.0.3)'
         required: true
+        type: string
+      build_version:
+        description: 'Optional Apple-style build version (e.g. 26A105). Leave blank to auto-generate.'
+        required: false
         type: string
 
 permissions:
@@ -38,9 +42,20 @@ jobs:
           if ("${{ github.event_name }}" -eq "workflow_dispatch") {
             $ver = "${{ inputs.version }}".Trim().TrimStart('v', 'V')
             $tag = "v$ver"
+            $buildVer = "${{ inputs.build_version }}".Trim()
           } else {
             $tag = "${{ github.ref_name }}"
             $ver = $tag.TrimStart('v', 'V')
+            $buildVer = ""
+          }
+
+          if ([string]::IsNullOrWhiteSpace($buildVer)) {
+            $parts = $ver.Split('.')
+            $minorIdx = if ($parts.Length -ge 2) { [int]$parts[1] } else { 0 }
+            $trainLetter = [char]([int][char]'A' + ($minorIdx % 26))
+            $yy = (Get-Date).ToUniversalTime().ToString("yy")
+            $runNum = 100 + [int]"${{ github.run_number }}"
+            $buildVer = "$yy$trainLetter$runNum"
           }
 
           $prevTag = ""
@@ -55,13 +70,14 @@ jobs:
           }
 
           if ([string]::IsNullOrWhiteSpace($notes)) {
-            $notes = "FishZeta $tag"
+            $notes = "FishZeta $tag ($buildVer)"
           }
 
           $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
           [System.IO.File]::WriteAllText($notesFile, $notes, [System.Text.UTF8Encoding]::new($false))
 
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "build_version=$buildVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "notes_file=$notesFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
@@ -70,6 +86,7 @@ jobs:
         run: |
           & .\scripts\Publish-Release.ps1 `
             -Version "${{ steps.meta.outputs.version }}" `
+            -BuildVersion "${{ steps.meta.outputs.build_version }}" `
             -Repo "${{ github.repository }}" `
             -ReleaseNotesFile "${{ steps.meta.outputs.notes_file }}"
 
@@ -79,6 +96,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
+          $buildVer = "${{ steps.meta.outputs.build_version }}"
           $zip = "artifacts/release/FishZeta-$tag-win-x64.zip"
           $manifest = "artifacts/release/update-manifest.json"
           $notes = "artifacts/release/release-notes.md"
@@ -89,6 +107,6 @@ jobs:
           } else {
             gh release create $tag $zip $manifest `
               --repo "${{ github.repository }}" `
-              --title "FishZeta $tag" `
+              --title "FishZeta $tag ($buildVer)" `
               --notes-file $notes
           }

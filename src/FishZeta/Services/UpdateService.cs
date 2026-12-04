@@ -24,6 +24,7 @@ public sealed record UpdateStageResult(
 public interface IUpdateService
 {
     Version CurrentVersion { get; }
+    AppVersionInfo CurrentVersionInfo { get; }
     UpdateStateSnapshot CurrentState { get; }
     bool HasAvailableUpdate { get; }
     event Action<UpdateStateSnapshot>? StateChanged;
@@ -70,6 +71,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
     private bool _disposed;
 
     public Version CurrentVersion { get; }
+    public AppVersionInfo CurrentVersionInfo { get; }
 
     public UpdateStateSnapshot CurrentState
     {
@@ -97,7 +99,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
 
     [ActivatorUtilitiesConstructor]
     public UpdateService(ILogger<UpdateService> logger)
-        : this(httpClient: null, currentVersion: null, updatesRootDir: null, appBaseDir: null, logger: logger)
+        : this(httpClient: null, currentVersion: null, currentBuildVersion: null, updatesRootDir: null, appBaseDir: null, logger: logger)
     {
     }
 
@@ -106,10 +108,14 @@ public sealed class UpdateService : IUpdateService, IDisposable
         Version? currentVersion = null,
         string? updatesRootDir = null,
         string? appBaseDir = null,
-        ILogger<UpdateService>? logger = null)
+        ILogger<UpdateService>? logger = null,
+        string? currentBuildVersion = null)
     {
         _logger = logger ?? NullLogger<UpdateService>.Instance;
-        CurrentVersion = NormalizeVersion(currentVersion ?? GetEntryAssemblyVersion());
+        var assemblyInfo = AppVersionInfo.FromAssembly();
+        CurrentVersion = NormalizeVersion(currentVersion ?? assemblyInfo.DisplayVersion);
+        var resolvedBuild = currentBuildVersion ?? (currentVersion is null ? assemblyInfo.BuildVersion : null);
+        CurrentVersionInfo = new AppVersionInfo(CurrentVersion, resolvedBuild);
 
         if (httpClient is null)
         {
@@ -173,6 +179,26 @@ public sealed class UpdateService : IUpdateService, IDisposable
             return false;
 
         return remote > NormalizeVersion(currentVersion);
+    }
+
+    /// <summary>
+    /// Determines whether a remote manifest represents a newer build.
+    /// When both remote and local carry valid Apple-style firmware build identifiers (e.g. 26A102),
+    /// the decision is driven strictly by the internal build identifier.
+    /// Falls back to display SemVer comparison for backwards compatibility with legacy manifests.
+    /// </summary>
+    public static bool IsUpdateAvailable(UpdateManifest manifest, AppVersionInfo current)
+    {
+        if (AppleBuildVersion.TryParse(manifest.BuildVersion, out var remoteBuild))
+        {
+            if (current.TryGetParsedBuild(out var localBuild))
+                return remoteBuild > localBuild;
+
+            return TryParseVersion(manifest.Version, out var remoteVer)
+                && remoteVer >= NormalizeVersion(current.DisplayVersion);
+        }
+
+        return IsNewerVersion(manifest.Version, current.DisplayVersion);
     }
 
     public static bool ShouldRunAutoCheck(bool autoCheckEnabled, DateTimeOffset? lastCheckUtc, DateTimeOffset nowUtc)
@@ -258,7 +284,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
         {
             var previousState = CurrentState;
             SetState(previousState with { Stage = UpdateStage.Checking, ErrorMessage = null });
-            LogMessages.LogUpdateCheckStarted(_logger, feedUrl, CurrentVersion.ToString(3), isManual);
+            LogMessages.LogUpdateCheckStarted(_logger, feedUrl, CurrentVersionInfo.FullDisplayText, isManual);
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(ManifestRequestTimeout);
@@ -289,13 +315,14 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 return new UpdateCheckResult(UpdateCheckStatus.Error, CurrentVersion, ErrorMessage: validationError);
             }
 
-            if (IsNewerVersion(manifest.Version, CurrentVersion))
+            if (IsUpdateAvailable(manifest, CurrentVersionInfo))
             {
-                LogMessages.LogUpdateAvailable(_logger, manifest.Version, CurrentVersion.ToString(3));
+                LogMessages.LogUpdateAvailable(_logger, manifest.DisplayVersionWithBuild, CurrentVersionInfo.FullDisplayText);
 
-                // Preserve already-staged package if it matches the same remote version.
+                // Preserve already-staged package if it matches the same remote version and build.
                 if (previousState.PreparedUpdate is { } existingPrepared
                     && string.Equals(existingPrepared.Manifest.Version, manifest.Version, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(existingPrepared.Manifest.BuildVersion, manifest.BuildVersion, StringComparison.OrdinalIgnoreCase)
                     && File.Exists(existingPrepared.UpdaterExecutablePath))
                 {
                     SetState(new UpdateStateSnapshot(
@@ -315,7 +342,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 return new UpdateCheckResult(UpdateCheckStatus.UpdateAvailable, CurrentVersion, manifest);
             }
 
-            LogMessages.LogUpdateUpToDate(_logger, CurrentVersion.ToString(3), manifest.Version);
+            LogMessages.LogUpdateUpToDate(_logger, CurrentVersionInfo.FullDisplayText, manifest.DisplayVersionWithBuild);
             SetState(new UpdateStateSnapshot(UpdateStage.UpToDate, CurrentVersion, LatestManifest: manifest));
             return new UpdateCheckResult(UpdateCheckStatus.UpToDate, CurrentVersion, manifest);
         }

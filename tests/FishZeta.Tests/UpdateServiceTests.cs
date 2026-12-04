@@ -28,6 +28,87 @@ public sealed class UpdateServiceTests
     }
 
     [Theory]
+    [InlineData("26A103", "26A102", true)]
+    [InlineData("26A102a", "26A102", true)]
+    [InlineData("26A102b", "26A102a", true)]
+    [InlineData("26A103", "26A102z", true)]
+    [InlineData("26A100", "26A99", true)]
+    [InlineData("26B1", "26A999", true)]
+    [InlineData("26AA1", "26Z999", true)]
+    [InlineData("27A1", "26Z999", true)]
+    [InlineData("26A102", "26A102", false)]
+    [InlineData("26A101", "26A102", false)]
+    public void AppleBuildVersion_ComparesOrderedFirmwareTrains(string higher, string lower, bool expectedHigher)
+    {
+        Assert.True(AppleBuildVersion.TryParse(higher, out var a));
+        Assert.True(AppleBuildVersion.TryParse(lower, out var b));
+        Assert.Equal(expectedHigher, a > b);
+    }
+
+    [Fact]
+    public void AppleBuildVersion_NormalizesCaseAndRejectsInvalidFormats()
+    {
+        Assert.True(AppleBuildVersion.TryParse("26a102A", out var parsed));
+        Assert.Equal("26A102a", parsed.ToString());
+        Assert.False(AppleBuildVersion.TryParse("1.0.2", out _));
+        Assert.False(AppleBuildVersion.TryParse("26A", out _));
+        Assert.False(AppleBuildVersion.TryParse("", out _));
+    }
+
+    [Theory]
+    [InlineData("1.0.2", "26A103", "1.0.2", "26A102", true)]  // Same display version hotfix build
+    [InlineData("1.0.1", "26A105", "1.0.2", "26A102", true)]  // Strictly build-driven even if display lower
+    [InlineData("1.0.3", "26A101", "1.0.2", "26A102", false)] // Strictly build-driven even if display higher
+    [InlineData("1.0.2", "26A102", "1.0.2", "26A102", false)] // Identical build
+    [InlineData("1.0.3", null, "1.0.2", "26A102", true)]      // Legacy manifest fallback to SemVer
+    [InlineData("1.0.2", null, "1.0.2", "26A102", false)]     // Legacy manifest same version
+    public void IsUpdateAvailable_UsesInternalBuildFirstAndFallsBackToSemVer(
+        string remoteVer,
+        string? remoteBuild,
+        string localVer,
+        string? localBuild,
+        bool expected)
+    {
+        var manifest = new UpdateManifest { Version = remoteVer, BuildVersion = remoteBuild };
+        var current = new AppVersionInfo(Version.Parse(localVer), localBuild);
+        Assert.Equal(expected, UpdateService.IsUpdateAvailable(manifest, current));
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_DetectsSameDisplayVersionHotfixByBuildNumber()
+    {
+        var manifest = new UpdateManifest
+        {
+            Version = "1.0.2",
+            BuildVersion = "26A103",
+            ReleaseNotes = "- Hotfix build",
+            ReleasePageUrl = "https://github.com/y0609260926/fish-zeta/releases/tag/v1.0.2",
+            AssetName = "FishZeta-v1.0.2-win-x64.zip",
+            DownloadUrl = "https://github.com/y0609260926/fish-zeta/releases/download/v1.0.2/FishZeta-v1.0.2-win-x64.zip",
+            Sha256 = new string('c', 64),
+            SizeBytes = 2048
+        };
+
+        using var http = CreateMockHttpClient(_ => JsonResponse(manifest));
+        using var service = new UpdateService(http, new Version(1, 0, 2), currentBuildVersion: "26A102");
+
+        var result = await service.CheckForUpdatesAsync(isManual: true);
+
+        Assert.Equal(UpdateCheckStatus.UpdateAvailable, result.Status);
+        Assert.Equal("1.0.2 (26A103)", result.Manifest!.DisplayVersionWithBuild);
+        Assert.Equal("1.0.2 (26A102)", service.CurrentVersionInfo.FullDisplayText);
+    }
+
+    [Fact]
+    public void AppVersionInfo_FromAssembly_ReadsEmbeddedAppleBuildVersion()
+    {
+        var info = AppVersionInfo.FromAssembly(typeof(UpdateService).Assembly);
+        Assert.False(string.IsNullOrWhiteSpace(info.BuildVersion));
+        Assert.True(info.TryGetParsedBuild(out _));
+        Assert.Contains($"({info.BuildVersion})", info.FullDisplayText);
+    }
+
+    [Theory]
     [InlineData("https://github.com/y0609260926/fish-zeta/releases/latest/download/update-manifest.json", true)]
     [InlineData("http://127.0.0.1:8000/update-manifest.json", true)]
     [InlineData("http://localhost:8080/update-manifest.json", true)]

@@ -34,7 +34,7 @@ public sealed class DiagnosticsExportService
     public DiagnosticsReport BuildReport(AppConfig config)
     {
         var stats = _iconService.GetStatistics();
-        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.0";
+        var version = AppVersionInfo.FromAssembly().FullDisplayText;
         var workAreas = MonitorHelper.GetAllMonitorWorkAreasInDips()
             .Select((wa, idx) => $"Monitor[{idx}]: X={wa.X:F0}, Y={wa.Y:F0}, W={wa.Width:F0}, H={wa.Height:F0}")
             .ToList();

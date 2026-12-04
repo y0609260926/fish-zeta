@@ -14,9 +14,17 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>FishZeta</AssemblyName>
     <RootNamespace>FishZeta</RootNamespace>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
+    <AppBuildVersion>26A103</AppBuildVersion>
+    <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="AppDisplayVersion" Value="$(Version)" />
+    <AssemblyMetadata Include="AppBuildVersion" Value="$(AppBuildVersion)" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="FishZeta.Tests" />

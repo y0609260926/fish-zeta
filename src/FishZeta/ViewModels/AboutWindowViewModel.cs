@@ -26,7 +26,7 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
     private bool _disposed;
 
     [ObservableProperty]
-    private string _appVersion = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? Strings.About_VersionFallback;
+    private string _appVersion = AppVersionInfo.FromAssembly().FullDisplayText;
 
     [ObservableProperty]
     private string _cacheSummary = string.Empty;
@@ -142,7 +142,7 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
 
         if (_updateService is not null)
         {
-            _appVersion = _updateService.CurrentVersion.ToString(3);
+            _appVersion = _updateService.CurrentVersionInfo.FullDisplayText;
             _updateService.StateChanged += OnUpdateStateChanged;
             ApplyUpdateState(_updateService.CurrentState);
         }
@@ -315,7 +315,7 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
             return;
 
         var manifest = snapshot.LatestManifest;
-        var versionLabel = manifest?.Version ?? string.Empty;
+        var versionLabel = manifest?.DisplayVersionWithBuild ?? string.Empty;
 
         IsCheckingUpdate = snapshot.Stage == UpdateStage.Checking;
         IsUpdateUpToDate = snapshot.Stage == UpdateStage.UpToDate;

@@ -603,6 +603,7 @@ public sealed class ConfigAndViewModelTests
     private sealed class FakeUpdateService(Version version) : IUpdateService
     {
         public Version CurrentVersion { get; } = version;
+        public AppVersionInfo CurrentVersionInfo { get; } = new(version, null);
         public UpdateStateSnapshot CurrentState { get; private set; } = new(UpdateStage.Idle, version);
         public bool HasAvailableUpdate => CurrentState.Stage is UpdateStage.UpdateAvailable or UpdateStage.Downloading or UpdateStage.Verifying or UpdateStage.ReadyToInstall or UpdateStage.Applying;
         public event Action<UpdateStateSnapshot>? StateChanged;

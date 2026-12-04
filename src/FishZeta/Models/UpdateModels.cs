@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace FishZeta.Models;
 
 public enum UpdateStage
@@ -24,6 +26,7 @@ public enum UpdateCheckStatus
 public sealed class UpdateManifest
 {
     public string Version { get; set; } = string.Empty;
+    public string? BuildVersion { get; set; }
     public DateTimeOffset? PublishedAt { get; set; }
     public string ReleaseNotes { get; set; } = string.Empty;
     public string? ReleasePageUrl { get; set; }
@@ -31,6 +34,11 @@ public sealed class UpdateManifest
     public string DownloadUrl { get; set; } = string.Empty;
     public string Sha256 { get; set; } = string.Empty;
     public long SizeBytes { get; set; }
+
+    [JsonIgnore]
+    public string DisplayVersionWithBuild => !string.IsNullOrWhiteSpace(BuildVersion)
+        ? $"{Version} ({BuildVersion.Trim()})"
+        : Version;
 }
 
 public sealed record UpdateCheckResult(

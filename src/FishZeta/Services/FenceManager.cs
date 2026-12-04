@@ -96,7 +96,7 @@ public sealed class FenceManager :
     public bool CanUndo => _undoService.CanUndo;
     public bool CanRedo => _undoService.CanRedo;
     public bool HasAvailableUpdate => _updateService?.HasAvailableUpdate == true;
-    public string? AvailableUpdateVersion => _updateService?.CurrentState.LatestManifest?.Version;
+    public string? AvailableUpdateVersion => _updateService?.CurrentState.LatestManifest?.DisplayVersionWithBuild;
 
     public event Action? StateUpdated;
 
@@ -461,7 +461,7 @@ public sealed class FenceManager :
                 {
                     _messenger.Send(new TrayNotificationMessage(
                         Strings.Update_ToastTitle,
-                        string.Format(Strings.Update_ToastBodyFormat, result.Manifest.Version),
+                        string.Format(Strings.Update_ToastBodyFormat, result.Manifest.DisplayVersionWithBuild),
                         ActionId: "open_update",
                         ActionLabel: Strings.Update_ToastActionView));
                 }

@@ -2,6 +2,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Version,
 
+    [string]$BuildVersion = "",
+
     [string]$Repo = "y0609260926/fish-zeta",
 
     [string]$ReleaseNotes = "",
@@ -35,19 +37,39 @@ if (-not (Test-Path $projectPath)) {
     throw "Project file not found: $projectPath"
 }
 
+$cleanBuildVersion = $BuildVersion.Trim()
+if ([string]::IsNullOrWhiteSpace($cleanBuildVersion)) {
+    [xml]$csprojXml = Get-Content -Path $projectPath -Raw -Encoding UTF8
+    $csprojBuild = ($csprojXml.Project.PropertyGroup | ForEach-Object { $_.AppBuildVersion } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
+    if (-not [string]::IsNullOrWhiteSpace($csprojBuild)) {
+        $cleanBuildVersion = $csprojBuild.Trim()
+    }
+}
+
+if ([string]::IsNullOrWhiteSpace($cleanBuildVersion)) {
+    throw "BuildVersion is required (pass -BuildVersion or set <AppBuildVersion> in FishZeta.csproj)."
+}
+
+if ($cleanBuildVersion -match '^(\d+)([A-Za-z]+)(\d+)([A-Za-z]?)$') {
+    $cleanBuildVersion = "$($Matches[1])$($Matches[2].ToUpperInvariant())$($Matches[3])$($Matches[4].ToLowerInvariant())"
+} else {
+    throw "BuildVersion must follow Apple firmware build format (e.g. 26A102 or 26A102a). Got: '$cleanBuildVersion'"
+}
+
 if (Test-Path $publishDir) {
     Remove-Item -Recurse -Force $publishDir
 }
 New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
 
 $selfContained = if ($FrameworkDependent) { "false" } else { "true" }
-Write-Host "Publishing FishZeta $cleanVersion (win-x64, self-contained=$selfContained)..."
+Write-Host "Publishing FishZeta $cleanVersion ($cleanBuildVersion) (win-x64, self-contained=$selfContained)..."
 
 & dotnet publish $projectPath `
     -c Release `
     -r win-x64 `
     --self-contained $selfContained `
     -p:Version=$cleanVersion `
+    -p:AppBuildVersion=$cleanBuildVersion `
     -p:DebugType=None `
     -p:DebugSymbols=false `
     -o $publishDir
@@ -88,6 +110,7 @@ if (-not [string]::IsNullOrWhiteSpace($DownloadBaseUrl)) {
 
 $manifest = [ordered]@{
     version        = $cleanVersion
+    buildVersion   = $cleanBuildVersion
     publishedAt    = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     releaseNotes   = $notesText.Trim()
     releasePageUrl = $releasePageUrl
@@ -106,9 +129,10 @@ Remove-Item -Recurse -Force $publishDir
 
 Write-Host ""
 Write-Host "Release artifacts generated:"
+Write-Host "  Version : $cleanVersion ($cleanBuildVersion)"
 Write-Host "  ZIP     : $zipPath ($([Math]::Round($fileInfo.Length / 1MB, 2)) MB)"
 Write-Host "  SHA-256 : $sha256"
 Write-Host "  Manifest: $manifestPath"
 Write-Host ""
 Write-Host "Publish manually with GitHub CLI:"
-Write-Host "  gh release create $tagName `"$zipPath`" `"$manifestPath`" --repo $Repo --title `"FishZeta $tagName`" --notes-file `"$notesOutPath`""
+Write-Host "  gh release create $tagName `"$zipPath`" `"$manifestPath`" --repo $Repo --title `"FishZeta $tagName ($cleanBuildVersion)`" --notes-file `"$notesOutPath`""
