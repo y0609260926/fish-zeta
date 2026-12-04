@@ -1,0 +1,703 @@
+<Window x:Class="FishZeta.Views.FenceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+        xmlns:vm="clr-namespace:FishZeta.ViewModels"
+        xmlns:views="clr-namespace:FishZeta.Views"
+        xmlns:res="clr-namespace:FishZeta.Resources"
+        mc:Ignorable="po"
+        WindowStyle="None"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        AllowDrop="True"
+        Focusable="True"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        Left="{Binding X, Mode=TwoWay}"
+        Top="{Binding Y, Mode=TwoWay}"
+        Width="{Binding Width, Mode=TwoWay}"
+        Height="{Binding Height, Mode=TwoWay}"
+        Title="{Binding Title}"
+        DragEnter="Window_DragEnter"
+        DragLeave="Window_DragLeave"
+        DragOver="Window_DragOver"
+        Drop="Window_Drop"
+        KeyDown="Window_KeyDown"
+        Loaded="Window_Loaded"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave"
+        StateChanged="Window_StateChanged"
+        SourceInitialized="Window_SourceInitialized">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0"
+                      CornerRadius="0"
+                      GlassFrameThickness="-1"
+                      ResizeBorderThickness="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <views:BindingProxy x:Key="VmProxy" Data="{Binding}" />
+
+        <Style x:Key="HeaderButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{Binding TextBrush}" />
+            <Setter Property="Opacity" Value="0.68" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#22FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#36FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Opacity" Value="1.0" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ResizeThumbStyle" TargetType="Thumb">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="{TemplateBinding Background}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FenceItemBorderStyle" TargetType="Border" BasedOn="{StaticResource IconTileBorderStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Exists}" Value="False">
+                    <Setter Property="Opacity" Value="0.45" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter Property="Background" Value="#3D7CC8FF" />
+                    <Setter Property="BorderBrush" Value="#A899D1FF" />
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsSelected}" Value="True" />
+                        <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsMouseOver}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Background" Value="#527CC8FF" />
+                    <Setter Property="BorderBrush" Value="#CC99D1FF" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <ItemsPanelTemplate x:Key="IconItemsPanel">
+            <views:VirtualizingWrapPanel
+                ItemWidth="{Binding Data.ItemCellWidth, Source={StaticResource VmProxy}}"
+                ItemHeight="{Binding Data.ItemCellHeight, Source={StaticResource VmProxy}}"
+                CenterHorizontally="{Binding Data.CenterIconsHorizontally, Source={StaticResource VmProxy}}" />
+        </ItemsPanelTemplate>
+
+        <ItemsPanelTemplate x:Key="ListItemsPanel">
+            <VirtualizingStackPanel Orientation="Vertical" />
+        </ItemsPanelTemplate>
+
+        <DataTemplate x:Key="IconItemTemplate" DataType="{x:Type vm:FenceItemViewModel}">
+            <Border Width="{Binding Data.ItemTileWidth, Source={StaticResource VmProxy}}"
+                    VerticalAlignment="Top"
+                    Margin="2,3"
+                    Padding="4,5,4,5"
+                    AllowDrop="True"
+                    Style="{StaticResource FenceItemBorderStyle}"
+                    ToolTip="{Binding ToolTipText}"
+                    PreviewMouseLeftButtonDown="ItemTile_PreviewMouseLeftButtonDown"
+                    PreviewMouseMove="ItemTile_PreviewMouseMove"
+                    MouseLeftButtonUp="ItemTile_MouseLeftButtonUp"
+                    MouseRightButtonUp="ItemTile_MouseRightButtonUp"
+                    Drop="ItemTile_Drop">
+                <StackPanel HorizontalAlignment="Center">
+                    <Grid Width="{Binding Data.IconSize, Source={StaticResource VmProxy}}"
+                          Height="{Binding Data.IconSize, Source={StaticResource VmProxy}}">
+                        <Image Source="{Binding Icon}"
+                               Stretch="Uniform"
+                               VerticalAlignment="Bottom"
+                               HorizontalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="Linear" />
+                    </Grid>
+                    <TextBlock Text="{Binding DisplayName}"
+                               Margin="0,4,0,0"
+                               FontFamily="{x:Static SystemFonts.IconFontFamily}"
+                               FontSize="{x:Static SystemFonts.IconFontSize}"
+                               LineHeight="16"
+                               LineStackingStrategy="BlockLineHeight"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               MaxHeight="34"
+                               TextTrimming="CharacterEllipsis"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="ListItemTemplate" DataType="{x:Type vm:FenceItemViewModel}">
+            <Border HorizontalAlignment="Stretch"
+                    Margin="2,1"
+                    Padding="6,5,8,5"
+                    CornerRadius="6"
+                    AllowDrop="True"
+                    Style="{StaticResource FenceItemBorderStyle}"
+                    ToolTip="{Binding ToolTipText}"
+                    PreviewMouseLeftButtonDown="ItemTile_PreviewMouseLeftButtonDown"
+                    PreviewMouseMove="ItemTile_PreviewMouseMove"
+                    MouseLeftButtonUp="ItemTile_MouseLeftButtonUp"
+                    MouseRightButtonUp="ItemTile_MouseRightButtonUp"
+                    Drop="ItemTile_Drop">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0"
+                            Width="3"
+                            Height="14"
+                            CornerRadius="1.5"
+                            Margin="0,0,6,0"
+                            VerticalAlignment="Center"
+                            Background="#FF60A5FA">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Opacity" Value="0" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                        <Setter Property="Opacity" Value="1" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                    </Border>
+                    <Grid Grid.Column="1"
+                          Width="{Binding Data.ListIconSize, Source={StaticResource VmProxy}}"
+                          Height="{Binding Data.ListIconSize, Source={StaticResource VmProxy}}"
+                          VerticalAlignment="Center"
+                          Margin="0,0,8,0">
+                        <Image Source="{Binding Icon}"
+                               Stretch="Uniform"
+                               VerticalAlignment="Center"
+                               HorizontalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="Linear" />
+                    </Grid>
+                    <TextBlock Grid.Column="2"
+                               Text="{Binding DisplayName}"
+                               FontFamily="{x:Static SystemFonts.IconFontFamily}"
+                               FontSize="{x:Static SystemFonts.IconFontSize}"
+                               TextTrimming="CharacterEllipsis"
+                               TextWrapping="NoWrap"
+                               VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <!-- Clipped content surface matching OuterCornerRadius 1:1 (prevents child bleed & double-alpha header seam) -->
+        <Grid x:Name="ContentHostGrid">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="32" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Header Bar -->
+            <Border x:Name="HeaderBar"
+                    Grid.Row="0"
+                    Background="{Binding HeaderBrush}"
+                    BorderBrush="#1AFFFFFF"
+                    MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown"
+                    MouseRightButtonUp="HeaderBar_MouseRightButtonUp">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="BorderThickness" Value="0,0,0,1" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsBodyVisible}" Value="False">
+                                <Setter Property="BorderThickness" Value="0" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+
+                    <Grid Margin="10,0,5,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Portal / Smart Badge -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Margin="0,0,6,0"
+                                    Padding="6,1"
+                                    CornerRadius="4"
+                                    Background="#2C60A5FA"
+                                    BorderBrush="#4860A5FA"
+                                    BorderThickness="1"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding IsPortal, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{x:Static res:Strings.Fence_PortalBadge}"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="#FF93C5FD" />
+                            </Border>
+                            <Border Margin="0,0,6,0"
+                                    Padding="6,1"
+                                    CornerRadius="4"
+                                    Background="#2C34D399"
+                                    BorderBrush="#4834D399"
+                                    BorderThickness="1"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding IsSmartQuery, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{x:Static res:Strings.Fence_SmartBadge}"
+                                           FontSize="10"
+                                           FontWeight="SemiBold"
+                                           Foreground="#FF6EE7B7" />
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Title / Inline Rename -->
+                        <Grid Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}"
+                                       Foreground="{Binding TextBrush}"
+                                       FontFamily="{x:Static SystemFonts.CaptionFontFamily}"
+                                       FontSize="12.5"
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <TextBox x:Name="RenameBox"
+                                     Foreground="#FFFFFF"
+                                     Background="#66000000"
+                                     BorderBrush="#FF60A5FA"
+                                     BorderThickness="1"
+                                     CaretBrush="#FFFFFF"
+                                     FontFamily="{x:Static SystemFonts.CaptionFontFamily}"
+                                     FontSize="12.5"
+                                     FontWeight="SemiBold"
+                                     Padding="4,1"
+                                     VerticalAlignment="Center"
+                                     Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVis}}"
+                                     KeyDown="RenameBox_KeyDown"
+                                     LostFocus="RenameBox_LostFocus" />
+                        </Grid>
+
+                        <!-- Header Action Buttons -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource HeaderButtonStyle}"
+                                    ToolTip="{x:Static res:Strings.Fence_TooltipCancelLoad}"
+                                    Visibility="{Binding ReloadItemsCommand.IsRunning, Converter={StaticResource BoolToVis}}"
+                                    Command="{Binding ReloadItemsCancelCommand}">
+                                <Path Data="M 1,1 L 7,7 M 7,1 L 1,7"
+                                      Stroke="#FCA5A5"
+                                      StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" />
+                            </Button>
+                            <Button Style="{StaticResource HeaderButtonStyle}"
+                                    ToolTip="{x:Static res:Strings.Fence_TooltipToggleRollUp}"
+                                    Command="{Binding ToggleRollUpCommand}">
+                                <Path Data="M 1,4 L 5,0 L 9,4"
+                                      Stroke="{Binding TextBrush}"
+                                      StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      RenderTransformOrigin="0.5,0.5">
+                                    <Path.RenderTransform>
+                                        <RotateTransform x:Name="RollUpChevronRotate" Angle="0" />
+                                    </Path.RenderTransform>
+                                    <Path.Style>
+                                        <Style TargetType="Path">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsRolledUp}" Value="True">
+                                                    <Setter Property="RenderTransform">
+                                                        <Setter.Value>
+                                                            <RotateTransform Angle="180" />
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                            </Button>
+                            <Button Style="{StaticResource HeaderButtonStyle}"
+                                    ToolTip="{x:Static res:Strings.Fence_TooltipMenu}"
+                                    Click="MenuButton_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="2.5" Height="2.5" Fill="{Binding TextBrush}" Margin="1.5,0" />
+                                    <Ellipse Width="2.5" Height="2.5" Fill="{Binding TextBrush}" Margin="1.5,0" />
+                                    <Ellipse Width="2.5" Height="2.5" Fill="{Binding TextBrush}" Margin="1.5,0" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Body Container (collapses together with tabs/breadcrumb/filter when rolled up) -->
+                <Border x:Name="BodyContainer"
+                        Grid.Row="1"
+                        Background="{Binding BackgroundBrush}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsBodyVisible}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                <!-- Tab Strip (shown when merged into multi-tab fence) -->
+                <Border Grid.Row="0"
+                        Background="#22000000"
+                        BorderBrush="#18FFFFFF"
+                        BorderThickness="0,0,0,1"
+                        Padding="6,3"
+                        Visibility="{Binding HasTabs, Converter={StaticResource BoolToVis}}">
+                    <ItemsControl ItemsSource="{Binding Tabs}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding Title}"
+                                        Click="TabChip_Click"
+                                        Tag="{Binding}"
+                                        Margin="0,0,4,0"
+                                        Padding="8,2"
+                                        FontSize="11"
+                                        Foreground="#E2E8F0"
+                                        Background="#26FFFFFF"
+                                        BorderThickness="0"
+                                        Cursor="Hand" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+
+                <!-- Portal Breadcrumb Bar (shown when navigated into a subfolder) -->
+                <Border Grid.Row="1"
+                        Background="#28000000"
+                        BorderBrush="#1AFFFFFF"
+                        BorderThickness="0,0,0,1"
+                        Padding="6,3"
+                        Visibility="{Binding CanNavigatePortalUp, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0"
+                                Style="{StaticResource HeaderButtonStyle}"
+                                Width="22"
+                                Height="20"
+                                ToolTip="{x:Static res:Strings.Fence_PortalBackTooltip}"
+                                Command="{Binding NavigatePortalUpCommand}"
+                                Content="←" />
+                        <Button Grid.Column="1"
+                                Style="{StaticResource HeaderButtonStyle}"
+                                Width="22"
+                                Height="20"
+                                Margin="2,0,4,0"
+                                ToolTip="{x:Static res:Strings.Fence_PortalRootTooltip}"
+                                Command="{Binding NavigatePortalRootCommand}"
+                                Content="⌂" />
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding PortalBreadcrumbText}"
+                                   Foreground="{Binding TextBrush}"
+                                   Opacity="0.82"
+                                   FontSize="11"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- Inline Search Bar (Ctrl+F) -->
+                <Border x:Name="FilterBar"
+                        Grid.Row="2"
+                        Visibility="Collapsed"
+                        Background="#32000000"
+                        BorderBrush="#1AFFFFFF"
+                        BorderThickness="0,0,0,1"
+                        Padding="8,5">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Path Grid.Column="0"
+                              Data="M 7,1 A 5,5 0 1 0 7,11 A 5,5 0 1 0 7,1 Z M 10.6,10.6 L 13.5,13.5"
+                              Stroke="{Binding TextBrush}"
+                              Opacity="0.65"
+                              StrokeThickness="1.35"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              Width="14"
+                              Height="14"
+                              VerticalAlignment="Center"
+                              Margin="2,0,6,0" />
+                        <Border Grid.Column="1"
+                                CornerRadius="5"
+                                Background="#2E000000"
+                                BorderThickness="1"
+                                Padding="6,2">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="#38FFFFFF" />
+                                    <Style.Triggers>
+                                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                            <Setter Property="BorderBrush" Value="#9060A5FA" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Grid>
+                                <TextBox x:Name="FilterBox"
+                                         Background="Transparent"
+                                         Foreground="#FFFFFF"
+                                         CaretBrush="#FFFFFF"
+                                         BorderThickness="0"
+                                         FontSize="12"
+                                         Padding="0"
+                                         VerticalContentAlignment="Center"
+                                         TextChanged="FilterBox_TextChanged"
+                                         KeyDown="FilterBox_KeyDown" />
+                                <TextBlock Text="{x:Static res:Strings.Fence_FilterPlaceholder}"
+                                           Foreground="{Binding TextBrush}"
+                                           Opacity="0.42"
+                                           FontSize="12"
+                                           VerticalAlignment="Center"
+                                           IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=FilterBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </Border>
+                        <Button Grid.Column="2"
+                                Style="{StaticResource HeaderButtonStyle}"
+                                Margin="4,0,0,0"
+                                ToolTip="{x:Static res:Strings.Fence_TooltipClearFilter}"
+                                Click="ClearFilterButton_Click">
+                            <Path Data="M 1,1 L 8,8 M 8,1 L 1,8"
+                                  Stroke="{Binding TextBrush}"
+                                  StrokeThickness="1.4"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" />
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- Body Content -->
+                <Grid x:Name="BodyGrid"
+                      Grid.Row="3"
+                      Background="Transparent"
+                      MouseLeftButtonDown="Body_MouseLeftButtonDown"
+                      MouseMove="Body_MouseMove"
+                      MouseLeftButtonUp="Body_MouseLeftButtonUp"
+                      LostMouseCapture="Body_LostMouseCapture"
+                      MouseRightButtonUp="Body_MouseRightButtonUp">
+
+                    <!-- Empty / Loading Hint -->
+                    <TextBlock Text="{Binding EmptyHint}"
+                               Foreground="{Binding TextBrush}"
+                               Opacity="0.48"
+                               FontSize="12"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Items.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <ItemsControl x:Name="ItemsList"
+                                  ItemsSource="{Binding ItemsView}"
+                                  TextElement.Foreground="{Binding TextBrush}"
+                                  VirtualizingPanel.IsVirtualizing="True"
+                                  VirtualizingPanel.VirtualizationMode="Recycling"
+                                  VirtualizingPanel.ScrollUnit="Pixel"
+                                  VirtualizingPanel.CacheLength="1,1"
+                                  VirtualizingPanel.CacheLengthUnit="Page"
+                                  ScrollViewer.CanContentScroll="True"
+                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                  Padding="6,6,4,6">
+                        <ItemsControl.Template>
+                            <ControlTemplate TargetType="ItemsControl">
+                                <ScrollViewer CanContentScroll="True"
+                                              Focusable="False"
+                                              Padding="{TemplateBinding Padding}"
+                                              VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
+                                              HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}">
+                                    <ScrollViewer.Resources>
+                                        <Style TargetType="ScrollBar" BasedOn="{StaticResource FenceSlimScrollBar}" />
+                                    </ScrollViewer.Resources>
+                                    <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                                </ScrollViewer>
+                            </ControlTemplate>
+                        </ItemsControl.Template>
+                        <ItemsControl.Style>
+                            <Style TargetType="ItemsControl">
+                                <Setter Property="ItemsPanel" Value="{StaticResource IconItemsPanel}" />
+                                <Setter Property="ItemTemplate" Value="{StaticResource IconItemTemplate}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsListView}" Value="True">
+                                        <Setter Property="ItemsPanel" Value="{StaticResource ListItemsPanel}" />
+                                        <Setter Property="ItemTemplate" Value="{StaticResource ListItemTemplate}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ItemsControl.Style>
+                    </ItemsControl>
+
+                    <!-- In-Fence Marquee Selection Overlay -->
+                    <Canvas IsHitTestVisible="False">
+                        <Border x:Name="FenceMarqueeRect"
+                                Visibility="Collapsed"
+                                Background="#3060A5FA"
+                                BorderBrush="#CC60A5FA"
+                                BorderThickness="1"
+                                CornerRadius="2" />
+                    </Canvas>
+                </Grid>
+                    </Grid>
+                </Border>
+        </Grid>
+
+        <!-- Outer Border Overlay (no conflation seam, no layout shift on 1px->2px focus/drag stroke) -->
+        <Border x:Name="OuterBorder"
+                CornerRadius="{Binding OuterCornerRadius}"
+                Background="Transparent"
+                IsHitTestVisible="False"
+                SnapsToDevicePixels="True">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="BorderBrush" Value="{Binding FenceBorderBrush}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsFocusHighlighted}" Value="True">
+                            <Setter Property="BorderBrush" Value="#FF38BDF8" />
+                            <Setter Property="BorderThickness" Value="2" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsDragOver}" Value="True">
+                            <Setter Property="BorderBrush" Value="#FF60A5FA" />
+                            <Setter Property="BorderThickness" Value="2" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+        </Border>
+
+        <!-- Resize Handles -->
+        <Thumb x:Name="LeftThumb"
+               Style="{StaticResource ResizeThumbStyle}"
+               HorizontalAlignment="Left"
+               Width="5"
+               Margin="0,8,0,8"
+               Cursor="SizeWE"
+               DragDelta="ResizeLeft_DragDelta"
+               DragCompleted="Resize_DragCompleted" />
+
+        <Thumb x:Name="RightThumb"
+               Style="{StaticResource ResizeThumbStyle}"
+               HorizontalAlignment="Right"
+               Width="6"
+               Margin="0,8,0,8"
+               Cursor="SizeWE"
+               DragDelta="ResizeRight_DragDelta"
+               DragCompleted="Resize_DragCompleted" />
+
+        <Thumb x:Name="BottomThumb"
+               Style="{StaticResource ResizeThumbStyle}"
+               VerticalAlignment="Bottom"
+               Height="6"
+               Margin="8,0,8,0"
+               Cursor="SizeNS"
+               DragDelta="ResizeBottom_DragDelta"
+               DragCompleted="Resize_DragCompleted" />
+
+        <Thumb x:Name="BottomLeftThumb"
+               Style="{StaticResource ResizeThumbStyle}"
+               HorizontalAlignment="Left"
+               VerticalAlignment="Bottom"
+               Width="10"
+               Height="10"
+               Cursor="SizeNESW"
+               DragDelta="ResizeBottomLeft_DragDelta"
+               DragCompleted="Resize_DragCompleted" />
+
+        <Thumb x:Name="BottomRightThumb"
+               Style="{StaticResource ResizeThumbStyle}"
+               HorizontalAlignment="Right"
+               VerticalAlignment="Bottom"
+               Width="12"
+               Height="12"
+               Cursor="SizeNWSE"
+               DragDelta="ResizeBottomRight_DragDelta"
+               DragCompleted="Resize_DragCompleted" />
+    </Grid>
+</Window>

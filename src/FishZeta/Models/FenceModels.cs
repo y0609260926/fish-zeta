@@ -1,0 +1,234 @@
+using System.Text.Json.Serialization;
+using FishZeta.Resources;
+
+namespace FishZeta.Models;
+
+[JsonConverter(typeof(JsonStringEnumConverter<FenceKind>))]
+public enum FenceKind
+{
+    Virtual = 0,
+    FolderPortal = 1,
+    SmartQuery = 2
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<SmartQueryKind>))]
+public enum SmartQueryKind
+{
+    RecentModified = 0,
+    BrokenShortcuts = 1,
+    ByExtension = 2
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<FenceSortMode>))]
+public enum FenceSortMode
+{
+    Manual = 0,
+    NameAsc = 1,
+    NameDesc = 2,
+    TypeAsc = 3,
+    ModifiedDesc = 4
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<FenceViewMode>))]
+public enum FenceViewMode
+{
+    Icon = 0,
+    List = 1
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<DesktopRightClickMode>))]
+public enum DesktopRightClickMode
+{
+    FishZetaMenuWithNativeEntry = 0,
+    DirectNativeMenu = 1
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<FenceCornerStyle>))]
+public enum FenceCornerStyle
+{
+    Round = 0,
+    RoundSmall = 1,
+    DoNotRound = 2
+}
+
+public sealed class DesktopIconPos
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+}
+
+public sealed class FenceItemModel
+{
+    public string Path { get; set; } = string.Empty;
+    public string? CustomName { get; set; }
+}
+
+public sealed class FenceTabModel
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Title { get; set; } = Strings.Fence_DefaultTabTitle;
+    public FenceKind Kind { get; set; } = FenceKind.Virtual;
+    public string? PortalPath { get; set; }
+    public SmartQueryKind SmartQueryKind { get; set; } = SmartQueryKind.RecentModified;
+    public string SmartQueryFilter { get; set; } = string.Empty;
+    public int SmartQueryDays { get; set; } = 7;
+    public List<FenceItemModel> Items { get; set; } = [];
+}
+
+public sealed class MonitorFenceBounds
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public double ExpandedHeight { get; set; }
+    public bool IsRolledUp { get; set; }
+    public int PageIndex { get; set; }
+}
+
+public sealed class AppFocusRuleModel
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string ProcessName { get; set; } = string.Empty;
+    public bool HideAllFences { get; set; } = true;
+    public string? HighlightFenceTitle { get; set; }
+    public bool Enabled { get; set; } = true;
+}
+
+public sealed class FenceModel
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Title { get; set; } = Strings.Fence_DefaultTitle;
+    public FenceKind Kind { get; set; } = FenceKind.Virtual;
+    public string? PortalPath { get; set; }
+    public SmartQueryKind SmartQueryKind { get; set; } = SmartQueryKind.RecentModified;
+    public string SmartQueryFilter { get; set; } = string.Empty;
+    public int SmartQueryDays { get; set; } = 7;
+    public int PageIndex { get; set; }
+
+    public double X { get; set; } = 80;
+    public double Y { get; set; } = 80;
+    public double Width { get; set; } = 320;
+    public double Height { get; set; } = 240;
+    public double ExpandedHeight { get; set; } = 240;
+    public bool IsRolledUp { get; set; }
+    public bool HoverPeekEnabled { get; set; } = true;
+
+    public string BackgroundHex { get; set; } = "#1B2028";
+    public string HeaderHex { get; set; } = "#252C38";
+    public string TextHex { get; set; } = "#F1F5F9";
+    public string BorderHex { get; set; } = "#40FFFFFF";
+    public double Opacity { get; set; } = 0.78;
+    public bool EnableBlur { get; set; } = true;
+    public int IconSize { get; set; } = 48;
+    public FenceSortMode SortMode { get; set; } = FenceSortMode.Manual;
+    public FenceViewMode ViewMode { get; set; } = FenceViewMode.Icon;
+    public FenceCornerStyle CornerStyle { get; set; } = FenceCornerStyle.Round;
+    public bool CenterIconsHorizontally { get; set; }
+
+    public List<FenceItemModel> Items { get; set; } = [];
+    public List<FenceTabModel> Tabs { get; set; } = [];
+    public int ActiveTabIndex { get; set; }
+}
+
+public sealed class AutoRuleModel
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = Strings.Rules_DefaultRuleName;
+    public string TargetFenceTitle { get; set; } = Strings.Rules_DefaultTargetFenceTitle;
+    public string Extensions { get; set; } = string.Empty;
+    public string NamePattern { get; set; } = string.Empty;
+    public bool MatchFolders { get; set; }
+    public bool MatchAllFallback { get; set; }
+    public bool IsExclude { get; set; }
+    public bool Enabled { get; set; } = true;
+    public int Priority { get; set; } = 100;
+}
+
+public sealed class AppConfig
+{
+    public int Version { get; set; } = 5;
+    public bool IsLocked { get; set; }
+    public bool AutoOrganizeEnabled { get; set; }
+    public bool HideFencedNativeIcons { get; set; } = true;
+    public bool TakeOverDesktopIcons { get; set; }
+    public bool ShowDesktopCanvasIcons { get; set; } = true;
+    public bool ShowSystemDesktopIcons { get; set; } = true;
+    public DesktopRightClickMode DesktopRightClickMode { get; set; } = DesktopRightClickMode.FishZetaMenuWithNativeEntry;
+    public bool DoubleClickDesktopToHide { get; set; } = true;
+    public bool IncludePublicDesktop { get; set; } = true;
+    public int GridSnapSize { get; set; } = 12;
+    public int EdgeSnapDistance { get; set; } = 14;
+    public int DesktopIconSize { get; set; } = 48;
+    public bool PauseInFullScreen { get; set; } = true;
+    public bool EnableDiskThumbnailCache { get; set; } = true;
+    public bool VerboseLoggingEnabled { get; set; }
+    public bool CustomRulesConfigured { get; set; }
+    public string ToggleFencesHotkey { get; set; } = "Alt+Shift+F";
+    public string QuickSearchHotkey { get; set; } = "Alt+Shift+Space";
+    public string ToggleRollUpAllHotkey { get; set; } = "Alt+Shift+R";
+    public string ToggleLockHotkey { get; set; } = "Alt+Shift+L";
+    public string NextPageHotkey { get; set; } = "Alt+Shift+Right";
+    public string PrevPageHotkey { get; set; } = "Alt+Shift+Left";
+    public int ActivePageIndex { get; set; }
+    public int PageCount { get; set; } = 1;
+    public bool EnableMonitorProfiles { get; set; } = true;
+    public bool AutoHideOnFocusApp { get; set; }
+    public bool AutoCheckUpdatesEnabled { get; set; } = true;
+    public DateTimeOffset? LastUpdateCheckUtc { get; set; }
+    public string? CustomUpdateFeedUrl { get; set; }
+
+    public List<FenceModel> Fences { get; set; } = [];
+    public List<AutoRuleModel> Rules { get; set; } = [];
+    public List<AppFocusRuleModel> AppFocusRules { get; set; } = [];
+    public Dictionary<string, Dictionary<string, MonitorFenceBounds>> MonitorProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, DesktopIconPos> DesktopIconPositions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, int> NativeHiddenAttributes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, DesktopIconPos> NativeIconPositions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class LayoutBackupMetadata
+{
+    public string FileName { get; set; } = string.Empty;
+    public string FullPath { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+    public int FenceCount { get; set; }
+    public int TotalItemCount { get; set; }
+}
+
+public sealed class LayoutBackupPackage
+{
+    public string Name { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public string? ContentHash { get; set; }
+    public AppConfig Config { get; set; } = new();
+}
+
+public sealed class DesktopLayoutSnapshotPackage
+{
+    public string? ContentHash { get; set; }
+    public DateTime SavedAt { get; set; } = DateTime.Now;
+    public Dictionary<string, DesktopIconPos> Positions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class DiagnosticsReport
+{
+    public string AppVersion { get; set; } = string.Empty;
+    public string OsVersion { get; set; } = string.Empty;
+    public DateTime GeneratedAt { get; set; } = DateTime.Now;
+    public int FenceCount { get; set; }
+    public int TotalItemCount { get; set; }
+    public long CacheEntryCount { get; set; }
+    public long? CacheEstimatedSize { get; set; }
+    public long CacheHits { get; set; }
+    public long CacheMisses { get; set; }
+    public double CacheHitRate { get; set; }
+    public int DiskThumbCount { get; set; }
+    public long DiskThumbBytes { get; set; }
+    public List<string> MonitorWorkAreas { get; set; } = [];
+    public Dictionary<string, string> ActiveHotkeys { get; set; } = [];
+}
+
+public sealed record IpcCommandRequest(string Command, string? Arg = null);
+public sealed record IpcCommandResponse(bool Ok, string Message);

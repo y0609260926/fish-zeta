@@ -1,0 +1,172 @@
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using CommunityToolkit.HighPerformance.Buffers;
+using FishZeta.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace FishZeta.Services;
+
+public sealed class SingleInstanceIpcService : IDisposable
+{
+    public const string DefaultPipeName = "FishZeta_Ipc_v1";
+
+    private readonly string _pipeName;
+    private readonly ILogger<SingleInstanceIpcService> _logger;
+    private CancellationTokenSource? _cts;
+    private int _disposed;
+
+    [ActivatorUtilitiesConstructor]
+    public SingleInstanceIpcService(ILogger<SingleInstanceIpcService> logger) : this(DefaultPipeName, logger)
+    {
+    }
+
+    public SingleInstanceIpcService(string? pipeName = null, ILogger<SingleInstanceIpcService>? logger = null)
+    {
+        _pipeName = string.IsNullOrWhiteSpace(pipeName) ? DefaultPipeName : pipeName;
+        _logger = logger ?? NullLogger<SingleInstanceIpcService>.Instance;
+    }
+
+    public void StartServer(Func<IpcCommandRequest, IpcCommandResponse> handler)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || _cts is not null)
+            return;
+
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        LogMessages.LogIpcServerStarted(_logger, _pipeName);
+        using var ready = new ManualResetEventSlim(false);
+        Task.Run(() => ServerLoopAsync(handler, ready, ct), CancellationToken.None)
+            .SafeFireAndForget(_logger, "SingleInstanceIpcServer");
+        ready.Wait(TimeSpan.FromSeconds(1));
+    }
+
+    private async Task ServerLoopAsync(
+        Func<IpcCommandRequest, IpcCommandResponse> handler,
+        ManualResetEventSlim ready,
+        CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await using var server = new NamedPipeServerStream(
+                    _pipeName,
+                    PipeDirection.InOut,
+                    maxNumberOfServerInstances: 4,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+
+                if (!ready.IsSet)
+                    ready.Set();
+
+                await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
+
+                using var connCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                connCts.CancelAfter(TimeSpan.FromSeconds(5));
+                var connCt = connCts.Token;
+
+                using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+                using var writer = new StreamWriter(server, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = false };
+
+                var line = await reader.ReadLineAsync(connCt).ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                IpcCommandResponse response;
+                try
+                {
+                    var req = JsonSerializer.Deserialize(line, FishZetaJsonContext.Default.IpcCommandRequest);
+                    response = req is null
+                        ? new IpcCommandResponse(false, "Invalid IPC request payload.")
+                        : handler(req);
+                }
+                catch (Exception ex)
+                {
+                    response = new IpcCommandResponse(false, ex.Message);
+                }
+
+                var respJson = SerializeCompactLine(response, FishZetaJsonContext.Default.IpcCommandResponse);
+                await writer.WriteLineAsync(respJson.AsMemory(), connCt).ConfigureAwait(false);
+                await writer.FlushAsync(connCt).ConfigureAwait(false);
+                try { server.WaitForPipeDrain(); } catch { }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (OperationCanceledException)
+            {
+                // Per-connection timeout; drop stalled client and continue accepting
+            }
+            catch (Exception ex)
+            {
+                LogMessages.LogBackgroundTaskFailed(_logger, ex, "IpcServerIteration");
+            }
+        }
+
+        if (!ready.IsSet)
+            ready.Set();
+    }
+
+    public static IpcCommandResponse? TrySendCommand(
+        string command,
+        string? arg = null,
+        string? pipeName = null,
+        int timeoutMs = 2000)
+    {
+        try
+        {
+            using var client = new NamedPipeClientStream(
+                ".",
+                string.IsNullOrWhiteSpace(pipeName) ? DefaultPipeName : pipeName,
+                PipeDirection.InOut);
+
+            client.Connect(timeoutMs);
+
+            using var writer = new StreamWriter(client, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+            using var reader = new StreamReader(client, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+
+            var payload = SerializeCompactLine(new IpcCommandRequest(command, arg), FishZetaJsonContext.Default.IpcCommandRequest);
+            writer.WriteLine(payload);
+
+            var respLine = reader.ReadLine();
+            if (string.IsNullOrWhiteSpace(respLine))
+                return null;
+
+            return JsonSerializer.Deserialize(respLine, FishZetaJsonContext.Default.IpcCommandResponse);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string SerializeCompactLine<T>(T value, JsonTypeInfo<T> typeInfo)
+    {
+        using var buffer = new ArrayPoolBufferWriter<byte>(256);
+        using (var jsonWriter = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = false }))
+        {
+            JsonSerializer.Serialize(jsonWriter, value, typeInfo);
+        }
+
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        if (_cts is not null)
+        {
+            try { _cts.Cancel(); } catch { }
+            try { _cts.Dispose(); } catch { }
+            _cts = null;
+        }
+    }
+}

@@ -1,0 +1,737 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Messaging;
+using FishZeta.Interop;
+using FishZeta.Messages;
+using FishZeta.Models;
+using FishZeta.Resources;
+using FishZeta.Services;
+using FishZeta.ViewModels;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using ContextMenu = System.Windows.Controls.ContextMenu;
+using MenuItem = System.Windows.Controls.MenuItem;
+
+namespace FishZeta.Views;
+
+public sealed partial class DesktopCanvasItemViewModel : ObservableObject
+{
+    [ObservableProperty]
+    private double _x;
+
+    [ObservableProperty]
+    private double _y;
+
+    [ObservableProperty]
+    private int _iconSize;
+
+    public FenceItemViewModel Item { get; }
+
+    public DesktopCanvasItemViewModel(FenceItemViewModel item, double x, double y, int iconSize)
+    {
+        Item = item;
+        _x = x;
+        _y = y;
+        _iconSize = iconSize;
+    }
+}
+
+public partial class DesktopCanvasWindow : Window
+{
+    public const string DragSourceCanvasFormat = "FishZeta.DesktopCanvasSource";
+    public const string DragSourceItemPathsFormat = "FishZeta.ItemPaths";
+
+    private readonly Func<AppConfig>? _getConfig;
+    private readonly Func<IReadOnlyList<(string Id, string Title)>>? _getVirtualFences;
+    private readonly IMessenger _messenger;
+    private readonly ILogger<DesktopCanvasWindow> _logger;
+    private readonly BatchObservableCollection<DesktopCanvasItemViewModel> _items = [];
+    private CancellationTokenSource? _refreshCts;
+
+    private bool _isMarqueeSelecting;
+    private System.Windows.Point _marqueeStart;
+
+    private System.Windows.Point _iconDragStart;
+    private DesktopCanvasItemViewModel? _iconDragCandidate;
+    private bool _pendingSingleSelectOnMouseUp;
+
+    public DesktopCanvasWindow(
+        Func<AppConfig>? getConfig = null,
+        Func<IReadOnlyList<(string Id, string Title)>>? getVirtualFences = null,
+        IMessenger? messenger = null,
+        ILogger<DesktopCanvasWindow>? logger = null)
+    {
+        InitializeComponent();
+
+        _getConfig = getConfig;
+        _getVirtualFences = getVirtualFences;
+        _messenger = messenger ?? WeakReferenceMessenger.Default;
+        _logger = logger ?? NullLogger<DesktopCanvasWindow>.Instance;
+
+        IconsControl.ItemsSource = _items;
+        SyncBoundsToVirtualScreen();
+    }
+
+    private AppConfig QueryConfig()
+        => _getConfig?.Invoke() ?? _messenger.Send(new GetConfigRequestMessage()).Response;
+
+    private IReadOnlyList<(string Id, string Title)> QueryVirtualFences()
+        => _getVirtualFences?.Invoke() ?? _messenger.Send(new GetVirtualFencesRequestMessage()).Response;
+
+    public void SyncBoundsToVirtualScreen()
+    {
+        Left = SystemParameters.VirtualScreenLeft;
+        Top = SystemParameters.VirtualScreenTop;
+        Width = SystemParameters.VirtualScreenWidth;
+        Height = SystemParameters.VirtualScreenHeight;
+    }
+
+    public void RefreshIcons()
+        => RefreshIconsAsync().SafeFireAndForget(_logger, "DesktopCanvas.RefreshIcons");
+
+    public async Task RefreshIconsAsync()
+    {
+        var prev = Interlocked.Exchange(ref _refreshCts, new CancellationTokenSource());
+        try { prev?.Cancel(); prev?.Dispose(); } catch { }
+        var ct = _refreshCts!.Token;
+
+        var config = QueryConfig();
+        IconsControl.Visibility = config.ShowDesktopCanvasIcons ? Visibility.Visible : Visibility.Collapsed;
+
+        var includePublic = config.IncludePublicDesktop;
+        var showSystem = config.ShowSystemDesktopIcons;
+        var hiddenSnapshot = new Dictionary<string, int>(config.NativeHiddenAttributes, StringComparer.OrdinalIgnoreCase);
+        var fencedSnapshot = DesktopCanvasService.CollectFencedPaths(config);
+        var iconSize = Math.Clamp(config.DesktopIconSize, 28, 64);
+        var preferJumbo = iconSize > 48;
+
+        var existingByKey = new Dictionary<string, DesktopCanvasItemViewModel>(_items.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var existing in _items)
+            existingByKey.TryAdd(existing.Item.NormalizedKey, existing);
+
+        var scanResult = await Task.Run(() =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var paths = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (showSystem)
+            {
+                foreach (var sys in SystemShellIcons.GetVisibleSystemIcons())
+                {
+                    if (seen.Add(sys.ShellUri))
+                        paths.Add(sys.ShellUri);
+                }
+            }
+
+            foreach (var entry in AutoRuleEngine.ScanDesktopEntries(includePublic, hiddenSnapshot))
+            {
+                var key = DesktopCanvasService.NormalizeKey(entry.Path);
+                if (seen.Add(key))
+                    paths.Add(entry.Path);
+            }
+
+            var uncategorized = new List<string>();
+            var dedup = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in paths)
+            {
+                var key = DesktopCanvasService.NormalizeKey(path);
+                if (!fencedSnapshot.Contains(key) && dedup.Add(key))
+                    uncategorized.Add(path);
+            }
+
+            var metadata = new List<(string Path, string Key, bool IsDir, bool Exists, DateTime? LastWriteUtc)>(uncategorized.Count);
+            foreach (var path in uncategorized)
+            {
+                ct.ThrowIfCancellationRequested();
+                var key = DesktopCanvasService.NormalizeKey(path);
+                if (SystemShellIcons.IsShellVirtualPath(path))
+                {
+                    metadata.Add((path, key, false, true, null));
+                }
+                else
+                {
+                    var isDir = Directory.Exists(path);
+                    var exists = isDir || File.Exists(path);
+                    DateTime? mtime = null;
+                    try
+                    {
+                        if (isDir) mtime = Directory.GetLastWriteTimeUtc(path);
+                        else if (exists) mtime = File.GetLastWriteTimeUtc(path);
+                    }
+                    catch { }
+                    metadata.Add((path, key, isDir, exists, mtime));
+                }
+            }
+
+            return (Uncategorized: uncategorized, Metadata: metadata);
+        }, ct);
+
+        if (ct.IsCancellationRequested)
+            return;
+
+        var primaryWa = SystemParameters.WorkArea;
+        var localWa = new RectBox(
+            primaryWa.Left - Left,
+            primaryWa.Top - Top,
+            primaryWa.Width,
+            primaryWa.Height);
+
+        DesktopCanvasService.EnsureGridPositions(scanResult.Uncategorized, config.DesktopIconPositions, localWa);
+
+        var desired = new List<DesktopCanvasItemViewModel>(scanResult.Metadata.Count);
+        foreach (var entry in scanResult.Metadata)
+        {
+            var pos = config.DesktopIconPositions[entry.Key];
+            if (existingByKey.TryGetValue(entry.Key, out var reusable))
+            {
+                reusable.X = pos.X;
+                reusable.Y = pos.Y;
+                reusable.IconSize = iconSize;
+                reusable.Item.UpdateMetadata(entry.Exists, entry.LastWriteUtc);
+                reusable.Item.UpdateIconResolution(preferJumbo);
+                desired.Add(reusable);
+            }
+            else
+            {
+                var itemVm = new FenceItemViewModel(
+                    new FenceItemModel { Path = entry.Path },
+                    preferJumbo,
+                    knownIsDirectory: entry.IsDir,
+                    knownExists: entry.Exists,
+                    knownLastWriteTimeUtc: entry.LastWriteUtc);
+                desired.Add(new DesktopCanvasItemViewModel(itemVm, pos.X, pos.Y, iconSize));
+            }
+        }
+
+        _items.ReplaceAll(desired);
+    }
+
+    public void InvalidateItemIcons(bool onlyRecycleBin = false)
+    {
+        foreach (var vm in _items)
+        {
+            if (!onlyRecycleBin || SystemShellIcons.IsRecycleBin(vm.Item.FullPath))
+                vm.Item.InvalidateIcon();
+        }
+    }
+
+    private void Window_SourceInitialized(object? sender, EventArgs e)
+    {
+        DesktopHostHelper.AttachDesktopCanvas(this);
+    }
+
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+    }
+
+    private void ClearSelection()
+    {
+        foreach (var vm in _items)
+            vm.Item.IsSelected = false;
+    }
+
+    private List<DesktopCanvasItemViewModel> GetSelected() => _items.Where(i => i.Item.IsSelected).ToList();
+
+    private void RootGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        Focus();
+
+        if (e.ClickCount == 2)
+        {
+            if (QueryConfig().DoubleClickDesktopToHide)
+                _messenger.Send(new ToggleFencesVisibilityMessage());
+            e.Handled = true;
+            return;
+        }
+
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+            ClearSelection();
+
+        _isMarqueeSelecting = true;
+        _marqueeStart = e.GetPosition(RootGrid);
+        Canvas.SetLeft(MarqueeRect, _marqueeStart.X);
+        Canvas.SetTop(MarqueeRect, _marqueeStart.Y);
+        MarqueeRect.Width = 0;
+        MarqueeRect.Height = 0;
+        MarqueeRect.Visibility = Visibility.Visible;
+        RootGrid.CaptureMouse();
+    }
+
+    private void RootGrid_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_isMarqueeSelecting)
+            return;
+
+        var current = e.GetPosition(RootGrid);
+        var x = Math.Min(_marqueeStart.X, current.X);
+        var y = Math.Min(_marqueeStart.Y, current.Y);
+        var w = Math.Abs(current.X - _marqueeStart.X);
+        var h = Math.Abs(current.Y - _marqueeStart.Y);
+
+        Canvas.SetLeft(MarqueeRect, x);
+        Canvas.SetTop(MarqueeRect, y);
+        MarqueeRect.Width = w;
+        MarqueeRect.Height = h;
+
+        var right = x + w;
+        var bottom = y + h;
+        foreach (var icon in _items)
+        {
+            var isHit = icon.X <= right && icon.X + 82 >= x && icon.Y <= bottom && icon.Y + 86 >= y;
+            if (icon.Item.IsSelected != isHit)
+                icon.Item.IsSelected = isHit;
+        }
+    }
+
+    private void RootGrid_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isMarqueeSelecting)
+            return;
+
+        _isMarqueeSelecting = false;
+        MarqueeRect.Visibility = Visibility.Collapsed;
+        RootGrid.ReleaseMouseCapture();
+    }
+
+    private void RootGrid_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        var clickPos = e.GetPosition(RootGrid);
+        var mode = QueryConfig().DesktopRightClickMode;
+
+        if (mode == DesktopRightClickMode.DirectNativeMenu)
+        {
+            if (ShellContextMenuHelper.ShowForDesktopBackground(this, _logger))
+            {
+                e.Handled = true;
+                return;
+            }
+        }
+
+        ShowFishZetaDesktopBackgroundMenu(clickPos.X + Left, clickPos.Y + Top);
+        e.Handled = true;
+    }
+
+    private void ShowFishZetaDesktopBackgroundMenu(double screenDipX, double screenDipY)
+    {
+        var menu = new ContextMenu();
+
+        var newVirtual = new MenuItem { Header = Strings.Canvas_MenuCreateVirtualFenceHere };
+        newVirtual.Click += (_, _) => _messenger.Send(new CreateVirtualFenceMessage(screenDipX, screenDipY));
+        menu.Items.Add(newVirtual);
+
+        var newPortal = new MenuItem { Header = Strings.Canvas_MenuCreateFolderPortal };
+        newPortal.Click += (_, _) => _messenger.Send(new CreateFolderPortalMessage());
+        menu.Items.Add(newPortal);
+
+        menu.Items.Add(new Separator());
+
+        var organize = new MenuItem { Header = Strings.Canvas_MenuOrganizeNow };
+        organize.Click += (_, _) => _messenger.Send(new OrganizeDesktopRequestedMessage());
+        menu.Items.Add(organize);
+
+        var refresh = new MenuItem { Header = Strings.Canvas_MenuRefreshIcons };
+        refresh.Click += (_, _) => RefreshIcons();
+        menu.Items.Add(refresh);
+
+        var toggleFences = new MenuItem { Header = Strings.Canvas_MenuToggleFences };
+        toggleFences.Click += (_, _) => _messenger.Send(new ToggleFencesVisibilityMessage());
+        menu.Items.Add(toggleFences);
+
+        menu.Items.Add(new Separator());
+
+        var backups = new MenuItem { Header = Strings.Canvas_MenuBackups };
+        backups.Click += (_, _) => _messenger.Send(new OpenBackupManagerMessage());
+        menu.Items.Add(backups);
+
+        var settings = new MenuItem { Header = Strings.Canvas_MenuRulesAndSettings };
+        settings.Click += (_, _) => _messenger.Send(new OpenRulesWindowMessage());
+        menu.Items.Add(settings);
+
+        var about = new MenuItem { Header = Strings.Canvas_MenuAbout };
+        about.Click += (_, _) => _messenger.Send(new OpenAboutWindowMessage());
+        menu.Items.Add(about);
+
+        menu.Items.Add(new Separator());
+
+        var nativeMenu = new MenuItem { Header = Strings.Canvas_MenuNativeDesktop };
+        nativeMenu.Click += (_, _) => ShellContextMenuHelper.ShowForDesktopBackground(this, _logger);
+        menu.Items.Add(nativeMenu);
+
+        menu.IsOpen = true;
+    }
+
+    private void DesktopIcon_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: DesktopCanvasItemViewModel vm })
+            return;
+
+        Focus();
+
+        if (e.ClickCount == 2)
+        {
+            vm.Item.Open();
+            _iconDragCandidate = null;
+            _pendingSingleSelectOnMouseUp = false;
+            e.Handled = true;
+            return;
+        }
+
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            vm.Item.IsSelected = !vm.Item.IsSelected;
+            _pendingSingleSelectOnMouseUp = false;
+        }
+        else
+        {
+            if (vm.Item.IsSelected && GetSelected().Count > 1)
+            {
+                _pendingSingleSelectOnMouseUp = true;
+            }
+            else
+            {
+                ClearSelection();
+                vm.Item.IsSelected = true;
+                _pendingSingleSelectOnMouseUp = false;
+            }
+        }
+
+        _iconDragStart = e.GetPosition(RootGrid);
+        _iconDragCandidate = vm;
+        e.Handled = true;
+    }
+
+    private void DesktopIcon_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_pendingSingleSelectOnMouseUp && sender is FrameworkElement { DataContext: DesktopCanvasItemViewModel vm })
+        {
+            ClearSelection();
+            vm.Item.IsSelected = true;
+        }
+        _pendingSingleSelectOnMouseUp = false;
+        _iconDragCandidate = null;
+    }
+
+    private void DesktopIcon_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_iconDragCandidate is null || e.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        var current = e.GetPosition(RootGrid);
+        if (Math.Abs(current.X - _iconDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(current.Y - _iconDragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        var primary = _iconDragCandidate;
+        _iconDragCandidate = null;
+        _pendingSingleSelectOnMouseUp = false;
+
+        var selected = GetSelected();
+        if (!selected.Contains(primary))
+            selected = [primary];
+
+        var allPaths = selected.Select(i => i.Item.FullPath).ToArray();
+        var filePaths = allPaths.Where(p => !SystemShellIcons.IsShellVirtualPath(p)).ToArray();
+
+        var data = new System.Windows.DataObject();
+        data.SetData(DragSourceCanvasFormat, true);
+        data.SetData(DragSourceItemPathsFormat, allPaths);
+        if (filePaths.Length > 0)
+            data.SetData(System.Windows.DataFormats.FileDrop, filePaths);
+
+        DragDrop.DoDragDrop(this, data, System.Windows.DragDropEffects.Move | System.Windows.DragDropEffects.Copy);
+    }
+
+    private void DesktopIcon_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: DesktopCanvasItemViewModel vm })
+            return;
+
+        if (!vm.Item.IsSelected)
+        {
+            ClearSelection();
+            vm.Item.IsSelected = true;
+        }
+
+        var selected = GetSelected();
+        if (selected.Count == 0)
+            selected = [vm];
+
+        var paths = selected.Select(i => i.Item.FullPath).ToList();
+
+        if (QueryConfig().DesktopRightClickMode == DesktopRightClickMode.DirectNativeMenu)
+        {
+            if (ShellContextMenuHelper.ShowForItems(this, paths))
+            {
+                _ = Dispatcher.BeginInvoke(RefreshIcons);
+                e.Handled = true;
+                return;
+            }
+        }
+
+        ShowFishZetaIconMenu(selected, sender as UIElement);
+        e.Handled = true;
+    }
+
+    private void ShowFishZetaIconMenu(List<DesktopCanvasItemViewModel> selected, UIElement? placementTarget)
+    {
+        var menu = new ContextMenu();
+        var paths = selected.Select(i => i.Item.FullPath).ToList();
+        var single = selected.Count == 1 ? selected[0] : null;
+
+        var openItem = new MenuItem { Header = selected.Count > 1 ? string.Format(Strings.ItemMenu_OpenMultiFormat, selected.Count) : Strings.ItemMenu_OpenSingle };
+        openItem.Click += (_, _) =>
+        {
+            foreach (var s in selected)
+                s.Item.Open();
+        };
+        menu.Items.Add(openItem);
+
+        var fences = QueryVirtualFences();
+        if (fences.Count > 0)
+        {
+            var moveMenu = new MenuItem { Header = Strings.Canvas_MenuMoveToFence };
+            foreach (var (id, title) in fences)
+            {
+                var targetId = id;
+                var fenceItem = new MenuItem { Header = title };
+                fenceItem.Click += (_, _) => _messenger.Send(new MoveItemsToFenceMessage(targetId, paths));
+                moveMenu.Items.Add(fenceItem);
+            }
+            menu.Items.Add(moveMenu);
+        }
+
+        if (single is not null && SystemShellIcons.IsRecycleBin(single.Item.FullPath))
+        {
+            var emptyBin = new MenuItem { Header = Strings.ItemMenu_EmptyRecycleBin };
+            emptyBin.Click += (_, _) =>
+            {
+                SystemShellIcons.EmptyRecycleBin(new WindowInteropHelper(this).Handle);
+                RefreshIcons();
+            };
+            menu.Items.Add(emptyBin);
+        }
+
+        if (single is not null && !single.Item.IsShellVirtual)
+        {
+            var openLoc = new MenuItem { Header = Strings.ItemMenu_OpenLocation };
+            openLoc.Click += (_, _) => single.Item.OpenLocation();
+            menu.Items.Add(openLoc);
+
+            var copyPath = new MenuItem { Header = Strings.ItemMenu_CopyPath };
+            copyPath.Click += (_, _) => single.Item.CopyPath();
+            menu.Items.Add(copyPath);
+
+            var propsItem = new MenuItem { Header = Strings.ItemMenu_Properties };
+            propsItem.Click += (_, _) => single.Item.ShowProperties(new WindowInteropHelper(this).Handle);
+            menu.Items.Add(propsItem);
+        }
+
+        menu.Items.Add(new Separator());
+
+        var nativeMenu = new MenuItem { Header = Strings.ItemMenu_NativeMenu };
+        nativeMenu.Click += (_, _) =>
+        {
+            ShellContextMenuHelper.ShowForItems(this, paths);
+            _ = Dispatcher.BeginInvoke(RefreshIcons);
+        };
+        menu.Items.Add(nativeMenu);
+
+        var deletable = selected.Where(s => !s.Item.IsShellVirtual).ToList();
+        if (deletable.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            var deleteItem = new MenuItem { Header = deletable.Count > 1 ? string.Format(Strings.Canvas_MenuDeleteMultiFormat, deletable.Count) : Strings.Canvas_MenuDeleteSingle };
+            deleteItem.Click += (_, _) => DeleteItemsToRecycleBinAsync(deletable).SafeFireAndForget(_logger, "CanvasDeleteMenu");
+            menu.Items.Add(deleteItem);
+        }
+
+        menu.PlacementTarget = placementTarget;
+        menu.IsOpen = true;
+    }
+
+    private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.A && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            foreach (var vm in _items) vm.Item.IsSelected = true;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            ClearSelection();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F5)
+        {
+            RefreshIcons();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.System && e.SystemKey == Key.Enter)
+        {
+            var selected = GetSelected();
+            if (selected.Count > 0)
+            {
+                selected[0].Item.ShowProperties(new WindowInteropHelper(this).Handle);
+                e.Handled = true;
+            }
+        }
+        else if (e.Key == Key.Enter)
+        {
+            foreach (var s in GetSelected()) s.Item.Open();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete)
+        {
+            var deletable = GetSelected().Where(s => !s.Item.IsShellVirtual).ToList();
+            if (deletable.Count > 0)
+            {
+                DeleteItemsToRecycleBinAsync(deletable).SafeFireAndForget(_logger, "CanvasDeleteKey");
+                e.Handled = true;
+            }
+        }
+    }
+
+    private async Task DeleteItemsToRecycleBinAsync(List<DesktopCanvasItemViewModel> targets)
+    {
+        var prompt = targets.Count == 1
+            ? string.Format(Strings.ItemMenu_ConfirmRecycleSingleFormat, targets[0].Item.DisplayName)
+            : string.Format(Strings.Canvas_ConfirmRecycleMultiFormat, targets.Count);
+
+        if (System.Windows.MessageBox.Show(prompt, Strings.App_Name, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        await FileOperationHelper.DeleteToRecycleBinAsync(targets.Select(t => t.Item.FullPath).ToList(), _logger);
+        await RefreshIconsAsync();
+    }
+
+    private void Window_DragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DragSourceCanvasFormat) ||
+            e.Data.GetDataPresent(FenceWindow.DragSourceFenceFormat) ||
+            e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop))
+        {
+            e.Effects = e.Data.GetDataPresent(DragSourceCanvasFormat) || e.Data.GetDataPresent(FenceWindow.DragSourceFenceFormat)
+                ? System.Windows.DragDropEffects.Move
+                : System.Windows.DragDropEffects.Copy;
+        }
+        else
+        {
+            e.Effects = System.Windows.DragDropEffects.None;
+        }
+        e.Handled = true;
+    }
+
+    private void Window_Drop(object sender, System.Windows.DragEventArgs e)
+    {
+        var dropPt = e.GetPosition(RootGrid);
+        var config = QueryConfig();
+        var canvasBounds = new RectBox(0, 0, Width, Height);
+
+        if (e.Data.GetDataPresent(DragSourceCanvasFormat) &&
+            e.Data.GetData(DragSourceItemPathsFormat) is string[] canvasPaths &&
+            canvasPaths.Length > 0)
+        {
+            var byKey = new Dictionary<string, DesktopCanvasItemViewModel>(_items.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var vm in _items)
+                byKey.TryAdd(vm.Item.NormalizedKey, vm);
+
+            for (var i = 0; i < canvasPaths.Length; i++)
+            {
+                var key = DesktopCanvasService.NormalizeKey(canvasPaths[i]);
+                var snapped = DesktopCanvasService.SnapToGrid(
+                    dropPt.X - 41,
+                    dropPt.Y - 40 + i * DesktopCanvasService.DefaultCellHeight,
+                    canvasBounds);
+
+                config.DesktopIconPositions[key] = snapped;
+                if (byKey.TryGetValue(key, out var match))
+                {
+                    match.X = snapped.X;
+                    match.Y = snapped.Y;
+                }
+            }
+
+            _messenger.Send(new ConfigSaveRequestedMessage());
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Data.GetDataPresent(FenceWindow.DragSourceFenceFormat) &&
+            e.Data.GetData(FenceWindow.DragSourceFenceFormat) is string sourceFenceId)
+        {
+            var transferredPaths = e.Data.GetDataPresent(DragSourceItemPathsFormat)
+                ? e.Data.GetData(DragSourceItemPathsFormat) as string[]
+                : e.Data.GetData(System.Windows.DataFormats.FileDrop) as string[];
+
+            if (transferredPaths is { Length: > 0 })
+            {
+                for (var i = 0; i < transferredPaths.Length; i++)
+                {
+                    var key = DesktopCanvasService.NormalizeKey(transferredPaths[i]);
+                    config.DesktopIconPositions[key] = DesktopCanvasService.SnapToGrid(
+                        dropPt.X - 41,
+                        dropPt.Y - 40 + i * DesktopCanvasService.DefaultCellHeight,
+                        canvasBounds);
+                }
+
+                _messenger.Send(new RemoveItemsFromFenceMessage(sourceFenceId, transferredPaths));
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) &&
+            e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] externalPaths &&
+            externalPaths.Length > 0)
+        {
+            e.Handled = true;
+            CompleteExternalDropAsync(externalPaths, dropPt, config, canvasBounds).SafeFireAndForget(_logger, "CanvasExternalDrop");
+        }
+    }
+
+    private async Task CompleteExternalDropAsync(
+        string[] externalPaths,
+        System.Windows.Point dropPt,
+        AppConfig config,
+        RectBox canvasBounds)
+    {
+        var desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        try
+        {
+            var created = await FileOperationHelper.CopyEntriesAsync(
+                externalPaths,
+                desktopDir,
+                AutoRuleEngine.ShouldIgnore,
+                _logger);
+
+            for (var i = 0; i < created.Count; i++)
+            {
+                config.DesktopIconPositions[DesktopCanvasService.NormalizeKey(created[i])] = DesktopCanvasService.SnapToGrid(
+                    dropPt.X - 41,
+                    dropPt.Y - 40 + i * DesktopCanvasService.DefaultCellHeight,
+                    canvasBounds);
+            }
+
+            if (created.Count > 0)
+            {
+                await RefreshIconsAsync();
+                _messenger.Send(new ConfigSaveRequestedMessage());
+            }
+        }
+        catch (Exception ex)
+        {
+            LogMessages.LogFileOperationFailed(_logger, ex, "CanvasExternalDrop", desktopDir);
+        }
+    }
+}

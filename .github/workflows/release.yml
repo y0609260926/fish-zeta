@@ -1,0 +1,94 @@
+name: Release FishZeta
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run unit tests
+        run: dotnet test FishZeta.sln -c Release
+
+      - name: Determine release version and notes
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $ver = "${{ inputs.version }}".Trim().TrimStart('v', 'V')
+            $tag = "v$ver"
+          } else {
+            $tag = "${{ github.ref_name }}"
+            $ver = $tag.TrimStart('v', 'V')
+          }
+
+          $prevTag = ""
+          try {
+            $prevTag = (git describe --tags --abbrev=0 "$tag^" 2>$null)
+          } catch {}
+
+          if (-not [string]::IsNullOrWhiteSpace($prevTag)) {
+            $notes = (git log "$prevTag..HEAD" --pretty=format:"- %s" | Out-String).Trim()
+          } else {
+            $notes = (git log -n 20 --pretty=format:"- %s" | Out-String).Trim()
+          }
+
+          if ([string]::IsNullOrWhiteSpace($notes)) {
+            $notes = "FishZeta $tag"
+          }
+
+          $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          [System.IO.File]::WriteAllText($notesFile, $notes, [System.Text.UTF8Encoding]::new($false))
+
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "notes_file=$notesFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Build portable package and update manifest
+        shell: pwsh
+        run: |
+          & .\scripts\Publish-Release.ps1 `
+            -Version "${{ steps.meta.outputs.version }}" `
+            -Repo "${{ github.repository }}" `
+            -ReleaseNotesFile "${{ steps.meta.outputs.notes_file }}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $zip = "artifacts/release/FishZeta-$tag-win-x64.zip"
+          $manifest = "artifacts/release/update-manifest.json"
+          $notes = "artifacts/release/release-notes.md"
+
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip $manifest --repo "${{ github.repository }}" --clobber
+          } else {
+            gh release create $tag $zip $manifest `
+              --repo "${{ github.repository }}" `
+              --title "FishZeta $tag" `
+              --notes-file $notes
+          }

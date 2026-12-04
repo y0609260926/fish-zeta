@@ -1,0 +1,542 @@
+using System.Collections.Concurrent;
+using System.Windows;
+using System.Windows.Interop;
+using CommunityToolkit.Mvvm.Messaging;
+using FishZeta.Messages;
+using FishZeta.Models;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Dwm;
+using Windows.Win32.System.Memory;
+using Windows.Win32.System.Threading;
+using Windows.Win32.UI.Controls;
+using Windows.Win32.UI.WindowsAndMessaging;
+
+namespace FishZeta.Interop;
+
+public static unsafe class DesktopHostHelper
+{
+    private static readonly ConcurrentDictionary<IntPtr, byte> RegisteredFenceHwnds = new();
+    private static IntPtr _desktopCanvasHwnd = IntPtr.Zero;
+    [ThreadStatic]
+    private static bool _inSendToFenceLayer;
+    private static long _lastExplorerRestartTick = -10_000L;
+    private static HWND _cachedInsertAfterHwnd = HWND.Null;
+    private static long _cachedInsertAfterTick = -10_000L;
+
+    public static void AttachDesktopCanvas(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero)
+            return;
+
+        var isFirstAttach = _desktopCanvasHwnd != hwnd;
+        _desktopCanvasHwnd = hwnd;
+
+        ConfigureDesktopOwnership(hwnd);
+
+        if (isFirstAttach)
+        {
+            var source = HwndSource.FromHwnd(hwnd);
+            source?.AddHook(CanvasZOrderHook);
+            window.Closed += (_, _) =>
+            {
+                if (_desktopCanvasHwnd == hwnd)
+                    _desktopCanvasHwnd = IntPtr.Zero;
+                source?.RemoveHook(CanvasZOrderHook);
+            };
+        }
+
+        SendToAbsoluteBottom(hwnd);
+    }
+
+    public static void AttachToDesktopLayer(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero)
+            return;
+
+        var isFirstAttach = RegisteredFenceHwnds.TryAdd(hwnd, 1);
+
+        ConfigureDesktopOwnership(hwnd);
+
+        if (isFirstAttach)
+        {
+            var source = HwndSource.FromHwnd(hwnd);
+            source?.AddHook(FenceZOrderHook);
+            window.Closed += (_, _) =>
+            {
+                RegisteredFenceHwnds.TryRemove(hwnd, out _);
+                source?.RemoveHook(FenceZOrderHook);
+            };
+        }
+
+        SendToFenceLayer(hwnd);
+    }
+
+    private static void ConfigureDesktopOwnership(IntPtr rawHwnd)
+    {
+        var hwnd = new HWND(rawHwnd);
+        var exStyle = PInvoke.GetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+        exStyle |= (nint)WINDOW_EX_STYLE.WS_EX_TOOLWINDOW;
+        PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, exStyle);
+
+        var desktopOwner = FindDesktopHostWindow();
+        if (desktopOwner != IntPtr.Zero)
+        {
+            PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWLP_HWNDPARENT, desktopOwner);
+        }
+    }
+
+    private const uint DwmwaColorNone = 0xFFFFFFFE;
+
+    public static void ApplyBackdrop(Window window, bool enableBlur, FenceCornerStyle cornerStyle = FenceCornerStyle.Round)
+    {
+        var rawHwnd = new WindowInteropHelper(window).Handle;
+        if (rawHwnd == IntPtr.Zero)
+            return;
+
+        var hwnd = new HWND(rawHwnd);
+        var source = HwndSource.FromHwnd(rawHwnd);
+        if (source?.CompositionTarget is not null)
+        {
+            source.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
+        }
+
+        // Extend glass across the full client area so non-layered windows preserve per-pixel
+        // transparency (both with and without acrylic blur) while allowing DWM corner clipping.
+        var margins = new Windows.Win32.UI.Controls.MARGINS
+        {
+            cxLeftWidth = -1,
+            cxRightWidth = -1,
+            cyTopHeight = -1,
+            cyBottomHeight = -1
+        };
+        PInvoke.DwmExtendFrameIntoClientArea(hwnd, &margins);
+
+        var cornerPref = cornerStyle switch
+        {
+            FenceCornerStyle.RoundSmall => DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_ROUNDSMALL,
+            FenceCornerStyle.DoNotRound => DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_DONOTROUND,
+            _ => DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_ROUND
+        };
+        PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPref, sizeof(DWM_WINDOW_CORNER_PREFERENCE));
+
+        // Suppress DWM's default 1px system border so WPF's custom OuterBorder renders without double borders.
+        var borderColorNone = DwmwaColorNone;
+        PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR, &borderColorNone, sizeof(uint));
+
+        ApplyAcrylicBlur(rawHwnd, enableBlur);
+    }
+
+    public static void ApplyFluentDialogBackdrop(Window window)
+    {
+        var rawHwnd = new WindowInteropHelper(window).Handle;
+        if (rawHwnd == IntPtr.Zero)
+            return;
+
+        var hwnd = new HWND(rawHwnd);
+        var darkMode = 1;
+        PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(int));
+
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+        {
+            var backdrop = DWM_SYSTEMBACKDROP_TYPE.DWMSBT_MAINWINDOW;
+            PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(DWM_SYSTEMBACKDROP_TYPE));
+        }
+    }
+
+    public static void ApplyDragBackdrop(Window window, bool enableBlur, bool isDragging)
+    {
+        if (!enableBlur)
+            return;
+
+        var rawHwnd = new WindowInteropHelper(window).Handle;
+        if (rawHwnd == IntPtr.Zero)
+            return;
+
+        ApplyAcrylicBlur(rawHwnd, enableBlur: true, lightweightDuringDrag: isDragging);
+    }
+
+    private static void ApplyAcrylicBlur(IntPtr hwnd, bool enableBlur, bool lightweightDuringDrag = false)
+    {
+        var accent = new Win32Supplemental.ACCENT_POLICY
+        {
+            AccentState = !enableBlur
+                ? Win32Supplemental.ACCENT_DISABLED
+                : (lightweightDuringDrag ? Win32Supplemental.ACCENT_ENABLE_BLURBEHIND : Win32Supplemental.ACCENT_ENABLE_ACRYLICBLURBEHIND),
+            AccentFlags = 0,
+            GradientColor = enableBlur && !lightweightDuringDrag ? 0x01000000u : 0u
+        };
+
+        var data = new Win32Supplemental.WINDOWCOMPOSITIONATTRIBDATA
+        {
+            Attribute = Win32Supplemental.WCA_ACCENT_POLICY,
+            SizeOfData = sizeof(Win32Supplemental.ACCENT_POLICY),
+            Data = (IntPtr)(&accent)
+        };
+        Win32Supplemental.SetWindowCompositionAttribute(hwnd, ref data);
+    }
+
+    private static readonly HWND HwndBottom = new(1);
+
+    public static void SendToAbsoluteBottom(IntPtr rawHwnd)
+    {
+        if (rawHwnd == IntPtr.Zero)
+            return;
+
+        PInvoke.SetWindowPos(
+            new HWND(rawHwnd),
+            HwndBottom,
+            0, 0, 0, 0,
+            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+    }
+
+    public static void SendToFenceLayer(IntPtr rawHwnd)
+    {
+        if (rawHwnd == IntPtr.Zero)
+            return;
+
+        var insertAfter = FindInsertAfterBeneathNormalApps(rawHwnd);
+        try
+        {
+            _inSendToFenceLayer = true;
+            PInvoke.SetWindowPos(
+                new HWND(rawHwnd),
+                insertAfter,
+                0, 0, 0, 0,
+                SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+        }
+        finally
+        {
+            _inSendToFenceLayer = false;
+        }
+
+        if (_desktopCanvasHwnd != IntPtr.Zero)
+            SendToAbsoluteBottom(_desktopCanvasHwnd);
+    }
+
+    private static IntPtr CanvasZOrderHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (WmTaskbarCreated != 0 && (uint)msg == WmTaskbarCreated)
+        {
+            NotifyExplorerRestartedDebounced();
+            return IntPtr.Zero;
+        }
+
+        if ((uint)msg == PInvoke.WM_SYSCOMMAND && ((unchecked((int)wParam.ToInt64()) & 0xFFF0) == (int)PInvoke.SC_MINIMIZE))
+        {
+            handled = true;
+            return IntPtr.Zero;
+        }
+
+        if ((uint)msg == PInvoke.WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
+        {
+            var pos = (WINDOWPOS*)lParam;
+            if ((pos->flags & SET_WINDOW_POS_FLAGS.SWP_NOZORDER) == 0)
+            {
+                pos->hwndInsertAfter = HwndBottom;
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private static IntPtr FenceZOrderHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (WmTaskbarCreated != 0 && (uint)msg == WmTaskbarCreated)
+        {
+            NotifyExplorerRestartedDebounced();
+            return IntPtr.Zero;
+        }
+
+        if ((uint)msg == PInvoke.WM_SYSCOMMAND && ((unchecked((int)wParam.ToInt64()) & 0xFFF0) == (int)PInvoke.SC_MINIMIZE))
+        {
+            handled = true;
+            return IntPtr.Zero;
+        }
+
+        if (!_inSendToFenceLayer && (uint)msg == PInvoke.WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
+        {
+            var pos = (WINDOWPOS*)lParam;
+            if ((pos->flags & SET_WINDOW_POS_FLAGS.SWP_NOZORDER) == 0)
+            {
+                pos->hwndInsertAfter = GetCachedInsertAfterBeneathNormalApps(hwnd);
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private static void NotifyExplorerRestartedDebounced()
+    {
+        var now = Environment.TickCount64;
+        while (true)
+        {
+            var prev = Interlocked.Read(ref _lastExplorerRestartTick);
+            if (now - prev < 1000)
+                return;
+
+            if (Interlocked.CompareExchange(ref _lastExplorerRestartTick, now, prev) == prev)
+            {
+                WeakReferenceMessenger.Default.Send(new ExplorerRestartedMessage());
+                return;
+            }
+        }
+    }
+
+    private static HWND GetCachedInsertAfterBeneathNormalApps(IntPtr selfHwnd)
+    {
+        var now = Environment.TickCount64;
+        var cached = _cachedInsertAfterHwnd;
+        if (cached != HWND.Null
+            && now - Volatile.Read(ref _cachedInsertAfterTick) < 1000
+            && (cached == HwndBottom || (PInvoke.IsWindow(cached) && PInvoke.IsWindowVisible(cached))))
+        {
+            return cached;
+        }
+
+        return FindInsertAfterBeneathNormalApps(selfHwnd);
+    }
+
+    private static HWND FindInsertAfterBeneathNormalApps(IntPtr selfHwnd)
+    {
+        // Walk bottom-up from the lowest Z-order window; hits the lowest normal app in O(few windows)
+        // instead of scanning every top-level HWND via EnumWindows.
+        HWND lowestNonFishZeta = HWND.Null;
+        var cur = PInvoke.GetWindow(new HWND(selfHwnd), GET_WINDOW_CMD.GW_HWNDLAST);
+        Span<char> buf = stackalloc char[64];
+        var guard = 0;
+
+        while (cur != HWND.Null && guard++ < 512)
+        {
+            var raw = (IntPtr)cur;
+            if (raw != selfHwnd && raw != _desktopCanvasHwnd && !RegisteredFenceHwnds.ContainsKey(raw)
+                && PInvoke.IsWindowVisible(cur))
+            {
+                ReadOnlySpan<char> cls = buf[..CopyClassName(cur, buf)];
+                if (!cls.SequenceEqual("Progman")
+                    && !cls.SequenceEqual("WorkerW")
+                    && !cls.SequenceEqual("Shell_TrayWnd")
+                    && !cls.SequenceEqual("Shell_SecondaryTrayWnd"))
+                {
+                    var exStyle = PInvoke.GetWindowLongPtr(cur, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+                    if ((exStyle & (nint)WINDOW_EX_STYLE.WS_EX_TOPMOST) == 0)
+                    {
+                        var cloaked = 0;
+                        if (!(PInvoke.DwmGetWindowAttribute(cur, DWMWINDOWATTRIBUTE.DWMWA_CLOAKED, &cloaked, sizeof(int)).Succeeded
+                              && cloaked != 0))
+                        {
+                            lowestNonFishZeta = cur;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            cur = PInvoke.GetWindow(cur, GET_WINDOW_CMD.GW_HWNDPREV);
+        }
+
+        var result = lowestNonFishZeta != HWND.Null ? lowestNonFishZeta : HwndBottom;
+        _cachedInsertAfterHwnd = result;
+        Volatile.Write(ref _cachedInsertAfterTick, Environment.TickCount64);
+        return result;
+    }
+
+    public static IntPtr FindDesktopDefView()
+    {
+        var progman = PInvoke.FindWindow("Progman", null);
+        if (progman != HWND.Null)
+        {
+            var defView = PInvoke.FindWindowEx(progman, HWND.Null, "SHELLDLL_DefView", null);
+            if (defView != HWND.Null)
+                return (IntPtr)defView;
+        }
+
+        HWND found = HWND.Null;
+        PInvoke.EnumWindows((hWnd, _) =>
+        {
+            var defView = PInvoke.FindWindowEx(hWnd, HWND.Null, "SHELLDLL_DefView", null);
+            if (defView != HWND.Null)
+            {
+                found = defView;
+                return false;
+            }
+            return true;
+        }, default);
+
+        return (IntPtr)found;
+    }
+
+    public static IntPtr FindDesktopHostWindow()
+    {
+        var defView = FindDesktopDefView();
+        if (defView != IntPtr.Zero)
+        {
+            var parent = PInvoke.GetParent(new HWND(defView));
+            if (parent != HWND.Null)
+                return (IntPtr)parent;
+        }
+
+        return (IntPtr)PInvoke.FindWindow("Progman", null);
+    }
+
+    public static IntPtr FindDesktopListView()
+    {
+        var defView = FindDesktopDefView();
+        if (defView == IntPtr.Zero)
+            return IntPtr.Zero;
+
+        var defHwnd = new HWND(defView);
+        var listView = PInvoke.FindWindowEx(defHwnd, HWND.Null, "SysListView32", "FolderView");
+        if (listView == HWND.Null)
+            listView = PInvoke.FindWindowEx(defHwnd, HWND.Null, "SysListView32", null);
+
+        return (IntPtr)listView;
+    }
+
+    public static bool AreDesktopIconsVisible()
+    {
+        var listView = FindDesktopListView();
+        return listView != IntPtr.Zero && PInvoke.IsWindowVisible(new HWND(listView));
+    }
+
+    private static readonly uint WmTaskbarCreated = PInvoke.RegisterWindowMessage("TaskbarCreated");
+
+    public static bool SetDesktopIconsVisible(bool visible)
+    {
+        var listView = FindDesktopListView();
+        if (listView != IntPtr.Zero)
+        {
+            var lvHwnd = new HWND(listView);
+            if (PInvoke.IsWindowVisible(lvHwnd) != visible)
+            {
+                PInvoke.ShowWindow(lvHwnd, visible ? SHOW_WINDOW_CMD.SW_SHOW : SHOW_WINDOW_CMD.SW_HIDE);
+            }
+
+            if (PInvoke.IsWindowVisible(lvHwnd) == visible)
+                return true;
+        }
+
+        // Fallback to Explorer SHELLDLL_DefView toggle command if ShowWindow did not change state
+        if (AreDesktopIconsVisible() != visible)
+            ToggleDesktopIcons();
+
+        return AreDesktopIconsVisible() == visible;
+    }
+
+    public static void ToggleDesktopIcons()
+    {
+        var defView = FindDesktopDefView();
+        if (defView == IntPtr.Zero)
+            return;
+
+        PInvoke.SendMessage(
+            new HWND(defView),
+            PInvoke.WM_COMMAND,
+            new WPARAM(Win32Supplemental.TOGGLE_DESKTOP_ICONS_CMD),
+            default);
+    }
+
+    public static bool IsPointOnDesktopSurface(int screenX, int screenY)
+    {
+        var hwnd = PInvoke.WindowFromPoint(new System.Drawing.Point(screenX, screenY));
+        var raw = (IntPtr)hwnd;
+        if (raw == IntPtr.Zero || raw == _desktopCanvasHwnd || RegisteredFenceHwnds.ContainsKey(raw))
+            return false;
+
+        Span<char> buf = stackalloc char[64];
+        ReadOnlySpan<char> className = buf[..CopyClassName(hwnd, buf)];
+        if (className.SequenceEqual("Progman") || className.SequenceEqual("WorkerW") || className.SequenceEqual("SHELLDLL_DefView"))
+            return true;
+
+        if (className.SequenceEqual("SysListView32"))
+        {
+            var defView = FindDesktopDefView();
+            var isDesktopListView = defView != IntPtr.Zero && (IntPtr)PInvoke.GetParent(hwnd) == defView;
+            if (!isDesktopListView)
+            {
+                var root = PInvoke.GetAncestor(hwnd, GET_ANCESTOR_FLAGS.GA_ROOT);
+                Span<char> rootBuf = stackalloc char[64];
+                ReadOnlySpan<char> rootClass = rootBuf[..CopyClassName(root, rootBuf)];
+                if (!rootClass.SequenceEqual("Progman") && !rootClass.SequenceEqual("WorkerW"))
+                    return false;
+            }
+
+            return !IsPointOnListViewItem(hwnd, screenX, screenY);
+        }
+
+        return false;
+    }
+
+    private static bool IsPointOnListViewItem(HWND listViewHwnd, int screenX, int screenY)
+    {
+        var clientPt = new System.Drawing.Point(screenX, screenY);
+        if (!PInvoke.ScreenToClient(listViewHwnd, ref clientPt))
+            return false;
+
+        uint pid = 0;
+        PInvoke.GetWindowThreadProcessId(listViewHwnd, &pid);
+        if (pid == 0)
+            return false;
+
+        var hProcess = PInvoke.OpenProcess(
+            PROCESS_ACCESS_RIGHTS.PROCESS_VM_OPERATION | PROCESS_ACCESS_RIGHTS.PROCESS_VM_READ | PROCESS_ACCESS_RIGHTS.PROCESS_VM_WRITE,
+            false,
+            pid);
+
+        if (hProcess.IsNull)
+            return false;
+
+        var structSize = (nuint)sizeof(LVHITTESTINFO);
+        void* remoteMem = null;
+
+        try
+        {
+            remoteMem = PInvoke.VirtualAllocEx(
+                hProcess,
+                null,
+                structSize,
+                VIRTUAL_ALLOCATION_TYPE.MEM_COMMIT | VIRTUAL_ALLOCATION_TYPE.MEM_RESERVE,
+                PAGE_PROTECTION_FLAGS.PAGE_READWRITE);
+
+            if (remoteMem == null)
+                return false;
+
+            var hitInfo = new LVHITTESTINFO
+            {
+                pt = clientPt,
+                iItem = -1,
+                iSubItem = -1
+            };
+
+            if (!PInvoke.WriteProcessMemory(hProcess, remoteMem, &hitInfo, structSize, null))
+                return false;
+
+            var hitIndex = (int)PInvoke.SendMessage(listViewHwnd, PInvoke.LVM_HITTEST, default, new LPARAM((nint)remoteMem)).Value;
+            if (hitIndex >= 0)
+                return true;
+
+            LVHITTESTINFO result = default;
+            if (PInvoke.ReadProcessMemory(hProcess, remoteMem, &result, structSize, null))
+                return result.iItem >= 0;
+
+            return false;
+        }
+        finally
+        {
+            if (remoteMem != null)
+                PInvoke.VirtualFreeEx(hProcess, remoteMem, 0, VIRTUAL_FREE_TYPE.MEM_RELEASE);
+            PInvoke.CloseHandle(hProcess);
+        }
+    }
+
+    private static int CopyClassName(HWND hwnd, Span<char> buffer)
+    {
+        if (hwnd == HWND.Null)
+            return 0;
+
+        var len = PInvoke.GetClassName(hwnd, buffer);
+        return len > 0 ? Math.Min(len, buffer.Length) : 0;
+    }
+}

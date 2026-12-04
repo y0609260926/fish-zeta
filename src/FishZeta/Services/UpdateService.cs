@@ -1,0 +1,733 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
+using FishZeta.Models;
+using FishZeta.Resources;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace FishZeta.Services;
+
+public sealed record UpdateStageResult(
+    bool Success,
+    PreparedUpdate? Prepared = null,
+    string? ErrorMessage = null,
+    bool IsCanceled = false);
+
+public interface IUpdateService
+{
+    Version CurrentVersion { get; }
+    UpdateStateSnapshot CurrentState { get; }
+    bool HasAvailableUpdate { get; }
+    event Action<UpdateStateSnapshot>? StateChanged;
+
+    Task<UpdateCheckResult> CheckForUpdatesAsync(
+        string? customFeedUrl = null,
+        bool isManual = true,
+        CancellationToken cancellationToken = default);
+
+    Task<UpdateStageResult> DownloadAndStageUpdateAsync(
+        UpdateManifest manifest,
+        IProgress<UpdateDownloadProgress>? progress = null,
+        CancellationToken cancellationToken = default);
+
+    bool TryLaunchUpdateApplier(
+        PreparedUpdate prepared,
+        Action requestShutdown,
+        out string? errorMessage);
+
+    void CleanupOldUpdateArtifacts();
+}
+
+public sealed class UpdateService : IUpdateService, IDisposable
+{
+    public const string DefaultRepositoryOwner = "y0609260926";
+    public const string DefaultRepositoryName = "fish-zeta";
+    public const string DefaultManifestUrl = $"https://github.com/{DefaultRepositoryOwner}/{DefaultRepositoryName}/releases/latest/download/update-manifest.json";
+    public const string DefaultReleasesPageUrl = $"https://github.com/{DefaultRepositoryOwner}/{DefaultRepositoryName}/releases/latest";
+    public static readonly TimeSpan AutoCheckInterval = TimeSpan.FromHours(24);
+
+    private static readonly TimeSpan ManifestRequestTimeout = TimeSpan.FromSeconds(15);
+
+    private readonly HttpClient _httpClient;
+    private readonly bool _ownsHttpClient;
+    private readonly ILogger<UpdateService> _logger;
+    private readonly string _updatesRootDir;
+    private readonly string _appBaseDir;
+    private readonly SemaphoreSlim _operationGate = new(1, 1);
+    private readonly object _stateLock = new();
+
+    private UpdateStateSnapshot _currentState;
+    private bool _disposed;
+
+    public Version CurrentVersion { get; }
+
+    public UpdateStateSnapshot CurrentState
+    {
+        get
+        {
+            lock (_stateLock)
+                return _currentState;
+        }
+    }
+
+    public bool HasAvailableUpdate
+    {
+        get
+        {
+            var stage = CurrentState.Stage;
+            return stage is UpdateStage.UpdateAvailable
+                or UpdateStage.Downloading
+                or UpdateStage.Verifying
+                or UpdateStage.ReadyToInstall
+                or UpdateStage.Applying;
+        }
+    }
+
+    public event Action<UpdateStateSnapshot>? StateChanged;
+
+    [ActivatorUtilitiesConstructor]
+    public UpdateService(ILogger<UpdateService> logger)
+        : this(httpClient: null, currentVersion: null, updatesRootDir: null, appBaseDir: null, logger: logger)
+    {
+    }
+
+    public UpdateService(
+        HttpClient? httpClient = null,
+        Version? currentVersion = null,
+        string? updatesRootDir = null,
+        string? appBaseDir = null,
+        ILogger<UpdateService>? logger = null)
+    {
+        _logger = logger ?? NullLogger<UpdateService>.Instance;
+        CurrentVersion = NormalizeVersion(currentVersion ?? GetEntryAssemblyVersion());
+
+        if (httpClient is null)
+        {
+            _httpClient = CreateDefaultHttpClient(CurrentVersion);
+            _ownsHttpClient = true;
+        }
+        else
+        {
+            _httpClient = httpClient;
+            _ownsHttpClient = false;
+        }
+
+        _updatesRootDir = !string.IsNullOrWhiteSpace(updatesRootDir)
+            ? updatesRootDir
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FishZeta", "Updates");
+
+        _appBaseDir = !string.IsNullOrWhiteSpace(appBaseDir)
+            ? appBaseDir
+            : AppContext.BaseDirectory;
+
+        _currentState = new UpdateStateSnapshot(UpdateStage.Idle, CurrentVersion);
+    }
+
+    public static Version GetEntryAssemblyVersion()
+    {
+        var ver = Assembly.GetExecutingAssembly().GetName().Version;
+        return NormalizeVersion(ver ?? new Version(1, 0, 0, 0));
+    }
+
+    public static Version NormalizeVersion(Version version)
+        => new(
+            Math.Max(0, version.Major),
+            Math.Max(0, version.Minor),
+            Math.Max(0, version.Build),
+            Math.Max(0, version.Revision));
+
+    public static bool TryParseVersion(string? raw, out Version version)
+    {
+        version = new Version(0, 0, 0, 0);
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        var trimmed = raw.Trim();
+        if (trimmed.StartsWith('v') || trimmed.StartsWith('V'))
+            trimmed = trimmed[1..];
+
+        var suffixIndex = trimmed.IndexOfAny(['-', '+']);
+        if (suffixIndex >= 0)
+            trimmed = trimmed[..suffixIndex];
+
+        if (!Version.TryParse(trimmed, out var parsed))
+            return false;
+
+        version = NormalizeVersion(parsed);
+        return true;
+    }
+
+    public static bool IsNewerVersion(string? remoteVersionText, Version currentVersion)
+    {
+        if (!TryParseVersion(remoteVersionText, out var remote))
+            return false;
+
+        return remote > NormalizeVersion(currentVersion);
+    }
+
+    public static bool ShouldRunAutoCheck(bool autoCheckEnabled, DateTimeOffset? lastCheckUtc, DateTimeOffset nowUtc)
+    {
+        if (!autoCheckEnabled)
+            return false;
+
+        if (lastCheckUtc is null)
+            return true;
+
+        return (nowUtc - lastCheckUtc.Value) >= AutoCheckInterval;
+    }
+
+    public static bool IsAllowedUpdateUri(string? rawUrl, out Uri? uri)
+    {
+        uri = null;
+        if (string.IsNullOrWhiteSpace(rawUrl))
+            return false;
+
+        if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var parsed))
+            return false;
+
+        if (parsed.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            uri = parsed;
+            return true;
+        }
+
+        if (parsed.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && parsed.IsLoopback)
+        {
+            uri = parsed;
+            return true;
+        }
+
+        return false;
+    }
+
+    public static bool IsValidSha256Hex(string? hash)
+    {
+        if (string.IsNullOrWhiteSpace(hash))
+            return false;
+
+        var trimmed = hash.Trim();
+        if (trimmed.Length != 64)
+            return false;
+
+        foreach (var ch in trimmed)
+        {
+            var isHex = (ch is >= '0' and <= '9')
+                || (ch is >= 'a' and <= 'f')
+                || (ch is >= 'A' and <= 'F');
+            if (!isHex)
+                return false;
+        }
+
+        return true;
+    }
+
+    public async Task<UpdateCheckResult> CheckForUpdatesAsync(
+        string? customFeedUrl = null,
+        bool isManual = true,
+        CancellationToken cancellationToken = default)
+    {
+        var feedUrl = string.IsNullOrWhiteSpace(customFeedUrl) ? DefaultManifestUrl : customFeedUrl.Trim();
+        if (!IsAllowedUpdateUri(feedUrl, out var feedUri) || feedUri is null)
+        {
+            var invalidMsg = Strings.Update_ErrorInvalidFeedUrl;
+            if (isManual)
+                SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, ErrorMessage: invalidMsg));
+            return new UpdateCheckResult(UpdateCheckStatus.Error, CurrentVersion, ErrorMessage: invalidMsg);
+        }
+
+        if (!await _operationGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            var existing = CurrentState;
+            return new UpdateCheckResult(
+                existing.LatestManifest is not null ? UpdateCheckStatus.UpdateAvailable : UpdateCheckStatus.Skipped,
+                CurrentVersion,
+                existing.LatestManifest);
+        }
+
+        try
+        {
+            var previousState = CurrentState;
+            SetState(previousState with { Stage = UpdateStage.Checking, ErrorMessage = null });
+            LogMessages.LogUpdateCheckStarted(_logger, feedUrl, CurrentVersion.ToString(3), isManual);
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(ManifestRequestTimeout);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, feedUri);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            if (!request.Headers.UserAgent.Any())
+                request.Headers.UserAgent.Add(new ProductInfoHeaderValue("FishZeta", CurrentVersion.ToString(3)));
+
+            using var response = await _httpClient
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token)
+                .ConfigureAwait(false);
+
+            response.EnsureSuccessStatusCode();
+
+            await using var stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false);
+            var manifest = await JsonSerializer
+                .DeserializeAsync(stream, FishZetaJsonContext.Default.UpdateManifest, timeoutCts.Token)
+                .ConfigureAwait(false);
+
+            if (!ValidateManifest(manifest, out var validationError) || manifest is null)
+            {
+                if (isManual)
+                    SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, ErrorMessage: validationError));
+                else
+                    SetState(previousState);
+
+                return new UpdateCheckResult(UpdateCheckStatus.Error, CurrentVersion, ErrorMessage: validationError);
+            }
+
+            if (IsNewerVersion(manifest.Version, CurrentVersion))
+            {
+                LogMessages.LogUpdateAvailable(_logger, manifest.Version, CurrentVersion.ToString(3));
+
+                // Preserve already-staged package if it matches the same remote version.
+                if (previousState.PreparedUpdate is { } existingPrepared
+                    && string.Equals(existingPrepared.Manifest.Version, manifest.Version, StringComparison.OrdinalIgnoreCase)
+                    && File.Exists(existingPrepared.UpdaterExecutablePath))
+                {
+                    SetState(new UpdateStateSnapshot(
+                        UpdateStage.ReadyToInstall,
+                        CurrentVersion,
+                        LatestManifest: manifest,
+                        PreparedUpdate: existingPrepared));
+                }
+                else
+                {
+                    SetState(new UpdateStateSnapshot(
+                        UpdateStage.UpdateAvailable,
+                        CurrentVersion,
+                        LatestManifest: manifest));
+                }
+
+                return new UpdateCheckResult(UpdateCheckStatus.UpdateAvailable, CurrentVersion, manifest);
+            }
+
+            LogMessages.LogUpdateUpToDate(_logger, CurrentVersion.ToString(3), manifest.Version);
+            SetState(new UpdateStateSnapshot(UpdateStage.UpToDate, CurrentVersion, LatestManifest: manifest));
+            return new UpdateCheckResult(UpdateCheckStatus.UpToDate, CurrentVersion, manifest);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            SetState(new UpdateStateSnapshot(UpdateStage.Idle, CurrentVersion));
+            return new UpdateCheckResult(UpdateCheckStatus.Skipped, CurrentVersion);
+        }
+        catch (Exception ex)
+        {
+            LogMessages.LogUpdateCheckFailed(_logger, ex, feedUrl);
+            var errMsg = string.Format(Strings.Update_ErrorCheckFailedFormat, ex.Message);
+            if (isManual)
+                SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, ErrorMessage: errMsg));
+            else
+                SetState(new UpdateStateSnapshot(UpdateStage.Idle, CurrentVersion));
+
+            return new UpdateCheckResult(UpdateCheckStatus.Error, CurrentVersion, ErrorMessage: errMsg);
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+    }
+
+    public async Task<UpdateStageResult> DownloadAndStageUpdateAsync(
+        UpdateManifest manifest,
+        IProgress<UpdateDownloadProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ValidateManifest(manifest, out var validationError))
+        {
+            SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: validationError));
+            return new UpdateStageResult(false, ErrorMessage: validationError);
+        }
+
+        if (!IsAllowedUpdateUri(manifest.DownloadUrl, out var downloadUri) || downloadUri is null)
+        {
+            var err = Strings.Update_ErrorInvalidDownloadUrl;
+            SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: err));
+            return new UpdateStageResult(false, ErrorMessage: err);
+        }
+
+        await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        string? tempDownloadPath = null;
+        string? zipPath = null;
+        string? stagingDir = null;
+
+        try
+        {
+            Directory.CreateDirectory(_updatesRootDir);
+
+            var safeAssetName = SanitizeFileName(string.IsNullOrWhiteSpace(manifest.AssetName)
+                ? $"FishZeta-v{manifest.Version}-win-x64.zip"
+                : manifest.AssetName);
+            tempDownloadPath = Path.Combine(_updatesRootDir, $"{safeAssetName}.{Guid.NewGuid():N}.download");
+            zipPath = Path.Combine(_updatesRootDir, safeAssetName);
+
+            LogMessages.LogUpdateDownloadStarted(_logger, safeAssetName, manifest.DownloadUrl);
+            var initialProgress = new UpdateDownloadProgress(0, Math.Max(0, manifest.SizeBytes));
+            SetState(new UpdateStateSnapshot(
+                UpdateStage.Downloading,
+                CurrentVersion,
+                LatestManifest: manifest,
+                Progress: initialProgress));
+            progress?.Report(initialProgress);
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, downloadUri);
+            if (!request.Headers.UserAgent.Any())
+                request.Headers.UserAgent.Add(new ProductInfoHeaderValue("FishZeta", CurrentVersion.ToString(3)));
+
+            using var response = await _httpClient
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+
+            var totalBytes = response.Content.Headers.ContentLength ?? manifest.SizeBytes;
+            long received = 0;
+
+            await using (var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
+            await using (var fileStream = new FileStream(tempDownloadPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            {
+                var buffer = new byte[81920];
+                var lastReportTick = Environment.TickCount64;
+
+                while (true)
+                {
+                    var bytesRead = await remoteStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false);
+                    if (bytesRead <= 0)
+                        break;
+
+                    await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
+                    received += bytesRead;
+
+                    var nowTick = Environment.TickCount64;
+                    if (nowTick - lastReportTick >= 80 || (totalBytes > 0 && received >= totalBytes))
+                    {
+                        lastReportTick = nowTick;
+                        var dlProgress = new UpdateDownloadProgress(received, totalBytes);
+                        SetState(new UpdateStateSnapshot(
+                            UpdateStage.Downloading,
+                            CurrentVersion,
+                            LatestManifest: manifest,
+                            Progress: dlProgress));
+                        progress?.Report(dlProgress);
+                    }
+                }
+            }
+
+            // Final progress flush
+            var finalProgress = new UpdateDownloadProgress(received, totalBytes > 0 ? totalBytes : received);
+            progress?.Report(finalProgress);
+
+            SetState(new UpdateStateSnapshot(
+                UpdateStage.Verifying,
+                CurrentVersion,
+                LatestManifest: manifest,
+                Progress: finalProgress));
+
+            var actualSha256 = await ComputeSha256HexAsync(tempDownloadPath, cancellationToken).ConfigureAwait(false);
+            if (!string.Equals(actualSha256, manifest.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                LogMessages.LogUpdateHashMismatch(_logger, safeAssetName, manifest.Sha256.Trim(), actualSha256);
+                TryDeleteFile(tempDownloadPath);
+                var hashErr = Strings.Update_ErrorHashMismatch;
+                SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: hashErr));
+                return new UpdateStageResult(false, ErrorMessage: hashErr);
+            }
+
+            File.Move(tempDownloadPath, zipPath, overwrite: true);
+            tempDownloadPath = null;
+
+            var sanitizedVersion = SanitizeFileName(manifest.Version);
+            stagingDir = Path.Combine(_updatesRootDir, $"staging-{sanitizedVersion}-{Guid.NewGuid():N}");
+            ExtractZipSafely(zipPath, stagingDir);
+
+            var updaterExe = Path.Combine(stagingDir, "FishZeta.exe");
+            if (!File.Exists(updaterExe))
+            {
+                TryDeleteDirectory(stagingDir);
+                var missingExeErr = Strings.Update_ErrorPackageMissingExe;
+                SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: missingExeErr));
+                return new UpdateStageResult(false, ErrorMessage: missingExeErr);
+            }
+
+            var prepared = new PreparedUpdate(manifest, zipPath, stagingDir, updaterExe);
+            LogMessages.LogUpdateStaged(_logger, manifest.Version, stagingDir);
+            SetState(new UpdateStateSnapshot(
+                UpdateStage.ReadyToInstall,
+                CurrentVersion,
+                LatestManifest: manifest,
+                PreparedUpdate: prepared,
+                Progress: finalProgress));
+
+            return new UpdateStageResult(true, prepared);
+        }
+        catch (OperationCanceledException)
+        {
+            TryDeleteFile(tempDownloadPath);
+            TryDeleteDirectory(stagingDir);
+            SetState(new UpdateStateSnapshot(UpdateStage.UpdateAvailable, CurrentVersion, LatestManifest: manifest));
+            return new UpdateStageResult(false, IsCanceled: true);
+        }
+        catch (Exception ex)
+        {
+            TryDeleteFile(tempDownloadPath);
+            TryDeleteDirectory(stagingDir);
+            var errMsg = string.Format(Strings.Update_ErrorDownloadFailedFormat, ex.Message);
+            SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: errMsg));
+            return new UpdateStageResult(false, ErrorMessage: errMsg);
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+    }
+
+    public bool TryLaunchUpdateApplier(
+        PreparedUpdate prepared,
+        Action requestShutdown,
+        out string? errorMessage)
+    {
+        errorMessage = null;
+
+        if (!File.Exists(prepared.UpdaterExecutablePath) || !Directory.Exists(prepared.StagingDirectory))
+        {
+            errorMessage = Strings.Update_ErrorStagedFilesMissing;
+            SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: prepared.Manifest, ErrorMessage: errorMessage));
+            return false;
+        }
+
+        var targetDir = _appBaseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var sourceDir = prepared.StagingDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var needsElevation = !CanWriteToDirectory(targetDir);
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = prepared.UpdaterExecutablePath,
+            Arguments = $"{UpdateApplierService.ApplyUpdateArg} --pid {Environment.ProcessId} --source \"{sourceDir}\" --target \"{targetDir}\"",
+            WorkingDirectory = sourceDir,
+            UseShellExecute = needsElevation,
+            CreateNoWindow = !needsElevation
+        };
+
+        if (needsElevation)
+            startInfo.Verb = "runas";
+
+        try
+        {
+            var process = Process.Start(startInfo);
+            if (process is null)
+            {
+                errorMessage = Strings.Update_ErrorLaunchUpdaterFailed;
+                return false;
+            }
+
+            LogMessages.LogUpdateApplierLaunched(_logger, prepared.UpdaterExecutablePath, needsElevation);
+            SetState(CurrentState with { Stage = UpdateStage.Applying, ErrorMessage = null });
+            requestShutdown();
+            return true;
+        }
+        catch (Win32Exception) when (needsElevation)
+        {
+            // User canceled UAC prompt; keep application running cleanly.
+            errorMessage = Strings.Update_ErrorElevationCanceled;
+            return false;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = string.Format(Strings.Update_ErrorDownloadFailedFormat, ex.Message);
+            return false;
+        }
+    }
+
+    public void CleanupOldUpdateArtifacts()
+    {
+        if (!Directory.Exists(_updatesRootDir))
+            return;
+
+        try
+        {
+            foreach (var dir in Directory.GetDirectories(_updatesRootDir))
+            {
+                var name = Path.GetFileName(dir);
+                if (name.StartsWith("staging-", StringComparison.OrdinalIgnoreCase)
+                    || name.StartsWith("backup-", StringComparison.OrdinalIgnoreCase))
+                {
+                    TryDeleteDirectory(dir);
+                }
+            }
+
+            foreach (var file in Directory.GetFiles(_updatesRootDir))
+            {
+                if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                    || file.EndsWith(".download", StringComparison.OrdinalIgnoreCase))
+                {
+                    TryDeleteFile(file);
+                }
+            }
+        }
+        catch
+        {
+            // Best-effort cleanup
+        }
+    }
+
+    internal static void ExtractZipSafely(string zipPath, string destinationDirectory)
+    {
+        Directory.CreateDirectory(destinationDirectory);
+        var fullDestRoot = Path.GetFullPath(destinationDirectory);
+        if (!fullDestRoot.EndsWith(Path.DirectorySeparatorChar))
+            fullDestRoot += Path.DirectorySeparatorChar;
+
+        using var archive = ZipFile.OpenRead(zipPath);
+        foreach (var entry in archive.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.FullName))
+                continue;
+
+            var destinationPath = Path.GetFullPath(Path.Combine(fullDestRoot, entry.FullName));
+            if (!destinationPath.StartsWith(fullDestRoot, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Unsafe archive entry path detected: {entry.FullName}");
+
+            if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
+            {
+                Directory.CreateDirectory(destinationPath);
+                continue;
+            }
+
+            var entryDir = Path.GetDirectoryName(destinationPath);
+            if (!string.IsNullOrEmpty(entryDir))
+                Directory.CreateDirectory(entryDir);
+
+            entry.ExtractToFile(destinationPath, overwrite: true);
+        }
+    }
+
+    internal static async Task<string> ComputeSha256HexAsync(string filePath, CancellationToken cancellationToken = default)
+    {
+        await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+        var hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    internal static bool CanWriteToDirectory(string directoryPath)
+    {
+        try
+        {
+            Directory.CreateDirectory(directoryPath);
+            var probeFile = Path.Combine(directoryPath, $".fishzeta-write-probe-{Guid.NewGuid():N}.tmp");
+            using (File.Create(probeFile))
+            {
+            }
+            File.Delete(probeFile);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool ValidateManifest(UpdateManifest? manifest, out string? error)
+    {
+        if (manifest is null)
+        {
+            error = Strings.Update_ErrorInvalidManifest;
+            return false;
+        }
+
+        if (!TryParseVersion(manifest.Version, out _))
+        {
+            error = Strings.Update_ErrorInvalidManifest;
+            return false;
+        }
+
+        if (!IsAllowedUpdateUri(manifest.DownloadUrl, out _))
+        {
+            error = Strings.Update_ErrorInvalidDownloadUrl;
+            return false;
+        }
+
+        if (!IsValidSha256Hex(manifest.Sha256))
+        {
+            error = Strings.Update_ErrorInvalidManifest;
+            return false;
+        }
+
+        error = null;
+        return true;
+    }
+
+    private static HttpClient CreateDefaultHttpClient(Version currentVersion)
+    {
+        var handler = new HttpClientHandler
+        {
+            AllowAutoRedirect = true,
+            AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate
+        };
+        var client = new HttpClient(handler, disposeHandler: true);
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("FishZeta", currentVersion.ToString(3)));
+        return client;
+    }
+
+    private static string SanitizeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var chars = name.Trim().Select(c => invalid.Contains(c) ? '_' : c).ToArray();
+        return chars.Length == 0 ? "update.zip" : new string(chars);
+    }
+
+    private void SetState(UpdateStateSnapshot snapshot)
+    {
+        lock (_stateLock)
+            _currentState = snapshot;
+
+        StateChanged?.Invoke(snapshot);
+    }
+
+    private static void TryDeleteFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+        }
+    }
+
+    private static void TryDeleteDirectory(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _operationGate.Dispose();
+        if (_ownsHttpClient)
+            _httpClient.Dispose();
+    }
+}

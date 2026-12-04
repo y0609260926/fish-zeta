@@ -1,0 +1,12 @@
+root = true
+
+[*.cs]
+# Pure WPF app: Dispatcher.InvokeAsync/BeginInvoke is intentional; no Microsoft.VisualStudio.Threading runtime dependency.
+dotnet_diagnostic.VSTHRD001.severity = none
+
+# Enforce safe async/threading practices via Microsoft.VisualStudio.Threading.Analyzers
+dotnet_diagnostic.VSTHRD002.severity = warning
+dotnet_diagnostic.VSTHRD100.severity = warning
+dotnet_diagnostic.VSTHRD101.severity = warning
+dotnet_diagnostic.VSTHRD103.severity = warning
+dotnet_diagnostic.VSTHRD110.severity = warning

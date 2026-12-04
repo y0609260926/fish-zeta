@@ -1,0 +1,202 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Win32;
+
+namespace FishZeta.Services;
+
+internal static partial class LogMessages
+{
+    [LoggerMessage(EventId = 1000, Level = LogLevel.Information, Message = "FishZeta starting up.")]
+    public static partial void LogStartingUp(ILogger logger);
+
+    [LoggerMessage(EventId = 1001, Level = LogLevel.Critical, Message = "Unhandled UI exception; restoring native desktop icons.")]
+    public static partial void LogUnhandledUiException(ILogger logger, Exception ex);
+
+    [LoggerMessage(EventId = 1002, Level = LogLevel.Critical, Message = "Unhandled domain exception; restoring native desktop icons.")]
+    public static partial void LogUnhandledDomainException(ILogger logger, Exception? ex);
+
+    [LoggerMessage(EventId = 1003, Level = LogLevel.Information, Message = "Windows session ending ({Reason}); saving config and restoring desktop icons.")]
+    public static partial void LogSessionEnding(ILogger logger, SessionEndReasons reason);
+
+    [LoggerMessage(EventId = 1004, Level = LogLevel.Information, Message = "FishZeta shutting down.")]
+    public static partial void LogShuttingDown(ILogger logger);
+
+    [LoggerMessage(EventId = 1005, Level = LogLevel.Warning, Message = "Failed to load config from {Path}; falling back to defaults.")]
+    public static partial void LogConfigLoadFailed(ILogger logger, Exception ex, string path);
+
+    [LoggerMessage(EventId = 1006, Level = LogLevel.Information, Message = "Skipped redundant auto-backup; layout hash {Hash} unchanged.")]
+    public static partial void LogBackupDeduplicated(ILogger logger, string hash);
+
+    [LoggerMessage(EventId = 1007, Level = LogLevel.Warning, Message = "Skipping unreadable backup file {File}")]
+    public static partial void LogUnreadableBackup(ILogger logger, Exception ex, string file);
+
+    [LoggerMessage(EventId = 1008, Level = LogLevel.Information, Message = "Migrated {Count} legacy vault files back to Desktop.")]
+    public static partial void LogLegacyVaultMigrated(ILogger logger, int count);
+
+    [LoggerMessage(EventId = 1009, Level = LogLevel.Information, Message = "Explorer restarted; re-applying desktop layer and icon state.")]
+    public static partial void LogExplorerRestarted(ILogger logger);
+
+    [LoggerMessage(EventId = 1010, Level = LogLevel.Information, Message = "FenceManager initialized with {FenceCount} fences (TakeOver={TakeOver}, HideFencedNative={HideNative}).")]
+    public static partial void LogManagerInitialized(ILogger logger, int fenceCount, bool takeOver, bool hideNative);
+
+    [LoggerMessage(EventId = 1011, Level = LogLevel.Information, Message = "Hid native SysListView32 desktop icons for canvas takeover (Success={Success}).")]
+    public static partial void LogDesktopIconsHiddenForTakeover(ILogger logger, bool success);
+
+    [LoggerMessage(EventId = 1012, Level = LogLevel.Information, Message = "Restored hidden native desktop icons.")]
+    public static partial void LogRestoredHiddenIcons(ILogger logger);
+
+    [LoggerMessage(EventId = 1013, Level = LogLevel.Information, Message = "Restored native Windows desktop icons visibility.")]
+    public static partial void LogRestoredDesktopVisibility(ILogger logger);
+
+    [LoggerMessage(EventId = 1014, Level = LogLevel.Information, Message = "Organized {Added} desktop entries across {Created} new fences.")]
+    public static partial void LogDesktopOrganized(ILogger logger, int added, int created);
+
+    [LoggerMessage(EventId = 1015, Level = LogLevel.Error, Message = "Failed to save config immediately.")]
+    public static partial void LogImmediateSaveFailed(ILogger logger, Exception ex);
+
+    [LoggerMessage(EventId = 1016, Level = LogLevel.Warning, Message = "Debounced config save failed.")]
+    public static partial void LogDebouncedSaveFailed(ILogger logger, Exception ex);
+
+    [LoggerMessage(EventId = 1017, Level = LogLevel.Warning, Message = "Public desktop item requires elevation to hide attribute: {Path}")]
+    public static partial void LogPublicDesktopAccessDenied(ILogger logger, string path);
+
+    [LoggerMessage(EventId = 1018, Level = LogLevel.Warning, Message = "Failed to hide native desktop icon for {Path}")]
+    public static partial void LogHideIconFailed(ILogger logger, Exception ex, string path);
+
+    [LoggerMessage(EventId = 1019, Level = LogLevel.Warning, Message = "Insufficient permissions to restore attribute for {Path}")]
+    public static partial void LogRestorePermissionDenied(ILogger logger, string path);
+
+    [LoggerMessage(EventId = 1020, Level = LogLevel.Warning, Message = "Failed to restore native desktop icon for {Path}")]
+    public static partial void LogRestoreIconFailed(ILogger logger, Exception ex, string path);
+
+    [LoggerMessage(EventId = 1021, Level = LogLevel.Information, Message = "Synced native desktop attributes: hidden={Hidden}, restored={Restored}.")]
+    public static partial void LogNativeAttributesSynced(ILogger logger, int hidden, int restored);
+
+    [LoggerMessage(EventId = 1022, Level = LogLevel.Information, Message = "Restored native desktop icon positions: applied={Applied}/{Requested}.")]
+    public static partial void LogNativePositionsRestored(ILogger logger, int applied, int requested);
+
+    [LoggerMessage(EventId = 1023, Level = LogLevel.Information, Message = "Verified native positions after delay; drifted={DriftedCount}, reapplied={Reapplied}/{Requested}.")]
+    public static partial void LogNativePositionsVerifiedRetry(ILogger logger, int driftedCount, int reapplied, int requested);
+
+    [LoggerMessage(EventId = 1024, Level = LogLevel.Warning, Message = "Desktop Shell IFolderView unavailable during {Operation}.")]
+    public static partial void LogShellFolderViewUnavailable(ILogger logger, string operation);
+
+    [LoggerMessage(EventId = 1025, Level = LogLevel.Warning, Message = "Failed to capture native desktop icon positions via Shell IFolderView.")]
+    public static partial void LogShellPositionCaptureFailed(ILogger logger, Exception ex);
+
+    [LoggerMessage(EventId = 1026, Level = LogLevel.Warning, Message = "Failed to apply native desktop icon positions via Shell IFolderView.")]
+    public static partial void LogShellPositionApplyFailed(ILogger logger, Exception ex);
+
+    [LoggerMessage(EventId = 1027, Level = LogLevel.Information, Message = "Started zero-polling crash watchdog process (PID={WatchdogPid}).")]
+    public static partial void LogWatchdogStarted(ILogger logger, int watchdogPid);
+
+    [LoggerMessage(EventId = 1028, Level = LogLevel.Warning, Message = "Failed to start crash watchdog process.")]
+    public static partial void LogWatchdogStartFailed(ILogger logger, Exception ex);
+
+    [LoggerMessage(EventId = 1029, Level = LogLevel.Information, Message = "Watchdog observed graceful exit for parent PID={ParentPid}.")]
+    public static partial void LogWatchdogGracefulExitObserved(ILogger logger, int parentPid);
+
+    [LoggerMessage(EventId = 1030, Level = LogLevel.Warning, Message = "Watchdog detected abnormal termination of parent PID={ParentPid}; releasing hidden desktop icons.")]
+    public static partial void LogWatchdogAbnormalExitDetected(ILogger logger, int parentPid);
+
+    [LoggerMessage(EventId = 1031, Level = LogLevel.Information, Message = "Standalone recovery restore completed (RestoredAny={RestoredAny}).")]
+    public static partial void LogStandaloneRestoreCompleted(ILogger logger, bool restoredAny);
+
+    [LoggerMessage(EventId = 1032, Level = LogLevel.Warning, Message = "Failed to load layout backup from {File}")]
+    public static partial void LogBackupLoadFailed(ILogger logger, Exception ex, string file);
+
+    [LoggerMessage(EventId = 1033, Level = LogLevel.Information, Message = "Registered global hotkey {Shortcut} ({Action}).")]
+    public static partial void LogGlobalHotkeyRegistered(ILogger logger, string shortcut, string action);
+
+    [LoggerMessage(EventId = 1034, Level = LogLevel.Warning, Message = "Failed to register global hotkey {Shortcut} ({Action}); it may already be in use by another application.")]
+    public static partial void LogGlobalHotkeyFailed(ILogger logger, string shortcut, string action);
+
+    [LoggerMessage(EventId = 1035, Level = LogLevel.Information, Message = "Saved manual desktop icon layout snapshot ({Count} icons).")]
+    public static partial void LogDesktopLayoutSnapshotSaved(ILogger logger, int count);
+
+    [LoggerMessage(EventId = 1036, Level = LogLevel.Information, Message = "Restored manual desktop icon layout snapshot: applied={Applied}/{Saved}.")]
+    public static partial void LogDesktopLayoutSnapshotRestored(ILogger logger, int applied, int saved);
+
+    [LoggerMessage(EventId = 1037, Level = LogLevel.Warning, Message = "Background task '{Operation}' failed.")]
+    public static partial void LogBackgroundTaskFailed(ILogger logger, Exception ex, string operation);
+
+    [LoggerMessage(EventId = 1038, Level = LogLevel.Warning, Message = "Backup content hash mismatch in {File} (expected={Expected}, actual={Actual}).")]
+    public static partial void LogBackupHashMismatch(ILogger logger, string file, string expected, string actual);
+
+    [LoggerMessage(EventId = 1039, Level = LogLevel.Debug, Message = "Skipped config disk write for sequence {Sequence}; content hash unchanged.")]
+    public static partial void LogConfigSaveSkippedUnchanged(ILogger logger, long? sequence);
+
+    [LoggerMessage(EventId = 1040, Level = LogLevel.Warning, Message = "FileSystemWatcher error for '{Key}' ({Path}).")]
+    public static partial void LogPortalWatcherError(ILogger logger, Exception ex, string key, string path);
+
+    [LoggerMessage(EventId = 1041, Level = LogLevel.Information, Message = "Rebuilt FileSystemWatcher for '{Key}' ({Path}).")]
+    public static partial void LogPortalWatcherRebuilt(ILogger logger, string key, string path);
+
+    [LoggerMessage(EventId = 1042, Level = LogLevel.Warning, Message = "Shell context menu operation failed.")]
+    public static partial void LogShellContextMenuFailed(ILogger logger, Exception ex);
+
+    [LoggerMessage(EventId = 1043, Level = LogLevel.Warning, Message = "File operation '{Operation}' failed for {Path}.")]
+    public static partial void LogFileOperationFailed(ILogger logger, Exception ex, string operation, string path);
+
+    [LoggerMessage(EventId = 1044, Level = LogLevel.Warning, Message = "Startup registry operation failed (Enable={Enabled}).")]
+    public static partial void LogStartupRegistryFailed(ILogger logger, Exception ex, bool enabled);
+
+    [LoggerMessage(EventId = 1045, Level = LogLevel.Debug, Message = "Thumbnail extraction failed for {Path}.")]
+    public static partial void LogThumbnailExtractionFailed(ILogger logger, Exception ex, string path);
+
+    [LoggerMessage(EventId = 1046, Level = LogLevel.Information, Message = "Cleared icon/thumbnail caches (IncludeDisk={IncludeDisk}).")]
+    public static partial void LogIconCacheCleared(ILogger logger, bool includeDisk);
+
+    [LoggerMessage(EventId = 1047, Level = LogLevel.Debug, Message = "Compacted memory icon cache by {Percentage:P0} (Remaining={RemainingCount}).")]
+    public static partial void LogIconCacheCompacted(ILogger logger, double percentage, long remainingCount);
+
+    [LoggerMessage(EventId = 1048, Level = LogLevel.Information, Message = "Registered Shell change notification listener.")]
+    public static partial void LogShellChangeNotifyRegistered(ILogger logger);
+
+    [LoggerMessage(EventId = 1049, Level = LogLevel.Debug, Message = "Received Shell change notification event 0x{EventId:X} ({Path}).")]
+    public static partial void LogShellChangeNotifyReceived(ILogger logger, uint eventId, string path);
+
+    [LoggerMessage(EventId = 1050, Level = LogLevel.Information, Message = "Exported diagnostics archive to {Path}.")]
+    public static partial void LogDiagnosticsExported(ILogger logger, string path);
+
+    [LoggerMessage(EventId = 1051, Level = LogLevel.Debug, Message = "{Operation} completed in {ElapsedMs:F1} ms.")]
+    public static partial void LogOperationTiming(ILogger logger, string operation, double elapsedMs);
+
+    [LoggerMessage(EventId = 1052, Level = LogLevel.Information, Message = "Started single-instance IPC pipe server '{PipeName}'.")]
+    public static partial void LogIpcServerStarted(ILogger logger, string pipeName);
+
+    [LoggerMessage(EventId = 1053, Level = LogLevel.Information, Message = "Executed IPC command '{Command}' (Arg={Arg}, Ok={Ok}).")]
+    public static partial void LogIpcCommandExecuted(ILogger logger, string command, string? arg, bool ok);
+
+    [LoggerMessage(EventId = 1054, Level = LogLevel.Debug, Message = "Interactive toast notification fallback or error: {Reason}")]
+    public static partial void LogToastFallback(ILogger logger, string reason);
+
+    [LoggerMessage(EventId = 1055, Level = LogLevel.Information, Message = "Checking for updates from {FeedUrl} (Current={CurrentVersion}, Manual={IsManual}).")]
+    public static partial void LogUpdateCheckStarted(ILogger logger, string feedUrl, string currentVersion, bool isManual);
+
+    [LoggerMessage(EventId = 1056, Level = LogLevel.Information, Message = "Update available: {RemoteVersion} (Current={CurrentVersion}).")]
+    public static partial void LogUpdateAvailable(ILogger logger, string remoteVersion, string currentVersion);
+
+    [LoggerMessage(EventId = 1057, Level = LogLevel.Information, Message = "Application is already up to date (Current={CurrentVersion}, Remote={RemoteVersion}).")]
+    public static partial void LogUpdateUpToDate(ILogger logger, string currentVersion, string remoteVersion);
+
+    [LoggerMessage(EventId = 1058, Level = LogLevel.Warning, Message = "Update check failed for {FeedUrl}.")]
+    public static partial void LogUpdateCheckFailed(ILogger logger, Exception ex, string feedUrl);
+
+    [LoggerMessage(EventId = 1059, Level = LogLevel.Information, Message = "Downloading update package {AssetName} from {DownloadUrl}.")]
+    public static partial void LogUpdateDownloadStarted(ILogger logger, string assetName, string downloadUrl);
+
+    [LoggerMessage(EventId = 1060, Level = LogLevel.Warning, Message = "Update package SHA-256 mismatch for {AssetName} (Expected={Expected}, Actual={Actual}).")]
+    public static partial void LogUpdateHashMismatch(ILogger logger, string assetName, string expected, string actual);
+
+    [LoggerMessage(EventId = 1061, Level = LogLevel.Information, Message = "Staged verified update {Version} at {StagingDir}.")]
+    public static partial void LogUpdateStaged(ILogger logger, string version, string stagingDir);
+
+    [LoggerMessage(EventId = 1062, Level = LogLevel.Information, Message = "Launching update applier {UpdaterPath} (Elevated={Elevated}).")]
+    public static partial void LogUpdateApplierLaunched(ILogger logger, string updaterPath, bool elevated);
+
+    [LoggerMessage(EventId = 1063, Level = LogLevel.Information, Message = "Update applier copied {FilesCopied} files into {TargetDir}.")]
+    public static partial void LogUpdateApplySucceeded(ILogger logger, int filesCopied, string targetDir);
+
+    [LoggerMessage(EventId = 1064, Level = LogLevel.Error, Message = "Update applier failed for {TargetDir} (RolledBack={RolledBack}).")]
+    public static partial void LogUpdateApplyFailed(ILogger logger, Exception ex, string targetDir, bool rolledBack);
+}

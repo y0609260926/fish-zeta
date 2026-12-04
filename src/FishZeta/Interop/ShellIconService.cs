@@ -1,0 +1,1260 @@
+using System.Collections.Concurrent;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Channels;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using CommunityToolkit.HighPerformance.Buffers;
+using FishZeta.Services;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Primitives;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Gdi;
+using Windows.Win32.Storage.FileSystem;
+using Windows.Win32.UI.Controls;
+using Windows.Win32.UI.Shell;
+using Windows.Win32.UI.Shell.Common;
+using Windows.Win32.UI.WindowsAndMessaging;
+
+namespace FishZeta.Interop;
+
+public sealed record IconCacheStats(
+    long EntryCount,
+    long? EstimatedSize,
+    long Hits,
+    long Misses,
+    double HitRate,
+    int DiskThumbCount,
+    long DiskThumbBytes);
+
+public interface IShellIconService : IDisposable
+{
+    bool PauseInFullScreen { get; set; }
+    bool EnableDiskThumbnailCache { get; set; }
+
+    bool TryGetCachedThumbnail(string path, bool preferJumbo, long lastWriteTicks, out ImageSource? thumbnail, out bool knownNoThumbnail);
+    void QueueThumbnail(string path, bool preferJumbo, long lastWriteTicks, Action<ImageSource?> onCompleted);
+    void QueueThumbnail(string path, bool preferJumbo, long? knownLastWriteTicks, Action<ImageSource?> onCompleted, Func<bool>? shouldProcess = null);
+
+    bool TryGetCachedIcon(string path, bool preferJumbo, bool knownIsDirectory, bool knownExists, out ImageSource? icon);
+    ImageSource? GetFastFallbackIcon(string path, bool isDirectory, bool preferJumbo);
+    void QueueIcon(string path, bool preferJumbo, bool knownIsDirectory, bool knownExists, Action<ImageSource?> onCompleted, Func<bool>? shouldProcess = null);
+    ImageSource? GetIcon(string path, bool preferJumbo = false, bool? knownIsDirectory = null, bool? knownExists = null);
+
+    void InvalidateIcons();
+    void InvalidateThumbnails();
+    void InvalidateVirtualIcons();
+    void ClearAllCaches(bool clearDisk = false);
+    void CompactCache(double percentage = 0.5);
+    IconCacheStats GetStatistics();
+}
+
+internal sealed class ThumbnailDiskSaveWorker(ThumbnailDiskCache diskCache) : IDisposable
+{
+    private readonly Channel<(string Key, BitmapSource Bitmap)> _channel = Channel.CreateBounded<(string, BitmapSource)>(
+        new BoundedChannelOptions(128)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = true
+        });
+    private int _started;
+    private volatile bool _disposed;
+
+    public void Enqueue(string key, BitmapSource bitmap)
+    {
+        if (_disposed)
+            return;
+
+        if (Interlocked.CompareExchange(ref _started, 1, 0) == 0)
+            _ = Task.Run(RunLoopAsync);
+
+        _channel.Writer.TryWrite((key, bitmap));
+    }
+
+    private async Task RunLoopAsync()
+    {
+        try
+        {
+            while (await _channel.Reader.WaitToReadAsync().ConfigureAwait(false))
+            {
+                while (_channel.Reader.TryRead(out var item))
+                {
+                    if (_disposed)
+                        return;
+                    diskCache.Save(item.Key, item.Bitmap);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore shutdown or transient channel errors
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _channel.Writer.TryComplete();
+    }
+}
+
+public sealed unsafe class ShellIconServiceInstance : IShellIconService
+{
+    private const int MaxPendingWorkItems = 512;
+
+    private enum CacheGroup
+    {
+        Virtual = 0,
+        Icon = 1,
+        Thumbnail = 2
+    }
+
+    private readonly struct IconCacheKey(byte kind, bool preferJumbo, string value, long version = 0) : IEquatable<IconCacheKey>
+    {
+        private readonly byte _kind = kind;
+        private readonly bool _preferJumbo = preferJumbo;
+        private readonly string _value = value;
+        private readonly long _version = version;
+
+        public bool Equals(IconCacheKey other)
+            => _kind == other._kind
+               && _preferJumbo == other._preferJumbo
+               && _version == other._version
+               && string.Equals(_value, other._value, StringComparison.OrdinalIgnoreCase);
+
+        public override bool Equals(object? obj) => obj is IconCacheKey other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            hash.Add(_kind);
+            hash.Add(_preferJumbo);
+            hash.Add(_version);
+            hash.Add(_value, StringComparer.OrdinalIgnoreCase);
+            return hash.ToHashCode();
+        }
+    }
+
+    private sealed record ThumbnailRequest(
+        IconCacheKey Key,
+        string Path,
+        bool PreferJumbo,
+        long? KnownLastWriteTicks);
+
+    private sealed record IconRequest(
+        IconCacheKey Key,
+        string Path,
+        bool PreferJumbo,
+        bool KnownIsDirectory,
+        bool KnownExists);
+
+    private readonly record struct WaiterEntry(
+        Action<ImageSource?> Callback,
+        Func<bool>? ShouldProcess);
+
+    private sealed class BoundedLifoQueue<T>(int maxCapacity) : IDisposable where T : class
+    {
+        private readonly List<T> _stack = [];
+        private readonly SemaphoreSlim _signal = new(0);
+        private volatile bool _completed;
+
+        public void Push(T item, Action<T>? onEvicted = null)
+        {
+            if (_completed)
+            {
+                onEvicted?.Invoke(item);
+                return;
+            }
+
+            T? evicted = null;
+            var shouldRelease = false;
+            lock (_stack)
+            {
+                if (_completed)
+                {
+                    evicted = item;
+                }
+                else if (_stack.Count >= maxCapacity)
+                {
+                    evicted = _stack[0];
+                    _stack.RemoveAt(0);
+                    _stack.Add(item);
+                }
+                else
+                {
+                    shouldRelease = true;
+                    _stack.Add(item);
+                }
+            }
+
+            if (evicted is not null)
+                onEvicted?.Invoke(evicted);
+
+            if (shouldRelease)
+            {
+                try { _signal.Release(); } catch (ObjectDisposedException) { }
+            }
+        }
+
+        public bool TryTake(out T? item)
+        {
+            while (true)
+            {
+                try
+                {
+                    _signal.Wait();
+                }
+                catch (ObjectDisposedException)
+                {
+                    item = null;
+                    return false;
+                }
+
+                lock (_stack)
+                {
+                    if (_stack.Count > 0)
+                    {
+                        var last = _stack.Count - 1;
+                        item = _stack[last];
+                        _stack.RemoveAt(last);
+                        return true;
+                    }
+
+                    if (_completed)
+                    {
+                        item = null;
+                        return false;
+                    }
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            _completed = true;
+            try { _signal.Release(ThumbnailWorkerCount + 1); } catch { }
+            _signal.Dispose();
+        }
+    }
+
+    private static readonly object NoThumbnailSentinel = new();
+
+    private readonly MemoryCache _cache;
+    private readonly bool _ownsMemoryCache;
+    private readonly ThumbnailDiskCache _diskCache;
+    private readonly ILogger<ShellIconServiceInstance> _logger;
+    private readonly object _tokenLock = new();
+    private CancellationTokenSource _iconGroupCts = new();
+    private CancellationTokenSource _thumbnailGroupCts = new();
+    private CancellationTokenSource _virtualGroupCts = new();
+
+    private const int ThumbnailWorkerCount = 2;
+
+    private readonly BoundedLifoQueue<ThumbnailRequest> _thumbnailQueue = new(MaxPendingWorkItems);
+    private readonly ConcurrentDictionary<IconCacheKey, List<WaiterEntry>> _inFlightThumbnails = new();
+    private int _thumbnailWorkerStarted;
+
+    private readonly BoundedLifoQueue<IconRequest> _iconQueue = new(MaxPendingWorkItems);
+    private readonly ConcurrentDictionary<IconCacheKey, List<WaiterEntry>> _inFlightIcons = new();
+    private ThumbnailDiskSaveWorker? _diskSaveWorker;
+    private int _iconWorkerStarted;
+    private volatile bool _disposed;
+
+    public bool PauseInFullScreen { get; set; }
+    public bool EnableDiskThumbnailCache { get; set; } = true;
+
+    [ActivatorUtilitiesConstructor]
+    public ShellIconServiceInstance(
+        MemoryCache memoryCache,
+        ThumbnailDiskCache diskCache,
+        ILogger<ShellIconServiceInstance> logger)
+    {
+        _cache = memoryCache;
+        _ownsMemoryCache = false;
+        _diskCache = diskCache;
+        _logger = logger;
+    }
+
+    public ShellIconServiceInstance(
+        MemoryCache? memoryCache = null,
+        ThumbnailDiskCache? diskCache = null,
+        ILogger<ShellIconServiceInstance>? logger = null,
+        bool enableDiskCache = false)
+    {
+        if (memoryCache is null)
+        {
+            _cache = new MemoryCache(new MemoryCacheOptions
+            {
+                SizeLimit = 4096,
+                CompactionPercentage = 0.25,
+                TrackStatistics = true
+            });
+            _ownsMemoryCache = true;
+        }
+        else
+        {
+            _cache = memoryCache;
+            _ownsMemoryCache = false;
+        }
+
+        _diskCache = diskCache ?? new ThumbnailDiskCache();
+        _logger = logger ?? NullLogger<ShellIconServiceInstance>.Instance;
+        EnableDiskThumbnailCache = enableDiskCache;
+    }
+
+    private IChangeToken GetGroupToken(CacheGroup group)
+    {
+        lock (_tokenLock)
+        {
+            var cts = group switch
+            {
+                CacheGroup.Virtual => _virtualGroupCts,
+                CacheGroup.Thumbnail => _thumbnailGroupCts,
+                _ => _iconGroupCts
+            };
+            return new CancellationChangeToken(cts.Token);
+        }
+    }
+
+    private void CancelAndResetGroup(ref CancellationTokenSource target)
+    {
+        CancellationTokenSource old;
+        lock (_tokenLock)
+        {
+            old = target;
+            target = new CancellationTokenSource();
+        }
+
+        try { old.Cancel(); } catch { }
+        try { old.Dispose(); } catch { }
+    }
+
+    public void InvalidateIcons()
+    {
+        CancelAndResetGroup(ref _iconGroupCts);
+        CancelAndResetGroup(ref _virtualGroupCts);
+    }
+
+    public void InvalidateThumbnails()
+        => CancelAndResetGroup(ref _thumbnailGroupCts);
+
+    public void InvalidateVirtualIcons()
+        => CancelAndResetGroup(ref _virtualGroupCts);
+
+    public void ClearAllCaches(bool clearDisk = false)
+    {
+        CancelAndResetGroup(ref _iconGroupCts);
+        CancelAndResetGroup(ref _virtualGroupCts);
+        CancelAndResetGroup(ref _thumbnailGroupCts);
+        _cache.Compact(1.0);
+        if (clearDisk)
+            _diskCache.Clear();
+
+        LogMessages.LogIconCacheCleared(_logger, clearDisk);
+    }
+
+    public void CompactCache(double percentage = 0.5)
+    {
+        var clamped = Math.Clamp(percentage, 0.0, 1.0);
+        _cache.Compact(clamped);
+        LogMessages.LogIconCacheCompacted(_logger, clamped, _cache.Count);
+    }
+
+    public IconCacheStats GetStatistics()
+    {
+        var stats = _cache.GetCurrentStatistics();
+        var (diskCount, diskBytes) = _diskCache.GetDiskUsageStats();
+        var hits = stats?.TotalHits ?? 0;
+        var misses = stats?.TotalMisses ?? 0;
+        var total = hits + misses;
+        var hitRate = total > 0 ? (double)hits / total : 0.0;
+
+        return new IconCacheStats(
+            stats?.CurrentEntryCount ?? _cache.Count,
+            stats?.CurrentEstimatedSize,
+            hits,
+            misses,
+            hitRate,
+            diskCount,
+            diskBytes);
+    }
+
+    public bool TryGetCachedThumbnail(
+        string path,
+        bool preferJumbo,
+        long lastWriteTicks,
+        out ImageSource? thumbnail,
+        out bool knownNoThumbnail)
+    {
+        if (_cache.TryGetValue(new IconCacheKey(3, preferJumbo, path, lastWriteTicks), out var cached))
+        {
+            if (cached is ImageSource img)
+            {
+                thumbnail = img;
+                knownNoThumbnail = false;
+                return true;
+            }
+
+            if (ReferenceEquals(cached, NoThumbnailSentinel))
+            {
+                thumbnail = null;
+                knownNoThumbnail = true;
+                return true;
+            }
+        }
+
+        thumbnail = null;
+        knownNoThumbnail = false;
+        return false;
+    }
+
+    public void QueueThumbnail(
+        string path,
+        bool preferJumbo,
+        long lastWriteTicks,
+        Action<ImageSource?> onCompleted)
+        => QueueThumbnail(path, preferJumbo, (long?)lastWriteTicks, onCompleted, shouldProcess: null);
+
+    public void QueueThumbnail(
+        string path,
+        bool preferJumbo,
+        long? knownLastWriteTicks,
+        Action<ImageSource?> onCompleted,
+        Func<bool>? shouldProcess = null)
+    {
+        if (_disposed)
+        {
+            onCompleted(null);
+            return;
+        }
+
+        if (knownLastWriteTicks is long knownTicks
+            && TryGetCachedThumbnail(path, preferJumbo, knownTicks, out var cached, out var knownNoThumb))
+        {
+            onCompleted(knownNoThumb ? null : cached);
+            return;
+        }
+
+        EnsureThumbnailWorkerStarted();
+
+        var key = new IconCacheKey(3, preferJumbo, path, knownLastWriteTicks ?? -1);
+        var shouldEnqueue = EnqueueCallback(_inFlightThumbnails, key, onCompleted, shouldProcess);
+
+        if (shouldEnqueue)
+        {
+            _thumbnailQueue.Push(
+                new ThumbnailRequest(key, path, preferJumbo, knownLastWriteTicks),
+                evicted => CompleteCallbacks(_inFlightThumbnails, evicted.Key, null));
+        }
+    }
+
+    public bool TryGetCachedIcon(
+        string path,
+        bool preferJumbo,
+        bool knownIsDirectory,
+        bool knownExists,
+        out ImageSource? icon)
+    {
+        icon = null;
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+
+        if (SystemShellIcons.IsShellVirtualPath(path))
+            return _cache.TryGetValue(new IconCacheKey(0, preferJumbo, path), out icon) && icon is not null;
+
+        var cacheKey = BuildFileIconCacheKey(path, preferJumbo, knownIsDirectory, knownExists);
+        return _cache.TryGetValue(cacheKey, out icon) && icon is not null;
+    }
+
+    public ImageSource? GetFastFallbackIcon(string path, bool isDirectory, bool preferJumbo)
+    {
+        if (string.IsNullOrWhiteSpace(path) || SystemShellIcons.IsShellVirtualPath(path))
+            return null;
+
+        var ext = isDirectory ? "__dir__" : Path.GetExtension(path);
+        if (!isDirectory && IsPerFileUniqueExtension(ext))
+            return null;
+
+        var key = new IconCacheKey(5, preferJumbo, ext);
+        return GetOrAddCached(key, preferJumbo, CacheGroup.Icon, () =>
+        {
+            var dummyPath = isDirectory ? "folder" : $"file{ext}";
+            return ExtractHighResIcon(dummyPath, isDirectory, exists: false, preferJumbo);
+        });
+    }
+
+    public void QueueIcon(
+        string path,
+        bool preferJumbo,
+        bool knownIsDirectory,
+        bool knownExists,
+        Action<ImageSource?> onCompleted,
+        Func<bool>? shouldProcess = null)
+    {
+        if (_disposed)
+        {
+            onCompleted(null);
+            return;
+        }
+
+        if (TryGetCachedIcon(path, preferJumbo, knownIsDirectory, knownExists, out var cached))
+        {
+            onCompleted(cached);
+            return;
+        }
+
+        EnsureIconWorkerStarted();
+
+        var key = SystemShellIcons.IsShellVirtualPath(path)
+            ? new IconCacheKey(0, preferJumbo, path)
+            : BuildFileIconCacheKey(path, preferJumbo, knownIsDirectory, knownExists);
+
+        var shouldEnqueue = EnqueueCallback(_inFlightIcons, key, onCompleted, shouldProcess);
+
+        if (shouldEnqueue)
+        {
+            _iconQueue.Push(
+                new IconRequest(key, path, preferJumbo, knownIsDirectory, knownExists),
+                evicted => CompleteCallbacks(_inFlightIcons, evicted.Key, null));
+        }
+    }
+
+    private static bool IsPerFileUniqueExtension(string ext)
+        => ext.Equals(".exe", StringComparison.OrdinalIgnoreCase)
+           || ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase)
+           || ext.Equals(".ico", StringComparison.OrdinalIgnoreCase)
+           || ext.Equals(".url", StringComparison.OrdinalIgnoreCase);
+
+    private static IconCacheKey BuildFileIconCacheKey(string path, bool preferJumbo, bool isDir, bool exists)
+    {
+        var ext = isDir ? string.Empty : Path.GetExtension(path);
+        var useUniqueKey = isDir || IsPerFileUniqueExtension(ext);
+
+        return useUniqueKey
+            ? new IconCacheKey(1, preferJumbo, path)
+            : new IconCacheKey(exists ? (byte)2 : (byte)4, preferJumbo, ext);
+    }
+
+    private void EnsureThumbnailWorkerStarted()
+    {
+        if (Volatile.Read(ref _thumbnailWorkerStarted) != 0)
+            return;
+
+        if (Interlocked.CompareExchange(ref _thumbnailWorkerStarted, 1, 0) != 0)
+            return;
+
+        for (var i = 0; i < ThumbnailWorkerCount; i++)
+        {
+            var thread = new Thread(ThumbnailWorkerLoop)
+            {
+                IsBackground = true,
+                Name = $"FishZeta.ThumbnailWorker.{i + 1}"
+            };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+        }
+    }
+
+    private void EnsureIconWorkerStarted()
+    {
+        if (Volatile.Read(ref _iconWorkerStarted) != 0)
+            return;
+
+        if (Interlocked.CompareExchange(ref _iconWorkerStarted, 1, 0) != 0)
+            return;
+
+        var thread = new Thread(IconWorkerLoop)
+        {
+            IsBackground = true,
+            Name = "FishZeta.IconWorker"
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+    }
+
+    private static bool EnqueueCallback(
+        ConcurrentDictionary<IconCacheKey, List<WaiterEntry>> inFlight,
+        IconCacheKey key,
+        Action<ImageSource?> onCompleted,
+        Func<bool>? shouldProcess)
+    {
+        while (true)
+        {
+            var shouldEnqueue = false;
+            var list = inFlight.GetOrAdd(key, _ =>
+            {
+                shouldEnqueue = true;
+                return [];
+            });
+
+            lock (list)
+            {
+                if (inFlight.TryGetValue(key, out var current) && ReferenceEquals(current, list))
+                {
+                    list.Add(new WaiterEntry(onCompleted, shouldProcess));
+                    return shouldEnqueue;
+                }
+            }
+        }
+    }
+
+    private static bool HasAnyActiveWaiter(
+        ConcurrentDictionary<IconCacheKey, List<WaiterEntry>> inFlight,
+        IconCacheKey key)
+    {
+        if (!inFlight.TryGetValue(key, out var list))
+            return false;
+
+        lock (list)
+        {
+            if (list.Count == 0)
+                return false;
+
+            foreach (var entry in list)
+            {
+                if (entry.ShouldProcess is null || entry.ShouldProcess())
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    private void EnqueueDiskSave(string diskKey, BitmapSource bitmap)
+    {
+        if (_disposed)
+            return;
+
+        var worker = Volatile.Read(ref _diskSaveWorker);
+        if (worker is null)
+        {
+            var created = new ThumbnailDiskSaveWorker(_diskCache);
+            worker = Interlocked.CompareExchange(ref _diskSaveWorker, created, null) ?? created;
+        }
+
+        worker.Enqueue(diskKey, bitmap);
+    }
+
+    private void ThumbnailWorkerLoop()
+    {
+        while (!_disposed && _thumbnailQueue.TryTake(out var req) && req is not null)
+        {
+            ImageSource? resultImg = null;
+            try
+            {
+                while (!_disposed && PauseInFullScreen && FullScreenMonitorHelper.IsFullScreenAppRunning())
+                {
+                    if (!HasAnyActiveWaiter(_inFlightThumbnails, req.Key))
+                        break;
+                    Thread.Sleep(500);
+                }
+
+                if (_disposed || !HasAnyActiveWaiter(_inFlightThumbnails, req.Key))
+                    continue;
+
+                var (ticks, fileLength) = GetFileInfoSafe(req.Path, req.KnownLastWriteTicks);
+                var cacheKey = new IconCacheKey(3, req.PreferJumbo, req.Path, ticks);
+
+                if (TryGetCachedThumbnail(req.Path, req.PreferJumbo, ticks, out var cached, out var knownNoThumb))
+                {
+                    resultImg = knownNoThumb ? null : cached;
+                }
+                else
+                {
+                    string? diskKey = EnableDiskThumbnailCache
+                        ? ThumbnailDiskCache.ComputeCacheKey(DesktopCanvasService.NormalizeKey(req.Path), ticks, fileLength, req.PreferJumbo)
+                        : null;
+
+                    resultImg = diskKey is not null ? _diskCache.TryLoad(diskKey) : null;
+                    var loadedFromDisk = resultImg is not null;
+
+                    if (resultImg is null)
+                        resultImg = ExtractThumbnailCore(req.Path, req.PreferJumbo);
+
+                    if (resultImg is not null)
+                    {
+                        _cache.Set(cacheKey, resultImg, new MemoryCacheEntryOptions
+                        {
+                            Size = req.PreferJumbo ? 6 : 2,
+                            SlidingExpiration = TimeSpan.FromMinutes(20)
+                        }.AddExpirationToken(GetGroupToken(CacheGroup.Thumbnail)));
+
+                        if (!loadedFromDisk && diskKey is not null && resultImg is BitmapSource bmp)
+                            EnqueueDiskSave(diskKey, bmp);
+                    }
+                    else
+                    {
+                        _cache.Set(cacheKey, NoThumbnailSentinel, new MemoryCacheEntryOptions
+                        {
+                            Size = 1,
+                            SlidingExpiration = TimeSpan.FromMinutes(10)
+                        }.AddExpirationToken(GetGroupToken(CacheGroup.Thumbnail)));
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                resultImg = null;
+                LogMessages.LogThumbnailExtractionFailed(_logger, ex, req.Path);
+            }
+            finally
+            {
+                CompleteCallbacks(_inFlightThumbnails, req.Key, resultImg);
+            }
+        }
+    }
+
+    private void IconWorkerLoop()
+    {
+        while (!_disposed && _iconQueue.TryTake(out var req) && req is not null)
+        {
+            ImageSource? img = null;
+            try
+            {
+                if (!HasAnyActiveWaiter(_inFlightIcons, req.Key))
+                    continue;
+
+                img = GetIcon(req.Path, req.PreferJumbo, req.KnownIsDirectory, req.KnownExists);
+            }
+            catch
+            {
+                img = null;
+            }
+            finally
+            {
+                CompleteCallbacks(_inFlightIcons, req.Key, img);
+            }
+        }
+    }
+
+    private static void CompleteCallbacks(
+        ConcurrentDictionary<IconCacheKey, List<WaiterEntry>> inFlight,
+        IconCacheKey key,
+        ImageSource? result)
+    {
+        if (!inFlight.TryRemove(key, out var callbacks))
+            return;
+
+        WaiterEntry[] snapshot;
+        lock (callbacks)
+        {
+            snapshot = callbacks.ToArray();
+        }
+        foreach (var entry in snapshot)
+        {
+            try { entry.Callback(result); } catch { }
+        }
+    }
+
+    private static (long Ticks, long Length) GetFileInfoSafe(string path, long? knownTicks)
+    {
+        try
+        {
+            var fi = new FileInfo(path);
+            if (!fi.Exists)
+                return (knownTicks ?? 0, 0);
+            return (knownTicks ?? fi.LastWriteTimeUtc.Ticks, fi.Length);
+        }
+        catch
+        {
+            return (knownTicks ?? 0, 0);
+        }
+    }
+
+    private const uint CloudPlaceholderMask = 0x00001000u | 0x00040000u | 0x00400000u; // OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS
+
+    internal static bool IsCloudPlaceholderFile(string path)
+    {
+        try
+        {
+            var attrs = (uint)File.GetAttributes(path);
+            return (attrs & CloudPlaceholderMask) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private ImageSource? ExtractThumbnailCore(string path, bool preferJumbo)
+    {
+        if (IsCloudPlaceholderFile(path))
+            return null;
+
+        IShellItemImageFactory? factory = null;
+        HBITMAP hBitmap = default;
+
+        try
+        {
+            var iid = typeof(IShellItemImageFactory).GUID;
+            HRESULT hr;
+            object? obj;
+            fixed (char* pPath = path)
+            {
+                hr = PInvoke.SHCreateItemFromParsingName(new PCWSTR(pPath), null, &iid, out obj);
+            }
+
+            if (hr.Failed || obj is not IShellItemImageFactory imageFactory)
+                return null;
+
+            factory = imageFactory;
+            var size = preferJumbo ? 256 : 96;
+            factory.GetImage(
+                new SIZE { cx = size, cy = size },
+                SIIGBF.SIIGBF_THUMBNAILONLY | SIIGBF.SIIGBF_BIGGERSIZEOK,
+                &hBitmap);
+
+            if (hBitmap.IsNull)
+                return null;
+
+            return ConvertHBitmapToFrozenBitmapSource(hBitmap);
+        }
+        catch (Exception ex)
+        {
+            LogMessages.LogThumbnailExtractionFailed(_logger, ex, path);
+            return null;
+        }
+        finally
+        {
+            if (!hBitmap.IsNull)
+                PInvoke.DeleteObject(new HGDIOBJ(hBitmap.Value));
+
+            if (factory is not null)
+                Marshal.ReleaseComObject(factory);
+        }
+    }
+
+    public ImageSource? GetIcon(
+        string path,
+        bool preferJumbo = false,
+        bool? knownIsDirectory = null,
+        bool? knownExists = null)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        if (SystemShellIcons.IsShellVirtualPath(path))
+        {
+            return GetOrAddCached(
+                new IconCacheKey(0, preferJumbo, path),
+                preferJumbo,
+                CacheGroup.Virtual,
+                () => ExtractVirtualShellIcon(path, preferJumbo));
+        }
+
+        var isDir = knownIsDirectory ?? Directory.Exists(path);
+        var exists = knownExists ?? (isDir || File.Exists(path));
+        var cacheKey = BuildFileIconCacheKey(path, preferJumbo, isDir, exists);
+
+        return GetOrAddCached(cacheKey, preferJumbo, CacheGroup.Icon, () =>
+            ExtractHighResIcon(path, isDir, exists, preferJumbo));
+    }
+
+    private ImageSource? GetOrAddCached(IconCacheKey key, bool preferJumbo, CacheGroup group, Func<ImageSource?> factory)
+    {
+        if (_cache.TryGetValue(key, out ImageSource? cached))
+            return cached;
+
+        var created = factory();
+        if (created is not null)
+        {
+            _cache.Set(key, created, new MemoryCacheEntryOptions
+            {
+                Size = preferJumbo ? 4 : 1,
+                SlidingExpiration = TimeSpan.FromMinutes(30)
+            }.AddExpirationToken(GetGroupToken(group)));
+        }
+        return created;
+    }
+
+    private static ImageSource? ConvertHBitmapToFrozenBitmapSource(HBITMAP hBitmap)
+    {
+        BITMAP bm = default;
+        if (PInvoke.GetObject(new HGDIOBJ(hBitmap.Value), sizeof(BITMAP), &bm) == 0
+            || bm.bmWidth <= 0
+            || bm.bmHeight <= 0)
+        {
+            return null;
+        }
+
+        var width = bm.bmWidth;
+        var height = bm.bmHeight;
+
+        if (bm.bmBitsPixel == 32)
+        {
+            var hdc = PInvoke.GetDC(HWND.Null);
+            try
+            {
+                var bmi = new BITMAPINFO
+                {
+                    bmiHeader = new BITMAPINFOHEADER
+                    {
+                        biSize = (uint)sizeof(BITMAPINFOHEADER),
+                        biWidth = width,
+                        biHeight = -height,
+                        biPlanes = 1,
+                        biBitCount = 32,
+                        biCompression = 0
+                    }
+                };
+
+                var stride = width * 4;
+                using var pixelOwner = SpanOwner<byte>.Allocate(stride * height);
+                var pixels = pixelOwner.Span;
+                fixed (byte* pPixels = pixels)
+                {
+                    var scanLines = PInvoke.GetDIBits(
+                        hdc,
+                        hBitmap,
+                        0,
+                        (uint)height,
+                        pPixels,
+                        &bmi,
+                        DIB_USAGE.DIB_RGB_COLORS);
+
+                    if (scanLines != 0)
+                    {
+                        var hasAlpha = false;
+                        var isPremultiplied = true;
+                        for (var i = 0; i < pixels.Length; i += 4)
+                        {
+                            var b = pixels[i];
+                            var g = pixels[i + 1];
+                            var r = pixels[i + 2];
+                            var a = pixels[i + 3];
+                            if (a == 0)
+                            {
+                                if (b != 0 || g != 0 || r != 0)
+                                {
+                                    hasAlpha = true;
+                                    isPremultiplied = false;
+                                    break;
+                                }
+                            }
+                            else
+                            {
+                                hasAlpha = true;
+                                if (b > a || g > a || r > a)
+                                {
+                                    isPremultiplied = false;
+                                    break;
+                                }
+                            }
+                        }
+
+                        var format = !hasAlpha
+                            ? PixelFormats.Bgr32
+                            : (isPremultiplied ? PixelFormats.Pbgra32 : PixelFormats.Bgra32);
+
+                        var bmpSource = BitmapSource.Create(width, height, 96, 96, format, null, (IntPtr)pPixels, pixels.Length, stride);
+                        bmpSource.Freeze();
+                        return bmpSource;
+                    }
+                }
+            }
+            finally
+            {
+                if (!hdc.IsNull)
+                    PInvoke.ReleaseDC(HWND.Null, hdc);
+            }
+        }
+
+        var fallback = Imaging.CreateBitmapSourceFromHBitmap(
+            (IntPtr)hBitmap.Value,
+            IntPtr.Zero,
+            Int32Rect.Empty,
+            BitmapSizeOptions.FromEmptyOptions());
+        fallback.Freeze();
+        return fallback;
+    }
+
+    private static ImageSource? ExtractVirtualShellIcon(string shellUri, bool preferJumbo)
+    {
+        var parseName = SystemShellIcons.ToShellParseName(shellUri);
+        ITEMIDLIST* pidl = null;
+        try
+        {
+            if (PInvoke.SHParseDisplayName(parseName, null, out pidl, 0).Failed || pidl == null)
+                return null;
+
+            SHFILEINFOW shfi = default;
+            var res = PInvoke.SHGetFileInfo(
+                new PCWSTR((char*)pidl),
+                0,
+                &shfi,
+                (uint)sizeof(SHFILEINFOW),
+                SHGFI_FLAGS.SHGFI_PIDL | SHGFI_FLAGS.SHGFI_SYSICONINDEX);
+
+            if (res != 0 && shfi.iIcon >= 0)
+            {
+                var requestedList = preferJumbo ? (int)PInvoke.SHIL_JUMBO : (int)PInvoke.SHIL_EXTRALARGE;
+                var img = TryExtractFromImageList(shfi.iIcon, 0, requestedList);
+                if (img is not null)
+                    return img;
+            }
+
+            SHFILEINFOW shfiIcon = default;
+            var resIcon = PInvoke.SHGetFileInfo(
+                new PCWSTR((char*)pidl),
+                0,
+                &shfiIcon,
+                (uint)sizeof(SHFILEINFOW),
+                SHGFI_FLAGS.SHGFI_PIDL | SHGFI_FLAGS.SHGFI_ICON | SHGFI_FLAGS.SHGFI_LARGEICON);
+
+            if (resIcon != 0 && shfiIcon.hIcon != HICON.Null)
+            {
+                try
+                {
+                    return CreateFrozenBitmap(shfiIcon.hIcon);
+                }
+                finally
+                {
+                    PInvoke.DestroyIcon(shfiIcon.hIcon);
+                }
+            }
+
+            return null;
+        }
+        finally
+        {
+            if (pidl != null)
+                PInvoke.CoTaskMemFree(pidl);
+        }
+    }
+
+    private static ImageSource? ExtractHighResIcon(string path, bool isDirectory, bool exists, bool preferJumbo)
+    {
+        var attributes = isDirectory
+            ? FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_DIRECTORY
+            : FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_NORMAL;
+
+        var indexFlags = SHGFI_FLAGS.SHGFI_SYSICONINDEX;
+        if (exists)
+            indexFlags |= SHGFI_FLAGS.SHGFI_ICON | SHGFI_FLAGS.SHGFI_OVERLAYINDEX;
+        else
+            indexFlags |= SHGFI_FLAGS.SHGFI_USEFILEATTRIBUTES;
+
+        SHFILEINFOW shfi = default;
+        nuint res;
+        try
+        {
+            fixed (char* pPath = path)
+            {
+                res = PInvoke.SHGetFileInfo(new PCWSTR(pPath), attributes, &shfi, (uint)sizeof(SHFILEINFOW), indexFlags);
+            }
+
+            if (res != 0 && shfi.iIcon >= 0)
+            {
+                var iconIndex = shfi.iIcon & 0x00FFFFFF;
+                var overlayIndex = exists ? ((shfi.iIcon >> 24) & 0xFF) : 0;
+                var requestedList = preferJumbo ? (int)PInvoke.SHIL_JUMBO : (int)PInvoke.SHIL_EXTRALARGE;
+                var highRes = TryExtractFromImageList(iconIndex, overlayIndex, requestedList);
+                if (highRes is not null)
+                    return highRes;
+
+                if (preferJumbo)
+                {
+                    highRes = TryExtractFromImageList(iconIndex, overlayIndex, (int)PInvoke.SHIL_EXTRALARGE);
+                    if (highRes is not null)
+                        return highRes;
+                }
+            }
+        }
+        finally
+        {
+            if (shfi.hIcon != HICON.Null)
+                PInvoke.DestroyIcon(shfi.hIcon);
+        }
+
+        return ExtractClassicIcon(path, attributes, exists);
+    }
+
+    private static ImageSource? TryExtractFromImageList(int iconIndex, int overlayIndex, int shilSize)
+    {
+        try
+        {
+            if (PInvoke.SHGetImageList<IImageList>(shilSize, out var imageList).Failed || imageList is null)
+                return null;
+
+            try
+            {
+                var drawFlags = (uint)IMAGE_LIST_DRAW_STYLE.ILD_TRANSPARENT;
+                if (overlayIndex is >= 1 and <= 15)
+                    drawFlags |= (uint)overlayIndex << 8;
+
+                HICON hIcon = default;
+                imageList.GetIcon(iconIndex, drawFlags, &hIcon);
+                if (hIcon == HICON.Null)
+                    return null;
+
+                try
+                {
+                    return CreateFrozenBitmap(hIcon);
+                }
+                finally
+                {
+                    PInvoke.DestroyIcon(hIcon);
+                }
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(imageList);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static ImageSource? ExtractClassicIcon(string path, FILE_FLAGS_AND_ATTRIBUTES attributes, bool exists)
+    {
+        var flags = SHGFI_FLAGS.SHGFI_ICON | SHGFI_FLAGS.SHGFI_LARGEICON;
+        if (!exists)
+            flags |= SHGFI_FLAGS.SHGFI_USEFILEATTRIBUTES;
+
+        SHFILEINFOW shfi = default;
+        nuint result;
+        fixed (char* pPath = path)
+        {
+            result = PInvoke.SHGetFileInfo(new PCWSTR(pPath), attributes, &shfi, (uint)sizeof(SHFILEINFOW), flags);
+        }
+
+        if (result == 0 || shfi.hIcon == HICON.Null)
+            return null;
+
+        try
+        {
+            return CreateFrozenBitmap(shfi.hIcon);
+        }
+        finally
+        {
+            PInvoke.DestroyIcon(shfi.hIcon);
+        }
+    }
+
+    private static ImageSource CreateFrozenBitmap(HICON hIcon)
+    {
+        var bitmap = Imaging.CreateBitmapSourceFromHIcon(
+            (IntPtr)hIcon,
+            Int32Rect.Empty,
+            BitmapSizeOptions.FromEmptyOptions());
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+
+        _diskSaveWorker?.Dispose();
+        _thumbnailQueue.Dispose();
+        _iconQueue.Dispose();
+
+        foreach (var key in _inFlightThumbnails.Keys.ToList())
+            CompleteCallbacks(_inFlightThumbnails, key, null);
+        foreach (var key in _inFlightIcons.Keys.ToList())
+            CompleteCallbacks(_inFlightIcons, key, null);
+
+        lock (_tokenLock)
+        {
+            try { _iconGroupCts.Dispose(); } catch { }
+            try { _thumbnailGroupCts.Dispose(); } catch { }
+            try { _virtualGroupCts.Dispose(); } catch { }
+        }
+
+        if (_ownsMemoryCache)
+            _cache.Dispose();
+    }
+}
+
+public static class ShellIconService
+{
+    private static readonly HashSet<string> ThumbnailCapableExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // Images
+        ".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".gif", ".bmp", ".dib",
+        ".webp", ".tif", ".tiff", ".heic", ".heif", ".avif", ".svg",
+        ".psd", ".raw", ".cr2", ".nef", ".arw", ".dng", ".tga", ".dds",
+        // Videos
+        ".mp4", ".m4v", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".flv",
+        ".mpg", ".mpeg", ".3gp", ".ts", ".mts", ".m2ts",
+        // Documents & Design
+        ".pdf", ".docx", ".xlsx", ".pptx", ".epub", ".ai", ".eps"
+    };
+
+    private static readonly Lazy<IShellIconService> FallbackInstance = new(() => new ShellIconServiceInstance());
+    private static IShellIconService? _boundInstance;
+
+    internal static IShellIconService Current => Volatile.Read(ref _boundInstance) ?? FallbackInstance.Value;
+
+    public static void BindInstance(IShellIconService? instance)
+        => Volatile.Write(ref _boundInstance, instance);
+
+    public static bool MayHaveThumbnail(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || SystemShellIcons.IsShellVirtualPath(path))
+            return false;
+
+        var ext = Path.GetExtension(path);
+        return !string.IsNullOrEmpty(ext) && ThumbnailCapableExtensions.Contains(ext);
+    }
+
+    public static bool TryGetCachedThumbnail(
+        string path,
+        bool preferJumbo,
+        long lastWriteTicks,
+        out ImageSource? thumbnail,
+        out bool knownNoThumbnail)
+        => Current.TryGetCachedThumbnail(path, preferJumbo, lastWriteTicks, out thumbnail, out knownNoThumbnail);
+
+    public static void QueueThumbnail(
+        string path,
+        bool preferJumbo,
+        long lastWriteTicks,
+        Action<ImageSource?> onCompleted)
+        => Current.QueueThumbnail(path, preferJumbo, lastWriteTicks, onCompleted);
+
+    public static void QueueThumbnail(
+        string path,
+        bool preferJumbo,
+        long? knownLastWriteTicks,
+        Action<ImageSource?> onCompleted,
+        Func<bool>? shouldProcess = null)
+        => Current.QueueThumbnail(path, preferJumbo, knownLastWriteTicks, onCompleted, shouldProcess);
+
+    public static bool TryGetCachedIcon(
+        string path,
+        bool preferJumbo,
+        bool knownIsDirectory,
+        bool knownExists,
+        out ImageSource? icon)
+        => Current.TryGetCachedIcon(path, preferJumbo, knownIsDirectory, knownExists, out icon);
+
+    public static ImageSource? GetFastFallbackIcon(string path, bool isDirectory, bool preferJumbo)
+        => Current.GetFastFallbackIcon(path, isDirectory, preferJumbo);
+
+    public static void QueueIcon(
+        string path,
+        bool preferJumbo,
+        bool knownIsDirectory,
+        bool knownExists,
+        Action<ImageSource?> onCompleted,
+        Func<bool>? shouldProcess = null)
+        => Current.QueueIcon(path, preferJumbo, knownIsDirectory, knownExists, onCompleted, shouldProcess);
+
+    public static ImageSource? GetIcon(
+        string path,
+        bool preferJumbo = false,
+        bool? knownIsDirectory = null,
+        bool? knownExists = null)
+        => Current.GetIcon(path, preferJumbo, knownIsDirectory, knownExists);
+}

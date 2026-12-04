@@ -1,0 +1,1592 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows.Data;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using FishZeta.Interop;
+using FishZeta.Messages;
+using FishZeta.Models;
+using FishZeta.Resources;
+using FishZeta.Services;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace FishZeta.ViewModels;
+
+public sealed partial class FenceViewModel : ObservableObject
+{
+    public const double HeaderHeight = 32;
+    public const double MinWidth = 180;
+    public const double MinExpandedHeight = 110;
+
+    internal sealed record PortalEntrySnapshot(
+        string Path,
+        bool IsDirectory,
+        DateTime LastWriteTimeUtc);
+
+    private readonly IMessenger _messenger;
+    private readonly ILogger _logger;
+    private readonly object _reloadGate = new();
+    private CancellationTokenSource? _reloadCts;
+    private int _selectionAnchorIndex = -1;
+    private string _trimmedFilter = string.Empty;
+    private bool _portalDirectoryExists;
+    private string _activePortalPath = string.Empty;
+    private System.Windows.Media.Brush _backgroundBrush = null!;
+    private System.Windows.Media.Brush _headerBrush = null!;
+    private System.Windows.Media.Brush _textBrush = null!;
+    private System.Windows.Media.Brush _borderBrush = null!;
+
+    [ObservableProperty]
+    private bool _isLocked;
+
+    [ObservableProperty]
+    private bool _isRenaming;
+
+    [ObservableProperty]
+    private bool _isDragOver;
+
+    [ObservableProperty]
+    private bool _isFocusHighlighted;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBodyVisible))]
+    [NotifyPropertyChangedFor(nameof(Height))]
+    private bool _isPeekExpanded;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFilter))]
+    private string _filterText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyHint))]
+    private bool _isLoading;
+
+    public FenceModel Model { get; }
+    public BatchObservableCollection<FenceItemViewModel> Items { get; } = [];
+    public ICollectionView ItemsView { get; }
+    public bool HasFilter => !string.IsNullOrWhiteSpace(FilterText);
+    public bool IsBodyVisible => !IsRolledUp || IsPeekExpanded;
+    public bool HasTabs => Model.Tabs.Count > 1;
+    public IReadOnlyList<FenceTabModel> Tabs => Model.Tabs;
+    public int ActiveTabIndex => Model.ActiveTabIndex;
+    public int PageIndex
+    {
+        get => Model.PageIndex;
+        set
+        {
+            var clamped = Math.Max(0, value);
+            if (Model.PageIndex != clamped)
+            {
+                Model.PageIndex = clamped;
+                OnPropertyChanged();
+                NotifyConfigChanged();
+            }
+        }
+    }
+
+    public bool HoverPeekEnabled
+    {
+        get => Model.HoverPeekEnabled;
+        set
+        {
+            if (SetProperty(Model.HoverPeekEnabled, value, Model, static (m, v) => m.HoverPeekEnabled = v))
+                NotifyConfigChanged();
+        }
+    }
+
+    public event Action<bool>? BlurChanged;
+    public event Action<bool, FenceCornerStyle>? BackdropChanged;
+    public event Action? FilterCleared;
+
+    partial void OnFilterTextChanged(string value)
+    {
+        _trimmedFilter = value.Trim();
+        ItemsView.Refresh();
+    }
+
+    private bool FilterPredicate(object obj)
+    {
+        if (string.IsNullOrEmpty(_trimmedFilter))
+            return true;
+
+        if (obj is not FenceItemViewModel vm)
+            return false;
+
+        return vm.DisplayName.Contains(_trimmedFilter, StringComparison.OrdinalIgnoreCase)
+               || vm.FullPath.Contains(_trimmedFilter, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public string Id => Model.Id;
+    public FenceKind Kind => Model.Kind;
+    public bool IsPortal => Model.Kind == FenceKind.FolderPortal;
+    public bool IsSmartQuery => Model.Kind == FenceKind.SmartQuery;
+    public string PortalPath => Model.PortalPath ?? string.Empty;
+    public string ActivePortalPath => string.IsNullOrWhiteSpace(_activePortalPath) ? PortalPath : _activePortalPath;
+    public bool CanNavigatePortalUp =>
+        IsPortal
+        && !string.IsNullOrWhiteSpace(PortalPath)
+        && !string.IsNullOrWhiteSpace(_activePortalPath)
+        && !string.Equals(
+            DesktopCanvasService.NormalizeKey(_activePortalPath),
+            DesktopCanvasService.NormalizeKey(PortalPath),
+            StringComparison.OrdinalIgnoreCase);
+
+    public string PortalBreadcrumbText
+    {
+        get
+        {
+            if (!CanNavigatePortalUp)
+                return string.Empty;
+
+            try
+            {
+                var rel = Path.GetRelativePath(PortalPath, ActivePortalPath);
+                return rel.Replace('\\', '/');
+            }
+            catch
+            {
+                return Path.GetFileName(FileOperationHelper.TrimTrailingSeparators(ActivePortalPath));
+            }
+        }
+    }
+
+    public string EmptyHint => IsLoading
+        ? Strings.Fence_EmptyLoading
+        : IsPortal
+            ? (_portalDirectoryExists ? Strings.Fence_EmptyPortalFolder : Strings.Fence_EmptyPortalMissing)
+            : Strings.Fence_EmptyDropHint;
+
+    public string Title
+    {
+        get => Model.Title;
+        set
+        {
+            var trimmed = string.IsNullOrWhiteSpace(value) ? Strings.Fence_Untitled : value.Trim();
+            if (SetProperty(Model.Title, trimmed, Model, static (m, v) => m.Title = v))
+                NotifyConfigChanged();
+        }
+    }
+
+    public double X
+    {
+        get => Model.X;
+        set
+        {
+            if (Math.Abs(Model.X - value) > 0.1)
+                SetProperty(Model.X, value, Model, static (m, v) => m.X = v);
+        }
+    }
+
+    public double Y
+    {
+        get => Model.Y;
+        set
+        {
+            if (Math.Abs(Model.Y - value) > 0.1)
+                SetProperty(Model.Y, value, Model, static (m, v) => m.Y = v);
+        }
+    }
+
+    public double Width
+    {
+        get => Model.Width;
+        set
+        {
+            var clamped = Math.Max(MinWidth, value);
+            if (Math.Abs(Model.Width - clamped) > 0.1)
+                SetProperty(Model.Width, clamped, Model, static (m, v) => m.Width = v);
+        }
+    }
+
+    public double Height
+    {
+        get => (IsRolledUp && IsPeekExpanded) ? Math.Max(MinExpandedHeight, Model.ExpandedHeight) : Model.Height;
+        set
+        {
+            if (IsRolledUp && IsPeekExpanded)
+                return;
+
+            var minH = IsRolledUp ? HeaderHeight : MinExpandedHeight;
+            var clamped = Math.Max(minH, value);
+            if (Math.Abs(Model.Height - clamped) > 0.1)
+            {
+                Model.Height = clamped;
+                if (!IsRolledUp)
+                    Model.ExpandedHeight = clamped;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public bool IsRolledUp
+    {
+        get => Model.IsRolledUp;
+        set
+        {
+            if (Model.IsRolledUp != value)
+            {
+                if (IsPeekExpanded)
+                    IsPeekExpanded = false;
+                if (value)
+                {
+                    Model.ExpandedHeight = Math.Max(MinExpandedHeight, Model.Height);
+                    Model.IsRolledUp = true;
+                    Model.Height = HeaderHeight;
+                }
+                else
+                {
+                    Model.IsRolledUp = false;
+                    Model.Height = Math.Max(MinExpandedHeight, Model.ExpandedHeight);
+                }
+
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsBodyVisible));
+                OnPropertyChanged(nameof(Height));
+                OnPropertyChanged(nameof(RollUpGlyph));
+                NotifyConfigChanged();
+            }
+        }
+    }
+
+    public string RollUpGlyph => IsRolledUp ? "▾" : "▴";
+
+    public bool EnableBlur
+    {
+        get => Model.EnableBlur;
+        set
+        {
+            if (SetProperty(Model.EnableBlur, value, Model, static (m, v) => m.EnableBlur = v))
+            {
+                BlurChanged?.Invoke(value);
+                BackdropChanged?.Invoke(value, CornerStyle);
+                NotifyConfigChanged();
+            }
+        }
+    }
+
+    public static double GetCornerRadiusValue(FenceCornerStyle cornerStyle) => cornerStyle switch
+    {
+        FenceCornerStyle.RoundSmall => 4.0,
+        FenceCornerStyle.DoNotRound => 0.0,
+        _ => 8.0
+    };
+
+    public double OuterCornerRadiusValue => GetCornerRadiusValue(CornerStyle);
+    public System.Windows.CornerRadius OuterCornerRadius => new(OuterCornerRadiusValue);
+
+    public FenceCornerStyle CornerStyle
+    {
+        get => Model.CornerStyle;
+        set
+        {
+            if (SetProperty(Model.CornerStyle, value, Model, static (m, v) => m.CornerStyle = v))
+            {
+                OnPropertyChanged(nameof(OuterCornerRadiusValue));
+                OnPropertyChanged(nameof(OuterCornerRadius));
+                BackdropChanged?.Invoke(EnableBlur, value);
+                NotifyConfigChanged();
+            }
+        }
+    }
+
+    public bool CenterIconsHorizontally
+    {
+        get => Model.CenterIconsHorizontally;
+        set
+        {
+            if (SetProperty(Model.CenterIconsHorizontally, value, Model, static (m, v) => m.CenterIconsHorizontally = v))
+                NotifyConfigChanged();
+        }
+    }
+
+    public FenceSortMode SortMode
+    {
+        get => Model.SortMode;
+        set
+        {
+            if (SetProperty(Model.SortMode, value, Model, static (m, v) => m.SortMode = v))
+            {
+                ApplySort();
+                NotifyConfigChanged();
+            }
+        }
+    }
+
+    public FenceViewMode ViewMode
+    {
+        get => Model.ViewMode;
+        set
+        {
+            if (SetProperty(Model.ViewMode, value, Model, static (m, v) => m.ViewMode = v))
+            {
+                OnPropertyChanged(nameof(IsListView));
+                NotifyConfigChanged();
+            }
+        }
+    }
+
+    public bool IsListView => Model.ViewMode == FenceViewMode.List;
+
+    public double FenceOpacity
+    {
+        get => Math.Clamp(Model.Opacity, 0.18, 1.0);
+        set
+        {
+            var clamped = Math.Clamp(value, 0.18, 1.0);
+            if (Math.Abs(Model.Opacity - clamped) > 0.005)
+            {
+                Model.Opacity = clamped;
+                RebuildTintBrushes();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(BackgroundBrush));
+                OnPropertyChanged(nameof(HeaderBrush));
+                NotifyConfigChanged();
+            }
+        }
+    }
+
+    public int IconSize
+    {
+        get => Math.Clamp(Model.IconSize, 24, 64);
+        set
+        {
+            var clamped = Math.Clamp(value, 24, 64);
+            if (Model.IconSize != clamped)
+            {
+                Model.IconSize = clamped;
+                var preferJumbo = clamped > 48;
+                foreach (var item in Items)
+                    item.UpdateIconResolution(preferJumbo);
+
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ItemTileWidth));
+                OnPropertyChanged(nameof(ItemCellWidth));
+                OnPropertyChanged(nameof(ItemCellHeight));
+                OnPropertyChanged(nameof(ListIconSize));
+                NotifyConfigChanged();
+            }
+        }
+    }
+
+    public double ItemTileWidth => Math.Max(76, IconSize + 30);
+    public double ItemCellWidth => ItemTileWidth + 4;
+    public double ItemCellHeight => IconSize + 54;
+    public int ListIconSize => Math.Clamp((int)Math.Round(IconSize * 0.42), 16, 28);
+
+    public System.Windows.Media.Brush BackgroundBrush => _backgroundBrush;
+    public System.Windows.Media.Brush HeaderBrush => _headerBrush;
+    public System.Windows.Media.Brush TextBrush => _textBrush;
+    public System.Windows.Media.Brush FenceBorderBrush => _borderBrush;
+
+    public FenceViewModel(
+        FenceModel model,
+        bool isLocked,
+        bool loadItemsImmediately = true,
+        IMessenger? messenger = null,
+        ILogger? logger = null)
+    {
+        Model = model;
+        _isLocked = isLocked;
+        _messenger = messenger ?? WeakReferenceMessenger.Default;
+        _logger = logger ?? NullLogger.Instance;
+        ItemsView = CollectionViewSource.GetDefaultView(Items);
+        ItemsView.Filter = FilterPredicate;
+
+        if (Model.ExpandedHeight < MinExpandedHeight)
+            Model.ExpandedHeight = Math.Max(MinExpandedHeight, Model.Height);
+        if (Model.IsRolledUp)
+            Model.Height = HeaderHeight;
+        _activePortalPath = Model.PortalPath ?? string.Empty;
+
+        RebuildBrushes();
+        if (loadItemsImmediately)
+            ReloadItems();
+        else
+            IsLoading = true;
+    }
+
+    public bool NavigateIntoPortalFolder(string directoryPath)
+    {
+        if (!IsPortal || string.IsNullOrWhiteSpace(directoryPath) || !Directory.Exists(directoryPath))
+            return false;
+
+        if (!string.IsNullOrWhiteSpace(PortalPath) && !FileOperationHelper.IsSameOrSubPath(PortalPath, directoryPath))
+            return false;
+
+        _activePortalPath = directoryPath;
+        OnPropertyChanged(nameof(ActivePortalPath));
+        OnPropertyChanged(nameof(CanNavigatePortalUp));
+        OnPropertyChanged(nameof(PortalBreadcrumbText));
+        _messenger.Send(new PortalPathNavigatedMessage(Id, _activePortalPath));
+        ReloadItemsAsync().SafeFireAndForget(_logger, $"PortalNav({Title})");
+        return true;
+    }
+
+    [RelayCommand]
+    public void NavigatePortalUp()
+    {
+        if (!CanNavigatePortalUp)
+            return;
+
+        var parent = Path.GetDirectoryName(FileOperationHelper.TrimTrailingSeparators(ActivePortalPath));
+        if (string.IsNullOrWhiteSpace(parent) || !FileOperationHelper.IsSameOrSubPath(PortalPath, parent))
+            parent = PortalPath;
+
+        _activePortalPath = parent;
+        OnPropertyChanged(nameof(ActivePortalPath));
+        OnPropertyChanged(nameof(CanNavigatePortalUp));
+        OnPropertyChanged(nameof(PortalBreadcrumbText));
+        _messenger.Send(new PortalPathNavigatedMessage(Id, _activePortalPath));
+        ReloadItemsAsync().SafeFireAndForget(_logger, $"PortalNavUp({Title})");
+    }
+
+    [RelayCommand]
+    public void NavigatePortalRoot()
+    {
+        if (!CanNavigatePortalUp)
+            return;
+
+        _activePortalPath = PortalPath;
+        OnPropertyChanged(nameof(ActivePortalPath));
+        OnPropertyChanged(nameof(CanNavigatePortalUp));
+        OnPropertyChanged(nameof(PortalBreadcrumbText));
+        _messenger.Send(new PortalPathNavigatedMessage(Id, _activePortalPath));
+        ReloadItemsAsync().SafeFireAndForget(_logger, $"PortalNavRoot({Title})");
+    }
+
+    public void SelectTab(int index)
+    {
+        if (Model.Tabs.Count <= 1 || index < 0 || index >= Model.Tabs.Count || index == Model.ActiveTabIndex)
+            return;
+
+        SyncCurrentToActiveTab();
+        Model.ActiveTabIndex = index;
+        LoadFromTab(Model.Tabs[index]);
+        NotifyTabPropertiesChanged();
+        NotifyConfigChanged();
+        ReloadItemsAsync().SafeFireAndForget(_logger, $"TabSwitch({Title})");
+    }
+
+    public void MergeFromFenceModel(FenceModel other)
+    {
+        if (ReferenceEquals(other, Model))
+            return;
+
+        if (Model.Tabs.Count == 0)
+            Model.Tabs.Add(CreateTabFromFence(Model));
+        else
+            SyncCurrentToActiveTab();
+
+        if (other.Tabs.Count > 0)
+        {
+            foreach (var t in other.Tabs)
+                Model.Tabs.Add(t);
+        }
+        else
+        {
+            Model.Tabs.Add(CreateTabFromFence(other));
+        }
+
+        Model.ActiveTabIndex = Model.Tabs.Count - 1;
+        LoadFromTab(Model.Tabs[Model.ActiveTabIndex]);
+        NotifyTabPropertiesChanged();
+        NotifyConfigChanged();
+        ReloadItemsAsync().SafeFireAndForget(_logger, $"TabMerge({Title})");
+    }
+
+    public FenceModel? DetachTab(int index)
+    {
+        if (Model.Tabs.Count <= 1 || index < 0 || index >= Model.Tabs.Count)
+            return null;
+
+        SyncCurrentToActiveTab();
+        var detachedTab = Model.Tabs[index];
+        Model.Tabs.RemoveAt(index);
+
+        var newIndex = Math.Clamp(Model.ActiveTabIndex, 0, Model.Tabs.Count - 1);
+        Model.ActiveTabIndex = newIndex;
+        LoadFromTab(Model.Tabs[newIndex]);
+        if (Model.Tabs.Count <= 1)
+            Model.Tabs.Clear();
+
+        NotifyTabPropertiesChanged();
+        NotifyConfigChanged();
+        ReloadItemsAsync().SafeFireAndForget(_logger, $"TabDetach({Title})");
+
+        return new FenceModel
+        {
+            Title = detachedTab.Title,
+            Kind = detachedTab.Kind,
+            PortalPath = detachedTab.PortalPath,
+            SmartQueryKind = detachedTab.SmartQueryKind,
+            SmartQueryFilter = detachedTab.SmartQueryFilter,
+            SmartQueryDays = detachedTab.SmartQueryDays,
+            PageIndex = Model.PageIndex,
+            X = Model.X + 32,
+            Y = Model.Y + 32,
+            Width = Model.Width,
+            Height = Model.ExpandedHeight,
+            ExpandedHeight = Model.ExpandedHeight,
+            BackgroundHex = Model.BackgroundHex,
+            HeaderHex = Model.HeaderHex,
+            TextHex = Model.TextHex,
+            BorderHex = Model.BorderHex,
+            Opacity = Model.Opacity,
+            EnableBlur = Model.EnableBlur,
+            IconSize = Model.IconSize,
+            ViewMode = Model.ViewMode,
+            CornerStyle = Model.CornerStyle,
+            CenterIconsHorizontally = Model.CenterIconsHorizontally,
+            HoverPeekEnabled = Model.HoverPeekEnabled,
+            Items = detachedTab.Items
+        };
+    }
+
+    private static FenceTabModel CreateTabFromFence(FenceModel m) => new()
+    {
+        Id = Guid.NewGuid().ToString("N"),
+        Title = m.Title,
+        Kind = m.Kind,
+        PortalPath = m.PortalPath,
+        SmartQueryKind = m.SmartQueryKind,
+        SmartQueryFilter = m.SmartQueryFilter,
+        SmartQueryDays = m.SmartQueryDays,
+        Items = [.. m.Items]
+    };
+
+    private void SyncCurrentToActiveTab()
+    {
+        if (Model.Tabs.Count == 0 || Model.ActiveTabIndex < 0 || Model.ActiveTabIndex >= Model.Tabs.Count)
+            return;
+
+        var tab = Model.Tabs[Model.ActiveTabIndex];
+        tab.Title = Model.Title;
+        tab.Kind = Model.Kind;
+        tab.PortalPath = Model.PortalPath;
+        tab.SmartQueryKind = Model.SmartQueryKind;
+        tab.SmartQueryFilter = Model.SmartQueryFilter;
+        tab.SmartQueryDays = Model.SmartQueryDays;
+        tab.Items = [.. Model.Items];
+    }
+
+    private void LoadFromTab(FenceTabModel tab)
+    {
+        Model.Title = tab.Title;
+        Model.Kind = tab.Kind;
+        Model.PortalPath = tab.PortalPath;
+        Model.SmartQueryKind = tab.SmartQueryKind;
+        Model.SmartQueryFilter = tab.SmartQueryFilter;
+        Model.SmartQueryDays = tab.SmartQueryDays;
+        Model.Items = [.. tab.Items];
+        _activePortalPath = tab.PortalPath ?? string.Empty;
+    }
+
+    private void NotifyTabPropertiesChanged()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Kind));
+        OnPropertyChanged(nameof(IsPortal));
+        OnPropertyChanged(nameof(IsSmartQuery));
+        OnPropertyChanged(nameof(PortalPath));
+        OnPropertyChanged(nameof(ActivePortalPath));
+        OnPropertyChanged(nameof(CanNavigatePortalUp));
+        OnPropertyChanged(nameof(PortalBreadcrumbText));
+        OnPropertyChanged(nameof(HasTabs));
+        OnPropertyChanged(nameof(Tabs));
+        OnPropertyChanged(nameof(ActiveTabIndex));
+        OnPropertyChanged(nameof(EmptyHint));
+    }
+
+    public void ReloadItems()
+    {
+        CancelPendingReload();
+
+        var preferJumbo = IconSize > 48;
+        var existingByKey = new Dictionary<string, FenceItemViewModel>(Items.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var existing in Items)
+            existingByKey.TryAdd(existing.NormalizedKey, existing);
+
+        var desired = new List<FenceItemViewModel>();
+
+        if (IsPortal)
+        {
+            var (dirExists, entries) = EnumeratePortalEntries(ActivePortalPath);
+            _portalDirectoryExists = dirExists;
+
+            foreach (var entry in entries)
+            {
+                var key = DesktopCanvasService.NormalizeKey(entry.Path);
+                if (existingByKey.TryGetValue(key, out var reusable))
+                {
+                    reusable.UpdateMetadata(exists: true, entry.LastWriteTimeUtc);
+                    reusable.UpdateIconResolution(preferJumbo);
+                    desired.Add(reusable);
+                }
+                else
+                {
+                    desired.Add(new FenceItemViewModel(
+                        new FenceItemModel { Path = entry.Path },
+                        preferJumbo,
+                        knownIsDirectory: entry.IsDirectory,
+                        knownExists: true,
+                        knownLastWriteTimeUtc: entry.LastWriteTimeUtc));
+                }
+            }
+        }
+        else if (IsSmartQuery)
+        {
+            var entries = EnumerateSmartQueryEntries(Model.SmartQueryKind, Model.SmartQueryFilter, Model.SmartQueryDays);
+            foreach (var entry in entries)
+            {
+                var key = DesktopCanvasService.NormalizeKey(entry.Path);
+                if (existingByKey.TryGetValue(key, out var reusable))
+                {
+                    reusable.UpdateMetadata(exists: true, entry.LastWriteTimeUtc);
+                    reusable.UpdateIconResolution(preferJumbo);
+                    desired.Add(reusable);
+                }
+                else
+                {
+                    desired.Add(new FenceItemViewModel(
+                        new FenceItemModel { Path = entry.Path },
+                        preferJumbo,
+                        knownIsDirectory: entry.IsDirectory,
+                        knownExists: true,
+                        knownLastWriteTimeUtc: entry.LastWriteTimeUtc));
+                }
+            }
+        }
+        else
+        {
+            Model.Items.RemoveAll(i => string.IsNullOrWhiteSpace(i.Path));
+            foreach (var item in Model.Items)
+            {
+                var key = DesktopCanvasService.NormalizeKey(item.Path);
+                if (existingByKey.TryGetValue(key, out var reusable) && ReferenceEquals(reusable.Model, item))
+                {
+                    reusable.CheckExistsOnDisk();
+                    reusable.UpdateIconResolution(preferJumbo);
+                    desired.Add(reusable);
+                }
+                else
+                {
+                    desired.Add(new FenceItemViewModel(item, preferJumbo));
+                }
+            }
+        }
+
+        if (Model.SortMode != FenceSortMode.Manual)
+        {
+            desired = SortList(desired, Model.SortMode);
+            if (!IsPortal && !IsSmartQuery)
+                Model.Items = desired.Select(vm => vm.Model).ToList();
+        }
+
+        Items.ReplaceAll(desired);
+        IsLoading = false;
+        OnPropertyChanged(nameof(EmptyHint));
+    }
+
+    [RelayCommand(IncludeCancelCommand = true, AllowConcurrentExecutions = true)]
+    public async Task ReloadItemsAsync(CancellationToken externalCt = default)
+    {
+        var sw = Stopwatch.StartNew();
+        var cts = BeginReloadCts(externalCt);
+        var ct = cts.Token;
+
+        var isPortal = IsPortal;
+        var isSmartQuery = IsSmartQuery;
+        var portalPath = ActivePortalPath;
+        var smartKind = Model.SmartQueryKind;
+        var smartFilter = Model.SmartQueryFilter;
+        var smartDays = Model.SmartQueryDays;
+        var preferJumbo = IconSize > 48;
+        var sortMode = Model.SortMode;
+
+        var existingByKey = new Dictionary<string, FenceItemViewModel>(Items.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var existing in Items)
+            existingByKey.TryAdd(existing.NormalizedKey, existing);
+
+        List<FenceItemModel>? modelItemsSnapshot = null;
+        if (!isPortal && !isSmartQuery)
+        {
+            Model.Items.RemoveAll(i => string.IsNullOrWhiteSpace(i.Path));
+            modelItemsSnapshot = [.. Model.Items];
+        }
+
+        if (Items.Count == 0)
+            IsLoading = true;
+
+        try
+        {
+            var result = await Task.Run(() =>
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var dirExists = false;
+                var desired = new List<FenceItemViewModel>();
+                var metadataUpdates = new List<(FenceItemViewModel Vm, bool Exists, DateTime? LastWriteUtc)>();
+
+                if (isPortal)
+                {
+                    var enumerated = EnumeratePortalEntries(portalPath, ct);
+                    dirExists = enumerated.DirectoryExists;
+                    desired.Capacity = enumerated.Entries.Count;
+
+                    foreach (var entry in enumerated.Entries)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var key = DesktopCanvasService.NormalizeKey(entry.Path);
+                        if (existingByKey.TryGetValue(key, out var reusable))
+                        {
+                            metadataUpdates.Add((reusable, true, entry.LastWriteTimeUtc));
+                            desired.Add(reusable);
+                        }
+                        else
+                        {
+                            desired.Add(new FenceItemViewModel(
+                                new FenceItemModel { Path = entry.Path },
+                                preferJumbo,
+                                knownIsDirectory: entry.IsDirectory,
+                                knownExists: true,
+                                knownLastWriteTimeUtc: entry.LastWriteTimeUtc));
+                        }
+                    }
+                }
+                else if (isSmartQuery)
+                {
+                    var smartEntries = EnumerateSmartQueryEntries(smartKind, smartFilter, smartDays, ct);
+                    desired.Capacity = smartEntries.Count;
+                    foreach (var entry in smartEntries)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var key = DesktopCanvasService.NormalizeKey(entry.Path);
+                        if (existingByKey.TryGetValue(key, out var reusable))
+                        {
+                            metadataUpdates.Add((reusable, true, entry.LastWriteTimeUtc));
+                            desired.Add(reusable);
+                        }
+                        else
+                        {
+                            desired.Add(new FenceItemViewModel(
+                                new FenceItemModel { Path = entry.Path },
+                                preferJumbo,
+                                knownIsDirectory: entry.IsDirectory,
+                                knownExists: true,
+                                knownLastWriteTimeUtc: entry.LastWriteTimeUtc));
+                        }
+                    }
+                }
+                else if (modelItemsSnapshot is not null)
+                {
+                    desired.Capacity = modelItemsSnapshot.Count;
+                    foreach (var item in modelItemsSnapshot)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var key = DesktopCanvasService.NormalizeKey(item.Path);
+                        if (existingByKey.TryGetValue(key, out var reusable) && ReferenceEquals(reusable.Model, item))
+                        {
+                            var exists = reusable.IsShellVirtual || Directory.Exists(reusable.FullPath) || File.Exists(reusable.FullPath);
+                            metadataUpdates.Add((reusable, exists, null));
+                            desired.Add(reusable);
+                        }
+                        else
+                        {
+                            desired.Add(new FenceItemViewModel(item, preferJumbo));
+                        }
+                    }
+                }
+
+                if (sortMode != FenceSortMode.Manual)
+                    desired = SortList(desired, sortMode);
+
+                return (DirExists: dirExists, Desired: desired, MetadataUpdates: metadataUpdates);
+            }, ct);
+
+            if (ct.IsCancellationRequested || !IsCurrentReload(cts))
+                return;
+
+            _portalDirectoryExists = result.DirExists;
+
+            foreach (var (vm, exists, lastWriteUtc) in result.MetadataUpdates)
+            {
+                vm.UpdateMetadata(exists, lastWriteUtc);
+                vm.UpdateIconResolution(preferJumbo);
+            }
+
+            if (!isPortal && !isSmartQuery && sortMode != FenceSortMode.Manual)
+                Model.Items = result.Desired.Select(vm => vm.Model).ToList();
+
+            Items.ReplaceAll(result.Desired);
+            IsLoading = false;
+            OnPropertyChanged(nameof(EmptyHint));
+            LogMessages.LogOperationTiming(_logger, $"ReloadItems({Title})", sw.Elapsed.TotalMilliseconds);
+        }
+        catch (OperationCanceledException)
+        {
+            if (IsCurrentReload(cts))
+                IsLoading = false;
+        }
+        finally
+        {
+            lock (_reloadGate)
+            {
+                if (ReferenceEquals(_reloadCts, cts))
+                    _reloadCts = null;
+            }
+            cts.Dispose();
+        }
+    }
+
+    private CancellationTokenSource BeginReloadCts(CancellationToken externalCt)
+    {
+        lock (_reloadGate)
+        {
+            if (_reloadCts is { } prev)
+            {
+                try { prev.Cancel(); } catch { }
+            }
+            var next = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
+            _reloadCts = next;
+            return next;
+        }
+    }
+
+    internal void CancelPendingReload()
+    {
+        lock (_reloadGate)
+        {
+            if (_reloadCts is { } prev)
+            {
+                _reloadCts = null;
+                try { prev.Cancel(); } catch { }
+            }
+        }
+    }
+
+    private bool IsCurrentReload(CancellationTokenSource cts)
+    {
+        lock (_reloadGate)
+        {
+            return ReferenceEquals(_reloadCts, cts);
+        }
+    }
+
+    public void RefreshItemsExistence()
+    {
+        foreach (var item in Items)
+            item.CheckExistsOnDisk();
+    }
+
+    public void InvalidateItemIcons(bool onlyRecycleBin = false)
+    {
+        foreach (var item in Items)
+        {
+            if (!onlyRecycleBin || SystemShellIcons.IsRecycleBin(item.FullPath))
+                item.InvalidateIcon();
+        }
+    }
+
+    public async Task RefreshItemsExistenceAsync(CancellationToken ct = default)
+    {
+        var snapshot = Items.Where(i => !i.IsShellVirtual).ToList();
+        if (snapshot.Count == 0)
+            return;
+
+        var checks = await Task.Run(() =>
+        {
+            var list = new List<(FenceItemViewModel Item, bool Exists)>(snapshot.Count);
+            foreach (var item in snapshot)
+            {
+                if (ct.IsCancellationRequested)
+                    break;
+                var exists = Directory.Exists(item.FullPath) || File.Exists(item.FullPath);
+                list.Add((item, exists));
+            }
+            return list;
+        }, ct);
+
+        if (ct.IsCancellationRequested)
+            return;
+
+        foreach (var (item, exists) in checks)
+            item.UpdateMetadata(exists, null);
+    }
+
+    private static (bool DirectoryExists, List<PortalEntrySnapshot> Entries) EnumeratePortalEntries(
+        string portalPath,
+        CancellationToken ct = default)
+    {
+        var dirs = new List<PortalEntrySnapshot>();
+        var files = new List<PortalEntrySnapshot>();
+        if (string.IsNullOrWhiteSpace(portalPath) || !Directory.Exists(portalPath))
+            return (false, []);
+
+        try
+        {
+            var dirInfo = new DirectoryInfo(portalPath);
+            foreach (var fsi in dirInfo.EnumerateFileSystemInfos())
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var fullName = fsi.FullName;
+                if (AutoRuleEngine.ShouldIgnore(fullName))
+                    continue;
+
+                var isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
+                DateTime lastWriteUtc;
+                try
+                {
+                    lastWriteUtc = fsi.LastWriteTimeUtc;
+                }
+                catch
+                {
+                    lastWriteUtc = DateTime.MinValue;
+                }
+
+                var snap = new PortalEntrySnapshot(fullName, isDir, lastWriteUtc);
+                if (isDir)
+                    dirs.Add(snap);
+                else
+                    files.Add(snap);
+            }
+
+            dirs.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(Path.GetFileName(a.Path), Path.GetFileName(b.Path)));
+            files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(Path.GetFileName(a.Path), Path.GetFileName(b.Path)));
+
+            var combined = new List<PortalEntrySnapshot>(dirs.Count + files.Count);
+            combined.AddRange(dirs);
+            combined.AddRange(files);
+            return (true, combined);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return (true, []);
+        }
+    }
+
+    internal static List<PortalEntrySnapshot> EnumerateSmartQueryEntries(
+        SmartQueryKind kind,
+        string? filter,
+        int days,
+        CancellationToken ct = default,
+        IEnumerable<string>? customScanRoots = null)
+    {
+        var results = new List<PortalEntrySnapshot>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var roots = customScanRoots?.ToList() ??
+        [
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+        ];
+
+        var cutoff = DateTime.UtcNow.AddDays(-Math.Clamp(days, 1, 365));
+
+        foreach (var root in roots)
+        {
+            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+                continue;
+
+            try
+            {
+                foreach (var fsi in new DirectoryInfo(root).EnumerateFileSystemInfos())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var fullName = fsi.FullName;
+                    if (AutoRuleEngine.ShouldIgnore(fullName) || !seen.Add(fullName))
+                        continue;
+
+                    var attrs = fsi.Attributes;
+                    var isDir = (attrs & FileAttributes.Directory) != 0;
+                    DateTime mtime;
+                    try { mtime = fsi.LastWriteTimeUtc; } catch { mtime = DateTime.MinValue; }
+
+                    var matched = kind switch
+                    {
+                        SmartQueryKind.RecentModified => !isDir && mtime >= cutoff,
+                        SmartQueryKind.BrokenShortcuts => !isDir
+                            && fullName.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
+                            && ShellLinkHelper.ResolveShortcutTarget(fullName) is { Exists: false },
+                        SmartQueryKind.ByExtension => !isDir
+                            && !string.IsNullOrWhiteSpace(filter)
+                            && ExtensionRuleMatcher.ExtensionMatches(Path.GetExtension(fullName), filter),
+                        _ => false
+                    };
+
+                    if (matched)
+                        results.Add(new PortalEntrySnapshot(fullName, isDir, mtime));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Ignore inaccessible scan directories
+            }
+        }
+
+        if (kind == SmartQueryKind.RecentModified)
+            results.Sort((a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+        else
+            results.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(Path.GetFileName(a.Path), Path.GetFileName(b.Path)));
+
+        if (results.Count > 120)
+            results.RemoveRange(120, results.Count - 120);
+
+        return results;
+    }
+
+    private static List<FenceItemViewModel> SortList(List<FenceItemViewModel> source, FenceSortMode sortMode)
+    {
+        if (source.Count <= 1 || sortMode == FenceSortMode.Manual)
+            return source;
+
+        return sortMode switch
+        {
+            FenceSortMode.NameAsc => source
+                .OrderByDescending(i => i.IsDirectory)
+                .ThenBy(i => i.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            FenceSortMode.NameDesc => source
+                .OrderByDescending(i => i.IsDirectory)
+                .ThenByDescending(i => i.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            FenceSortMode.TypeAsc => source
+                .OrderByDescending(i => i.IsDirectory)
+                .ThenBy(i => i.Extension, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(i => i.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            FenceSortMode.ModifiedDesc => source
+                .Select(i => (Item: i, Modified: i.LastWriteTimeUtc))
+                .OrderByDescending(x => x.Modified)
+                .ThenBy(x => x.Item.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Item)
+                .ToList(),
+            _ => source
+        };
+    }
+
+    public void ApplySort()
+    {
+        if (Items.Count <= 1 || Model.SortMode == FenceSortMode.Manual)
+            return;
+
+        var sorted = SortList(Items.ToList(), Model.SortMode);
+
+        var orderChanged = false;
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            if (!ReferenceEquals(Items[i], sorted[i]))
+            {
+                orderChanged = true;
+                break;
+            }
+        }
+
+        if (orderChanged)
+            Items.ReplaceAll(sorted);
+
+        if (!IsPortal)
+            Model.Items = sorted.Select(vm => vm.Model).ToList();
+    }
+
+    public bool ReorderItem(FenceItemViewModel source, FenceItemViewModel target)
+    {
+        if (IsPortal || ReferenceEquals(source, target))
+            return false;
+
+        var oldIndex = Items.IndexOf(source);
+        var newIndex = Items.IndexOf(target);
+        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex)
+            return false;
+
+        Model.SortMode = FenceSortMode.Manual;
+        OnPropertyChanged(nameof(SortMode));
+
+        Items.Move(oldIndex, newIndex);
+
+        var modelOldIndex = Model.Items.IndexOf(source.Model);
+        var modelNewIndex = Model.Items.IndexOf(target.Model);
+        if (modelOldIndex >= 0 && modelNewIndex >= 0 && modelOldIndex != modelNewIndex)
+        {
+            Model.Items.RemoveAt(modelOldIndex);
+            Model.Items.Insert(modelNewIndex, source.Model);
+        }
+
+        NotifyConfigChanged();
+        return true;
+    }
+
+    public void RenameItemDisplayName(FenceItemViewModel item, string? customName)
+    {
+        if (IsPortal)
+            return;
+
+        item.SetCustomName(customName);
+        if (Model.SortMode != FenceSortMode.Manual)
+            ApplySort();
+        if (HasFilter)
+            ItemsView.Refresh();
+        NotifyConfigChanged();
+    }
+
+    [RelayCommand]
+    public void ClearFilter()
+    {
+        FilterText = string.Empty;
+        FilterCleared?.Invoke();
+    }
+
+    public void SelectSingle(FenceItemViewModel item)
+    {
+        foreach (var i in Items)
+            i.IsSelected = ReferenceEquals(i, item);
+        _selectionAnchorIndex = Items.IndexOf(item);
+    }
+
+    public void ToggleSelection(FenceItemViewModel item)
+    {
+        item.IsSelected = !item.IsSelected;
+        _selectionAnchorIndex = Items.IndexOf(item);
+    }
+
+    public void SelectRangeTo(FenceItemViewModel target)
+    {
+        var targetIndex = Items.IndexOf(target);
+        if (targetIndex < 0)
+            return;
+
+        if (_selectionAnchorIndex < 0 || _selectionAnchorIndex >= Items.Count)
+        {
+            SelectSingle(target);
+            return;
+        }
+
+        var start = Math.Min(_selectionAnchorIndex, targetIndex);
+        var end = Math.Max(_selectionAnchorIndex, targetIndex);
+
+        for (var i = 0; i < Items.Count; i++)
+            Items[i].IsSelected = i >= start && i <= end;
+    }
+
+    [RelayCommand]
+    public void SelectAll()
+    {
+        foreach (var i in Items)
+            i.IsSelected = true;
+    }
+
+    [RelayCommand]
+    public void ClearSelection()
+    {
+        foreach (var i in Items)
+            i.IsSelected = false;
+        _selectionAnchorIndex = -1;
+    }
+
+    public List<FenceItemViewModel> GetSelectedItems() => Items.Where(i => i.IsSelected).ToList();
+
+    public async Task<int> AddPathsAsync(IEnumerable<string> paths)
+        => (await AddPathsWithSucceededSourcesAsync(paths)).Count;
+
+    public async Task<List<string>> AddPathsWithSucceededSourcesAsync(IEnumerable<string> paths)
+    {
+        if (IsSmartQuery)
+            return [];
+
+        if (!IsPortal)
+            return AddPathsAndReturnSucceeded(paths);
+
+        var targetDir = ActivePortalPath;
+        if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir))
+            return [];
+
+        var copied = await FileOperationHelper.CopyEntriesWithMappingAsync(
+            paths,
+            targetDir,
+            p => SystemShellIcons.IsShellVirtualPath(p) || AutoRuleEngine.ShouldIgnore(p),
+            _logger);
+
+        if (copied.Count > 0)
+            await ReloadItemsAsync();
+
+        return copied.Select(c => c.Source).ToList();
+    }
+
+    private List<string> AddPathsAndReturnSucceeded(IEnumerable<string> paths)
+    {
+        var succeeded = new List<string>();
+        var existing = new HashSet<string>(
+            Model.Items.Select(i => DesktopCanvasService.NormalizeKey(i.Path)),
+            StringComparer.OrdinalIgnoreCase);
+
+        var preferJumbo = IconSize > 48;
+        var newVms = new List<FenceItemViewModel>();
+
+        foreach (var rawPath in paths)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath))
+                continue;
+
+            var isVirtual = SystemShellIcons.IsShellVirtualPath(rawPath);
+            if (!isVirtual && AutoRuleEngine.ShouldIgnore(rawPath))
+                continue;
+
+            var key = DesktopCanvasService.NormalizeKey(rawPath);
+            if (!existing.Add(key))
+                continue;
+
+            var model = new FenceItemModel { Path = rawPath };
+            Model.Items.Add(model);
+            newVms.Add(new FenceItemViewModel(model, preferJumbo));
+            succeeded.Add(rawPath);
+        }
+
+        if (succeeded.Count > 0)
+        {
+            if (Model.SortMode != FenceSortMode.Manual)
+            {
+                var combined = new List<FenceItemViewModel>(Items.Count + newVms.Count);
+                combined.AddRange(Items);
+                combined.AddRange(newVms);
+                var sorted = SortList(combined, Model.SortMode);
+                Model.Items = sorted.Select(vm => vm.Model).ToList();
+                Items.ReplaceAll(sorted);
+            }
+            else
+            {
+                Items.AddRange(newVms);
+            }
+
+            NotifyConfigChanged();
+            _messenger.Send(new FenceMembershipChangedMessage());
+        }
+
+        return succeeded;
+    }
+
+    public int AddPaths(IEnumerable<string> paths)
+    {
+        var added = 0;
+
+        if (IsPortal)
+        {
+            if (string.IsNullOrWhiteSpace(PortalPath) || !Directory.Exists(PortalPath))
+                return 0;
+
+            var normalizedPortal = FileOperationHelper.TrimTrailingSeparators(PortalPath);
+
+            foreach (var src in paths)
+            {
+                if (string.IsNullOrWhiteSpace(src) || SystemShellIcons.IsShellVirtualPath(src) || AutoRuleEngine.ShouldIgnore(src))
+                    continue;
+
+                var trimmedSrc = FileOperationHelper.TrimTrailingSeparators(src);
+                var parent = Path.GetDirectoryName(trimmedSrc);
+                if (string.Equals(parent, normalizedPortal, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                try
+                {
+                    var name = Path.GetFileName(trimmedSrc);
+                    var isDir = Directory.Exists(src);
+                    if (isDir && FileOperationHelper.IsSameOrSubPath(src, PortalPath))
+                        continue;
+
+                    var dest = FileOperationHelper.GetUniquePath(PortalPath, name, isDir);
+                    if (isDir)
+                    {
+                        FileOperationHelper.CopyDirectoryRecursive(src, dest);
+                        added++;
+                    }
+                    else if (File.Exists(src))
+                    {
+                        File.Copy(src, dest, overwrite: false);
+                        added++;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogMessages.LogFileOperationFailed(_logger, ex, "AddPaths", src);
+                }
+            }
+
+            if (added > 0)
+                ReloadItems();
+
+            return added;
+        }
+
+        var existing = new HashSet<string>(
+            Model.Items.Select(i => DesktopCanvasService.NormalizeKey(i.Path)),
+            StringComparer.OrdinalIgnoreCase);
+
+        var preferJumbo = IconSize > 48;
+        var newVms = new List<FenceItemViewModel>();
+
+        foreach (var rawPath in paths)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath))
+                continue;
+
+            var isVirtual = SystemShellIcons.IsShellVirtualPath(rawPath);
+            if (!isVirtual && AutoRuleEngine.ShouldIgnore(rawPath))
+                continue;
+
+            var key = DesktopCanvasService.NormalizeKey(rawPath);
+            if (!existing.Add(key))
+                continue;
+
+            var model = new FenceItemModel { Path = rawPath };
+            Model.Items.Add(model);
+            newVms.Add(new FenceItemViewModel(model, preferJumbo));
+            added++;
+        }
+
+        if (added > 0)
+        {
+            if (Model.SortMode != FenceSortMode.Manual)
+            {
+                var combined = new List<FenceItemViewModel>(Items.Count + newVms.Count);
+                combined.AddRange(Items);
+                combined.AddRange(newVms);
+                var sorted = SortList(combined, Model.SortMode);
+                Model.Items = sorted.Select(vm => vm.Model).ToList();
+                Items.ReplaceAll(sorted);
+            }
+            else
+            {
+                Items.AddRange(newVms);
+            }
+
+            NotifyConfigChanged();
+            _messenger.Send(new FenceMembershipChangedMessage());
+        }
+
+        return added;
+    }
+
+    public void RemoveItem(FenceItemViewModel item, bool sendToRecycleBin = false)
+        => RemoveItems([item], sendToRecycleBin);
+
+    public void RemoveItems(IEnumerable<FenceItemViewModel> targets, bool sendToRecycleBin = false)
+    {
+        var list = targets.ToList();
+        if (list.Count == 0)
+            return;
+
+        if (IsPortal)
+        {
+            if (!sendToRecycleBin)
+                return;
+
+            foreach (var item in list)
+                FileOperationHelper.DeleteToRecycleBin(item.FullPath, _logger);
+
+            ReloadItems();
+            return;
+        }
+
+        if (sendToRecycleBin)
+        {
+            foreach (var item in list)
+            {
+                if (!item.IsShellVirtual)
+                    FileOperationHelper.DeleteToRecycleBin(item.FullPath, _logger);
+            }
+        }
+
+        RemoveVirtualItemsFromCollections(list);
+    }
+
+    public async Task RemoveItemsAsync(IEnumerable<FenceItemViewModel> targets, bool sendToRecycleBin = false)
+    {
+        var list = targets.ToList();
+        if (list.Count == 0)
+            return;
+
+        if (!sendToRecycleBin)
+        {
+            RemoveItems(list, sendToRecycleBin: false);
+            return;
+        }
+
+        var pathsToDelete = (IsPortal
+                ? list.Select(i => i.FullPath)
+                : list.Where(i => !i.IsShellVirtual).Select(i => i.FullPath))
+            .ToList();
+
+        if (pathsToDelete.Count > 0)
+            await FileOperationHelper.DeleteToRecycleBinAsync(pathsToDelete, _logger);
+
+        if (IsPortal)
+        {
+            await ReloadItemsAsync();
+            return;
+        }
+
+        RemoveVirtualItemsFromCollections(list);
+    }
+
+    private void RemoveVirtualItemsFromCollections(List<FenceItemViewModel> list)
+    {
+        var itemSet = new HashSet<FenceItemViewModel>(list);
+        var modelSet = new HashSet<FenceItemModel>(list.Select(i => i.Model));
+
+        Model.Items.RemoveAll(m => modelSet.Contains(m));
+        Items.RemoveRange(itemSet);
+
+        NotifyConfigChanged();
+        _messenger.Send(new FenceMembershipChangedMessage());
+    }
+
+    [RelayCommand]
+    public void PruneBroken() => _ = PruneBrokenItems();
+
+    public int PruneBrokenItems()
+    {
+        if (IsPortal)
+            return 0;
+
+        var broken = Items.Where(i => !i.CheckExistsOnDisk()).ToList();
+        if (broken.Count == 0)
+            return 0;
+
+        RemoveVirtualItemsFromCollections(broken);
+        return broken.Count;
+    }
+
+    [RelayCommand]
+    public void ToggleRollUp() => IsRolledUp = !IsRolledUp;
+
+    public void ApplyAppearance(
+        string backgroundHex,
+        string headerHex,
+        string textHex,
+        string borderHex,
+        double opacity,
+        bool enableBlur,
+        FenceCornerStyle? cornerStyle = null,
+        bool? centerIconsHorizontally = null)
+    {
+        var blurChanged = Model.EnableBlur != enableBlur;
+        var resolvedCorner = cornerStyle ?? Model.CornerStyle;
+        var cornerChanged = Model.CornerStyle != resolvedCorner;
+        var resolvedCenterIcons = centerIconsHorizontally ?? Model.CenterIconsHorizontally;
+
+        Model.BackgroundHex = backgroundHex;
+        Model.HeaderHex = headerHex;
+        Model.TextHex = textHex;
+        Model.BorderHex = borderHex;
+        Model.Opacity = Math.Clamp(opacity, 0.18, 1.0);
+        Model.EnableBlur = enableBlur;
+        Model.CornerStyle = resolvedCorner;
+        Model.CenterIconsHorizontally = resolvedCenterIcons;
+        RebuildBrushes();
+
+        OnPropertyChanged(nameof(FenceOpacity));
+        OnPropertyChanged(nameof(EnableBlur));
+        OnPropertyChanged(nameof(CornerStyle));
+        OnPropertyChanged(nameof(OuterCornerRadiusValue));
+        OnPropertyChanged(nameof(OuterCornerRadius));
+        OnPropertyChanged(nameof(CenterIconsHorizontally));
+        OnPropertyChanged(nameof(BackgroundBrush));
+        OnPropertyChanged(nameof(HeaderBrush));
+        OnPropertyChanged(nameof(TextBrush));
+        OnPropertyChanged(nameof(FenceBorderBrush));
+
+        if (blurChanged)
+            BlurChanged?.Invoke(enableBlur);
+        if (blurChanged || cornerChanged)
+            BackdropChanged?.Invoke(enableBlur, resolvedCorner);
+
+        NotifyConfigChanged();
+    }
+
+    public void ApplySettings(
+        string title,
+        string backgroundHex,
+        string headerHex,
+        string textHex,
+        string borderHex,
+        double opacity,
+        bool enableBlur,
+        int iconSize,
+        string? portalPath,
+        FenceViewMode viewMode,
+        FenceCornerStyle? cornerStyle = null,
+        bool? centerIconsHorizontally = null)
+    {
+        Model.Title = string.IsNullOrWhiteSpace(title) ? Strings.Fence_Untitled : title.Trim();
+        var clampedIcon = Math.Clamp(iconSize, 24, 64);
+        var iconResChanged = (Model.IconSize > 48) != (clampedIcon > 48);
+        Model.IconSize = clampedIcon;
+        Model.ViewMode = viewMode;
+
+        var portalPathChanged = false;
+        if (IsPortal && !string.IsNullOrWhiteSpace(portalPath))
+        {
+            var trimmedPortal = portalPath.Trim();
+            portalPathChanged = !string.Equals(
+                DesktopCanvasService.NormalizeKey(Model.PortalPath ?? string.Empty),
+                DesktopCanvasService.NormalizeKey(trimmedPortal),
+                StringComparison.OrdinalIgnoreCase);
+            Model.PortalPath = trimmedPortal;
+            if (portalPathChanged)
+            {
+                _activePortalPath = trimmedPortal;
+                OnPropertyChanged(nameof(ActivePortalPath));
+                OnPropertyChanged(nameof(CanNavigatePortalUp));
+                OnPropertyChanged(nameof(PortalBreadcrumbText));
+            }
+        }
+
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(IconSize));
+        OnPropertyChanged(nameof(ItemTileWidth));
+        OnPropertyChanged(nameof(ItemCellWidth));
+        OnPropertyChanged(nameof(ItemCellHeight));
+        OnPropertyChanged(nameof(ListIconSize));
+        OnPropertyChanged(nameof(PortalPath));
+        OnPropertyChanged(nameof(ViewMode));
+        OnPropertyChanged(nameof(IsListView));
+
+        if (iconResChanged)
+        {
+            foreach (var item in Items)
+                item.UpdateIconResolution(clampedIcon > 48);
+        }
+
+        ApplyAppearance(backgroundHex, headerHex, textHex, borderHex, opacity, enableBlur, cornerStyle, centerIconsHorizontally);
+
+        if (IsPortal && portalPathChanged)
+            ReloadItemsAsync().SafeFireAndForget(_logger, "ReloadPortalAfterSettings");
+    }
+
+    public void NotifyBoundsCommitted() => NotifyConfigChanged();
+
+    private void RebuildBrushes()
+    {
+        RebuildTintBrushes();
+        _textBrush = BrushHelper.CreateSolidBrush(Model.TextHex, System.Windows.Media.Color.FromRgb(241, 245, 249));
+        _borderBrush = BrushHelper.CreateSolidBrush(Model.BorderHex, System.Windows.Media.Color.FromArgb(64, 255, 255, 255));
+    }
+
+    private void RebuildTintBrushes()
+    {
+        _backgroundBrush = BrushHelper.CreateTintedBrush(Model.BackgroundHex, FenceOpacity);
+        _headerBrush = BrushHelper.CreateTintedBrush(Model.HeaderHex, Math.Min(1.0, FenceOpacity + 0.10));
+    }
+
+    private void NotifyConfigChanged()
+        => _messenger.Send(new ConfigSaveRequestedMessage());
+}

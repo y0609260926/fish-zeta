@@ -1,0 +1,1342 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.Messaging;
+using FishZeta.Interop;
+using FishZeta.Messages;
+using FishZeta.Models;
+using FishZeta.Resources;
+using FishZeta.Services;
+using FishZeta.ViewModels;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Windows.Win32;
+using ContextMenu = System.Windows.Controls.ContextMenu;
+using MenuItem = System.Windows.Controls.MenuItem;
+
+namespace FishZeta.Views;
+
+public partial class FenceWindow : Window
+{
+    public const string DragSourceFenceFormat = "FishZeta.SourceFenceId";
+    public const string DragSourceItemPathFormat = "FishZeta.SourceItemPath";
+
+    private readonly FenceViewModel _vm;
+    private readonly Func<string, IReadOnlyList<RectBox>>? _getSiblingBounds;
+    private readonly Func<(int GridSnap, int EdgeSnap)>? _getSnapSettings;
+    private readonly IMessenger _messenger;
+    private readonly ILogger<FenceWindow> _logger;
+    private readonly DispatcherTimer _filterDebounceTimer;
+    private readonly DispatcherTimer _hoverPeekExpandTimer;
+    private readonly DispatcherTimer _hoverPeekCollapseTimer;
+    private DispatcherTimer? _focusFlashTimer;
+
+    private bool _isFenceMarqueeSelecting;
+    private System.Windows.Point _fenceMarqueeStart;
+
+    private bool _isDraggingWindow;
+    private System.Windows.Point _dragStartScreen;
+    private double _dragStartLeft;
+    private double _dragStartTop;
+    private System.Windows.Point _lastDragDpiScale = new(1, 1);
+    private IReadOnlyList<RectBox>? _dragSiblingBounds;
+    private (int GridSnap, int EdgeSnap) _dragSnapSettings;
+    private RectBox? _cachedDragWorkArea;
+    private MonitorHelper.Rect _cachedScreenPixelBounds;
+    private System.Windows.Point _cachedDragWorkAreaDpi;
+
+    private bool _isResizingWindow;
+    private (int GridSnap, int EdgeSnap) _resizeSnapSettings;
+    private RectBox? _cachedResizeWorkArea;
+    private MonitorHelper.Rect _cachedResizeScreenPixelBounds;
+    private System.Windows.Point _cachedResizeWorkAreaDpi;
+
+    private System.Windows.Point _itemDragStart;
+    private FenceItemViewModel? _itemDragCandidate;
+    private bool _pendingSingleSelectOnMouseUp;
+
+    public FenceViewModel ViewModel => _vm;
+
+    public FenceWindow(
+        FenceViewModel viewModel,
+        Func<string, IReadOnlyList<RectBox>>? getSiblingBounds = null,
+        Func<(int GridSnap, int EdgeSnap)>? getSnapSettings = null,
+        IMessenger? messenger = null,
+        ILogger<FenceWindow>? logger = null)
+    {
+        InitializeComponent();
+
+        _vm = viewModel;
+        _getSiblingBounds = getSiblingBounds;
+        _getSnapSettings = getSnapSettings;
+        _messenger = messenger ?? WeakReferenceMessenger.Default;
+        _logger = logger ?? NullLogger<FenceWindow>.Instance;
+
+        _filterDebounceTimer = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(150),
+            DispatcherPriority.Input,
+            (_, _) =>
+            {
+                _filterDebounceTimer!.Stop();
+                _vm.FilterText = FilterBox.Text;
+            },
+            Dispatcher);
+
+        _hoverPeekExpandTimer = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(180),
+            DispatcherPriority.Normal,
+            (_, _) =>
+            {
+                _hoverPeekExpandTimer!.Stop();
+                if (_vm.IsRolledUp && _vm.HoverPeekEnabled && IsMouseOver && !_isDraggingWindow && !_isResizingWindow)
+                    _vm.IsPeekExpanded = true;
+            },
+            Dispatcher);
+
+        _hoverPeekCollapseTimer = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(320),
+            DispatcherPriority.Normal,
+            (_, _) =>
+            {
+                _hoverPeekCollapseTimer!.Stop();
+                if (_vm.IsPeekExpanded && !IsMouseOver && !_isDraggingWindow && !_isResizingWindow)
+                    _vm.IsPeekExpanded = false;
+            },
+            Dispatcher);
+
+        DataContext = _vm;
+        _vm.PropertyChanged += OnViewModelPropertyChanged;
+        _vm.BackdropChanged += OnViewModelBackdropChanged;
+        _vm.FilterCleared += OnViewModelFilterCleared;
+        ContentHostGrid.SizeChanged += ContentHostGrid_SizeChanged;
+        Closed += OnWindowClosed;
+
+        UpdateResizeHandles();
+    }
+
+    private void ContentHostGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdateContentClip();
+
+    private void UpdateContentClip()
+    {
+        var width = ContentHostGrid.ActualWidth;
+        var height = ContentHostGrid.ActualHeight;
+        if (width <= 0 || height <= 0)
+            return;
+
+        var radius = _vm.OuterCornerRadiusValue;
+        if (radius <= 0)
+        {
+            ContentHostGrid.Clip = null;
+            return;
+        }
+
+        var geometry = new System.Windows.Media.RectangleGeometry(new Rect(0, 0, width, height), radius, radius);
+        geometry.Freeze();
+        ContentHostGrid.Clip = geometry;
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(FenceViewModel.IsLocked) or nameof(FenceViewModel.IsRolledUp))
+            UpdateResizeHandles();
+        else if (e.PropertyName is nameof(FenceViewModel.CornerStyle) or nameof(FenceViewModel.OuterCornerRadiusValue))
+            UpdateContentClip();
+    }
+
+    private void OnViewModelBackdropChanged(bool enabled, FenceCornerStyle corner)
+        => DesktopHostHelper.ApplyBackdrop(this, enabled, corner);
+
+    private void OnViewModelFilterCleared()
+    {
+        _filterDebounceTimer.Stop();
+        FilterBox.Text = string.Empty;
+        FilterBar.Visibility = Visibility.Collapsed;
+        Focus();
+    }
+
+    private void OnWindowClosed(object? sender, EventArgs e)
+    {
+        Closed -= OnWindowClosed;
+        _filterDebounceTimer.Stop();
+        _hoverPeekExpandTimer.Stop();
+        _hoverPeekCollapseTimer.Stop();
+        _focusFlashTimer?.Stop();
+        EndWindowDrag(commitBounds: false);
+        _vm.CancelPendingReload();
+        _vm.PropertyChanged -= OnViewModelPropertyChanged;
+        _vm.BackdropChanged -= OnViewModelBackdropChanged;
+        _vm.FilterCleared -= OnViewModelFilterCleared;
+        ContentHostGrid.SizeChanged -= ContentHostGrid_SizeChanged;
+    }
+
+    public void FlashFocusHighlight()
+    {
+        _vm.IsFocusHighlighted = true;
+        _focusFlashTimer?.Stop();
+        _focusFlashTimer = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(1600),
+            DispatcherPriority.Background,
+            (_, _) =>
+            {
+                _focusFlashTimer?.Stop();
+                _vm.IsFocusHighlighted = false;
+            },
+            Dispatcher);
+        _focusFlashTimer.Start();
+    }
+
+    private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _hoverPeekCollapseTimer.Stop();
+        if (_vm.IsRolledUp && _vm.HoverPeekEnabled && !_vm.IsPeekExpanded && !_isDraggingWindow && !_isResizingWindow)
+            _hoverPeekExpandTimer.Start();
+    }
+
+    private void Window_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _hoverPeekExpandTimer.Stop();
+        if (_vm.IsPeekExpanded)
+            _hoverPeekCollapseTimer.Start();
+    }
+
+    private void TabChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: FenceTabModel tab })
+        {
+            var idx = _vm.Model.Tabs.IndexOf(tab);
+            if (idx >= 0)
+                _vm.SelectTab(idx);
+        }
+    }
+
+    private IReadOnlyList<RectBox> QuerySiblingBounds()
+        => _getSiblingBounds?.Invoke(_vm.Id) ?? _messenger.Send(new GetSiblingBoundsRequestMessage(_vm.Id)).Response;
+
+    private (int GridSnap, int EdgeSnap) QuerySnapSettings()
+        => _getSnapSettings?.Invoke() ?? _messenger.Send(new GetSnapSettingsRequestMessage()).Response;
+
+    private void Window_SourceInitialized(object? sender, EventArgs e)
+    {
+        DesktopHostHelper.AttachToDesktopLayer(this);
+        DesktopHostHelper.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
+    }
+
+    private void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        UpdateContentClip();
+        _ = Dispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Loaded,
+            () =>
+            {
+                UpdateContentClip();
+                DesktopHostHelper.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
+            });
+    }
+
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
+    }
+
+    private void UpdateResizeHandles()
+    {
+        var canResizeW = !_vm.IsLocked;
+        var canResizeH = !_vm.IsLocked && !_vm.IsRolledUp;
+
+        LeftThumb.Visibility = canResizeW ? Visibility.Visible : Visibility.Collapsed;
+        RightThumb.Visibility = canResizeW ? Visibility.Visible : Visibility.Collapsed;
+        BottomThumb.Visibility = canResizeH ? Visibility.Visible : Visibility.Collapsed;
+        BottomLeftThumb.Visibility = canResizeH ? Visibility.Visible : Visibility.Collapsed;
+        BottomRightThumb.Visibility = canResizeH ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void HeaderBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm.IsRenaming)
+            return;
+
+        if (e.ClickCount == 2)
+        {
+            _vm.ToggleRollUp();
+            e.Handled = true;
+            return;
+        }
+
+        if (_vm.IsLocked)
+            return;
+
+        _isDraggingWindow = true;
+        _dragStartScreen = GetPhysicalCursorPoint(e);
+        _dragStartLeft = Left;
+        _dragStartTop = Top;
+        _lastDragDpiScale = GetDpiScale();
+        _dragSiblingBounds = QuerySiblingBounds();
+        _dragSnapSettings = QuerySnapSettings();
+        _cachedDragWorkArea = null;
+        DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: true);
+        HeaderBar.CaptureMouse();
+        HeaderBar.MouseMove += HeaderBar_MouseMove;
+        HeaderBar.MouseLeftButtonUp += HeaderBar_MouseLeftButtonUp;
+        HeaderBar.LostMouseCapture += HeaderBar_LostMouseCapture;
+        e.Handled = true;
+    }
+
+    private System.Windows.Point GetPhysicalCursorPoint(System.Windows.Input.MouseEventArgs e)
+    {
+        if (PInvoke.GetCursorPos(out var pt))
+            return new System.Windows.Point(pt.X, pt.Y);
+        return PointToScreen(e.GetPosition(this));
+    }
+
+    private void HeaderBar_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_isDraggingWindow)
+            return;
+
+        var currentScreen = GetPhysicalCursorPoint(e);
+        var dpiScale = GetDpiScale();
+        if (Math.Abs(dpiScale.X - _lastDragDpiScale.X) > 0.001 || Math.Abs(dpiScale.Y - _lastDragDpiScale.Y) > 0.001)
+        {
+            _dragStartLeft = Left;
+            _dragStartTop = Top;
+            _dragStartScreen = currentScreen;
+            _lastDragDpiScale = dpiScale;
+            _cachedDragWorkArea = null;
+        }
+
+        var dx = (currentScreen.X - _dragStartScreen.X) / dpiScale.X;
+        var dy = (currentScreen.Y - _dragStartScreen.Y) / dpiScale.Y;
+
+        var proposed = new RectBox(_dragStartLeft + dx, _dragStartTop + dy, Width, Height);
+        var (gridSnap, edgeSnap) = _dragSnapSettings;
+        var sx = (int)currentScreen.X;
+        var sy = (int)currentScreen.Y;
+        var workArea = GetCachedDragWorkArea(sx, sy, dpiScale);
+        var snapped = SnapLayoutEngine.SnapMove(
+            proposed,
+            _dragSiblingBounds ?? QuerySiblingBounds(),
+            workArea,
+            gridSnap,
+            edgeSnap);
+
+        Left = snapped.X;
+        Top = snapped.Y;
+    }
+
+    private RectBox GetCachedDragWorkArea(int screenX, int screenY, System.Windows.Point dpiScale)
+    {
+        if (_cachedDragWorkArea is { } cached
+            && Math.Abs(_cachedDragWorkAreaDpi.X - dpiScale.X) < 0.001
+            && Math.Abs(_cachedDragWorkAreaDpi.Y - dpiScale.Y) < 0.001
+            && screenX >= _cachedScreenPixelBounds.Left && screenX < _cachedScreenPixelBounds.Right
+            && screenY >= _cachedScreenPixelBounds.Top && screenY < _cachedScreenPixelBounds.Bottom)
+        {
+            return cached;
+        }
+
+        var (pixelBounds, workAreaDips) = MonitorHelper.GetMonitorBoundsAndWorkAreaInWindowDips(screenX, screenY, dpiScale.X, dpiScale.Y);
+        _cachedScreenPixelBounds = pixelBounds;
+        _cachedDragWorkArea = workAreaDips;
+        _cachedDragWorkAreaDpi = dpiScale;
+        return workAreaDips;
+    }
+
+    private void HeaderBar_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        => EndWindowDrag(commitBounds: true);
+
+    private void HeaderBar_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
+        => EndWindowDrag(commitBounds: true);
+
+    private void EndWindowDrag(bool commitBounds)
+    {
+        if (!_isDraggingWindow)
+            return;
+
+        _isDraggingWindow = false;
+        HeaderBar.MouseMove -= HeaderBar_MouseMove;
+        HeaderBar.MouseLeftButtonUp -= HeaderBar_MouseLeftButtonUp;
+        HeaderBar.LostMouseCapture -= HeaderBar_LostMouseCapture;
+        _dragSiblingBounds = null;
+        _cachedDragWorkArea = null;
+        if (HeaderBar.IsMouseCaptured)
+            HeaderBar.ReleaseMouseCapture();
+        DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
+        if (commitBounds)
+            _vm.NotifyBoundsCommitted();
+    }
+
+    private RectBox GetCachedResizeWorkArea(int screenX, int screenY)
+    {
+        var dpiScale = GetDpiScale();
+        if (_cachedResizeWorkArea is { } cached
+            && Math.Abs(_cachedResizeWorkAreaDpi.X - dpiScale.X) < 0.001
+            && Math.Abs(_cachedResizeWorkAreaDpi.Y - dpiScale.Y) < 0.001
+            && screenX >= _cachedResizeScreenPixelBounds.Left && screenX < _cachedResizeScreenPixelBounds.Right
+            && screenY >= _cachedResizeScreenPixelBounds.Top && screenY < _cachedResizeScreenPixelBounds.Bottom)
+        {
+            return cached;
+        }
+
+        var (pixelBounds, workAreaDips) = MonitorHelper.GetMonitorBoundsAndWorkAreaInWindowDips(screenX, screenY, dpiScale.X, dpiScale.Y);
+        _cachedResizeScreenPixelBounds = pixelBounds;
+        _cachedResizeWorkArea = workAreaDips;
+        _cachedResizeWorkAreaDpi = dpiScale;
+        return workAreaDips;
+    }
+
+    private (int GridSnap, int EdgeSnap) EnsureResizeSnapSettings()
+    {
+        if (!_isResizingWindow)
+        {
+            _isResizingWindow = true;
+            _resizeSnapSettings = QuerySnapSettings();
+            DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: true);
+        }
+        return _resizeSnapSettings;
+    }
+
+    private void ResizeLeft_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        if (_vm.IsLocked) return;
+        var (gridSnap, _) = EnsureResizeSnapSettings();
+        var screenPt = PointToScreen(new System.Windows.Point(Width / 2, 18));
+        var workArea = GetCachedResizeWorkArea((int)screenPt.X, (int)screenPt.Y);
+        var snapped = SnapLayoutEngine.SnapResizeLeft(
+            new RectBox(Left, Top, Width, Height),
+            e.HorizontalChange,
+            FenceViewModel.MinWidth,
+            workArea,
+            gridSnap);
+        Left = snapped.X;
+        Width = snapped.Width;
+    }
+
+    private void ResizeRight_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        if (_vm.IsLocked) return;
+        ApplyResize(Width + e.HorizontalChange, Height);
+    }
+
+    private void ResizeBottom_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        if (_vm.IsLocked || _vm.IsRolledUp) return;
+        ApplyResize(Width, Height + e.VerticalChange);
+    }
+
+    private void ResizeBottomLeft_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        if (_vm.IsLocked || _vm.IsRolledUp) return;
+        ResizeLeft_DragDelta(sender, e);
+        ApplyResize(Width, Height + e.VerticalChange, lockWidth: true);
+    }
+
+    private void ResizeBottomRight_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        if (_vm.IsLocked || _vm.IsRolledUp) return;
+        ApplyResize(Width + e.HorizontalChange, Height + e.VerticalChange);
+    }
+
+    private void ApplyResize(double newWidth, double newHeight, bool lockWidth = false)
+    {
+        var (gridSnap, _) = EnsureResizeSnapSettings();
+        var minH = _vm.IsRolledUp ? FenceViewModel.HeaderHeight : FenceViewModel.MinExpandedHeight;
+        var screenPt = PointToScreen(new System.Windows.Point(Width / 2, 18));
+        var workArea = GetCachedResizeWorkArea((int)screenPt.X, (int)screenPt.Y);
+        var snapped = SnapLayoutEngine.SnapResize(
+            new RectBox(Left, Top, newWidth, newHeight),
+            FenceViewModel.MinWidth,
+            minH,
+            workArea,
+            gridSnap);
+
+        if (!lockWidth)
+            Width = snapped.Width;
+        if (!_vm.IsRolledUp)
+            Height = snapped.Height;
+    }
+
+    private void Resize_DragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        _isResizingWindow = false;
+        _cachedResizeWorkArea = null;
+        DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
+        _vm.NotifyBoundsCommitted();
+    }
+
+    private void RollUpButton_Click(object sender, RoutedEventArgs e) => _vm.ToggleRollUp();
+
+    private void MenuButton_Click(object sender, RoutedEventArgs e) => ShowFenceContextMenu();
+
+    private void HeaderBar_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        ShowFenceContextMenu();
+        e.Handled = true;
+    }
+
+    private void Body_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+            _vm.ClearSelection();
+        Focus();
+
+        _isFenceMarqueeSelecting = true;
+        _fenceMarqueeStart = e.GetPosition(BodyGrid);
+        Canvas.SetLeft(FenceMarqueeRect, _fenceMarqueeStart.X);
+        Canvas.SetTop(FenceMarqueeRect, _fenceMarqueeStart.Y);
+        FenceMarqueeRect.Width = 0;
+        FenceMarqueeRect.Height = 0;
+        FenceMarqueeRect.Visibility = Visibility.Visible;
+        BodyGrid.CaptureMouse();
+    }
+
+    private void Body_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_isFenceMarqueeSelecting)
+            return;
+
+        var current = e.GetPosition(BodyGrid);
+        var x = Math.Min(_fenceMarqueeStart.X, current.X);
+        var y = Math.Min(_fenceMarqueeStart.Y, current.Y);
+        var w = Math.Abs(current.X - _fenceMarqueeStart.X);
+        var h = Math.Abs(current.Y - _fenceMarqueeStart.Y);
+
+        Canvas.SetLeft(FenceMarqueeRect, x);
+        Canvas.SetTop(FenceMarqueeRect, y);
+        FenceMarqueeRect.Width = w;
+        FenceMarqueeRect.Height = h;
+
+        var marquee = new Rect(x, y, w, h);
+        var gen = ItemsList.ItemContainerGenerator;
+        for (var i = 0; i < ItemsList.Items.Count; i++)
+        {
+            if (gen.ContainerFromIndex(i) is FrameworkElement container && ItemsList.Items[i] is FenceItemViewModel item)
+            {
+                if (container.ActualWidth <= 0 || container.ActualHeight <= 0)
+                    continue;
+                try
+                {
+                    var topLeft = container.TransformToAncestor(BodyGrid).Transform(new System.Windows.Point(0, 0));
+                    var bounds = new Rect(topLeft, new System.Windows.Size(container.ActualWidth, container.ActualHeight));
+                    var hit = bounds.IntersectsWith(marquee);
+                    if (item.IsSelected != hit)
+                        item.IsSelected = hit;
+                }
+                catch
+                {
+                    // Container not in visual tree
+                }
+            }
+        }
+    }
+
+    private void Body_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => EndFenceMarquee();
+    private void Body_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e) => EndFenceMarquee();
+
+    private void EndFenceMarquee()
+    {
+        if (!_isFenceMarqueeSelecting)
+            return;
+
+        _isFenceMarqueeSelecting = false;
+        FenceMarqueeRect.Visibility = Visibility.Collapsed;
+        if (BodyGrid.IsMouseCaptured)
+            BodyGrid.ReleaseMouseCapture();
+    }
+
+    private void Body_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        ShowFenceContextMenu();
+        e.Handled = true;
+    }
+
+    private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (_vm.IsRenaming)
+            return;
+
+        if (e.Key == Key.F2)
+        {
+            BeginRename();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            OpenFilterBar();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.A && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            _vm.SelectAll();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Z && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            _messenger.Send(new UndoRequestedMessage());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Y && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            _messenger.Send(new RedoRequestedMessage());
+            e.Handled = true;
+        }
+        else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
+        {
+            NavigateSelectionByArrow(e.Key, extendRange: (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Back && _vm.CanNavigatePortalUp)
+        {
+            _vm.NavigatePortalUp();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            if (FilterBar.Visibility == Visibility.Visible)
+                CloseFilterBar();
+            else
+                _vm.ClearSelection();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.System && e.SystemKey == Key.Enter)
+        {
+            var selected = _vm.GetSelectedItems();
+            if (selected.Count > 0)
+            {
+                selected[0].ShowProperties(new WindowInteropHelper(this).Handle);
+                e.Handled = true;
+            }
+        }
+        else if (e.Key == Key.Enter)
+        {
+            foreach (var item in _vm.GetSelectedItems())
+                item.Open();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete)
+        {
+            var selected = _vm.GetSelectedItems();
+            if (selected.Count > 0)
+            {
+                ConfirmAndRemoveItems(selected, sendToRecycleBin: _vm.IsPortal);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void NavigateSelectionByArrow(Key key, bool extendRange)
+    {
+        var visible = _vm.ItemsView.Cast<FenceItemViewModel>().ToList();
+        if (visible.Count == 0)
+            return;
+
+        var cols = _vm.IsListView
+            ? 1
+            : Math.Max(1, (int)Math.Floor(Math.Max(_vm.ItemCellWidth, ItemsList.ActualWidth - 14) / _vm.ItemCellWidth));
+
+        var currentIdx = visible.FindLastIndex(i => i.IsSelected);
+        if (currentIdx < 0)
+        {
+            _vm.SelectSingle(visible[0]);
+            return;
+        }
+
+        var delta = key switch
+        {
+            Key.Left => -1,
+            Key.Right => 1,
+            Key.Up => -cols,
+            Key.Down => cols,
+            _ => 0
+        };
+
+        var nextIdx = Math.Clamp(currentIdx + delta, 0, visible.Count - 1);
+        var target = visible[nextIdx];
+        if (extendRange)
+            _vm.SelectRangeTo(target);
+        else
+            _vm.SelectSingle(target);
+    }
+
+    private void ShowFenceContextMenu()
+    {
+        var menu = new ContextMenu();
+
+        var renameItem = new MenuItem { Header = Strings.FenceMenu_Rename };
+        renameItem.Click += (_, _) => BeginRename();
+        menu.Items.Add(renameItem);
+
+        var rollItem = new MenuItem { Header = _vm.IsRolledUp ? Strings.FenceMenu_Expand : Strings.FenceMenu_RollUp };
+        rollItem.Click += (_, _) => _vm.ToggleRollUp();
+        menu.Items.Add(rollItem);
+
+        var peekItem = new MenuItem
+        {
+            Header = Strings.FenceMenu_HoverPeek,
+            IsCheckable = true,
+            IsChecked = _vm.HoverPeekEnabled
+        };
+        peekItem.Click += (_, _) => _vm.HoverPeekEnabled = !_vm.HoverPeekEnabled;
+        menu.Items.Add(peekItem);
+
+        var searchItem = new MenuItem { Header = Strings.FenceMenu_QuickSearch };
+        searchItem.Click += (_, _) => OpenFilterBar();
+        menu.Items.Add(searchItem);
+
+        var viewMenu = new MenuItem { Header = Strings.FenceMenu_ViewMode };
+        AddViewModeOption(viewMenu, Strings.FenceMenu_ViewIcon, FenceViewMode.Icon);
+        AddViewModeOption(viewMenu, Strings.FenceMenu_ViewList, FenceViewMode.List);
+        menu.Items.Add(viewMenu);
+
+        var sortMenu = new MenuItem { Header = Strings.FenceMenu_Sort };
+        AddSortOption(sortMenu, Strings.FenceMenu_SortManual, FenceSortMode.Manual);
+        AddSortOption(sortMenu, Strings.FenceMenu_SortNameAsc, FenceSortMode.NameAsc);
+        AddSortOption(sortMenu, Strings.FenceMenu_SortNameDesc, FenceSortMode.NameDesc);
+        AddSortOption(sortMenu, Strings.FenceMenu_SortTypeAsc, FenceSortMode.TypeAsc);
+        AddSortOption(sortMenu, Strings.FenceMenu_SortModifiedDesc, FenceSortMode.ModifiedDesc);
+        menu.Items.Add(sortMenu);
+
+        var settingsItem = new MenuItem { Header = Strings.FenceMenu_Settings };
+        settingsItem.Click += (_, _) => _messenger.Send(new FenceSettingsRequestedMessage(_vm.Id));
+        menu.Items.Add(settingsItem);
+
+        if (_vm.IsPortal)
+        {
+            menu.Items.Add(new Separator());
+
+            var refreshItem = new MenuItem { Header = Strings.FenceMenu_RefreshPortal };
+            refreshItem.Click += (_, _) => _vm.ReloadItemsAsync().SafeFireAndForget(_logger, "PortalManualRefresh");
+            menu.Items.Add(refreshItem);
+
+            var openPortalDir = new MenuItem { Header = Strings.FenceMenu_OpenPortalInExplorer };
+            openPortalDir.Click += (_, _) =>
+            {
+                if (!string.IsNullOrWhiteSpace(_vm.PortalPath) && Directory.Exists(_vm.PortalPath))
+                    Process.Start(new ProcessStartInfo { FileName = _vm.PortalPath, UseShellExecute = true });
+            };
+            menu.Items.Add(openPortalDir);
+        }
+        else
+        {
+            var pruneItem = new MenuItem { Header = Strings.FenceMenu_PruneBroken };
+            pruneItem.Click += (_, _) =>
+            {
+                var removed = _vm.PruneBrokenItems();
+                _messenger.Send(new TrayNotificationMessage(
+                    Strings.App_Name,
+                    removed > 0
+                        ? string.Format(Strings.FenceMenu_PruneResultFormat, _vm.Title, removed)
+                        : string.Format(Strings.FenceMenu_PruneNoneFormat, _vm.Title)));
+            };
+            menu.Items.Add(pruneItem);
+        }
+
+        menu.Items.Add(new Separator());
+
+        // Tab merge / detach & Page assignment
+        try
+        {
+            var cfgReq = _messenger.Send(new GetConfigRequestMessage());
+            if (cfgReq.HasReceivedResponse)
+            {
+                var cfg = cfgReq.Response;
+                var otherFences = cfg.Fences.Where(f => !f.Id.Equals(_vm.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (otherFences.Count > 0)
+                {
+                    var mergeMenu = new MenuItem { Header = Strings.FenceMenu_MergeIntoTab };
+                    foreach (var other in otherFences)
+                    {
+                        var targetId = other.Id;
+                        var mItem = new MenuItem { Header = other.Title };
+                        mItem.Click += (_, _) => _messenger.Send(new MergeFenceAsTabMessage(_vm.Id, targetId));
+                        mergeMenu.Items.Add(mItem);
+                    }
+                    menu.Items.Add(mergeMenu);
+                }
+
+                if (_vm.HasTabs)
+                {
+                    var detachItem = new MenuItem { Header = Strings.FenceMenu_DetachTab };
+                    detachItem.Click += (_, _) => _messenger.Send(new DetachFenceTabMessage(_vm.Id, _vm.ActiveTabIndex));
+                    menu.Items.Add(detachItem);
+                }
+
+                if (cfg.PageCount > 1)
+                {
+                    var pageMenu = new MenuItem { Header = Strings.FenceMenu_MoveToPage };
+                    for (var p = 0; p < cfg.PageCount; p++)
+                    {
+                        var pageIdx = p;
+                        var pItem = new MenuItem
+                        {
+                            Header = string.Format(Strings.Fence_PageLabelFormat, p + 1),
+                            IsCheckable = true,
+                            IsChecked = _vm.PageIndex == pageIdx
+                        };
+                        pItem.Click += (_, _) => _vm.PageIndex = pageIdx;
+                        pageMenu.Items.Add(pItem);
+                    }
+                    menu.Items.Add(pageMenu);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore when messenger has no config handler
+        }
+
+        menu.Items.Add(new Separator());
+
+        var deleteItem = new MenuItem { Header = Strings.FenceMenu_DeleteFence };
+        deleteItem.Click += (_, _) => _messenger.Send(new FenceDeleteRequestedMessage(_vm.Id));
+        menu.Items.Add(deleteItem);
+
+        menu.PlacementTarget = HeaderBar;
+        menu.IsOpen = true;
+    }
+
+    private void AddSortOption(MenuItem parent, string label, FenceSortMode mode)
+    {
+        var item = new MenuItem
+        {
+            Header = label,
+            IsCheckable = true,
+            IsChecked = _vm.SortMode == mode
+        };
+        item.Click += (_, _) => _vm.SortMode = mode;
+        parent.Items.Add(item);
+    }
+
+    private void AddViewModeOption(MenuItem parent, string label, FenceViewMode mode)
+    {
+        var item = new MenuItem
+        {
+            Header = label,
+            IsCheckable = true,
+            IsChecked = _vm.ViewMode == mode
+        };
+        item.Click += (_, _) => _vm.ViewMode = mode;
+        parent.Items.Add(item);
+    }
+
+    public void BeginRename()
+    {
+        _vm.IsRenaming = true;
+        RenameBox.Text = _vm.Title;
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            RenameBox.Focus();
+            RenameBox.SelectAll();
+        });
+    }
+
+    private void CommitRename()
+    {
+        if (!_vm.IsRenaming)
+            return;
+
+        _vm.Title = RenameBox.Text;
+        _vm.IsRenaming = false;
+    }
+
+    private void RenameBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitRename();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            _vm.IsRenaming = false;
+            e.Handled = true;
+        }
+    }
+
+    private void RenameBox_LostFocus(object sender, RoutedEventArgs e) => CommitRename();
+
+    private void ItemTile_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: FenceItemViewModel item })
+            return;
+
+        Focus();
+
+        if (e.ClickCount == 2)
+        {
+            if (_vm.IsPortal && item.IsDirectory && _vm.NavigateIntoPortalFolder(item.FullPath))
+            {
+                _itemDragCandidate = null;
+                _pendingSingleSelectOnMouseUp = false;
+                e.Handled = true;
+                return;
+            }
+
+            item.Open();
+            _itemDragCandidate = null;
+            _pendingSingleSelectOnMouseUp = false;
+            e.Handled = true;
+            return;
+        }
+
+        var mods = Keyboard.Modifiers;
+        if ((mods & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            _vm.ToggleSelection(item);
+            _pendingSingleSelectOnMouseUp = false;
+        }
+        else if ((mods & ModifierKeys.Shift) == ModifierKeys.Shift)
+        {
+            _vm.SelectRangeTo(item);
+            _pendingSingleSelectOnMouseUp = false;
+        }
+        else
+        {
+            if (item.IsSelected && _vm.GetSelectedItems().Count > 1)
+            {
+                _pendingSingleSelectOnMouseUp = true;
+            }
+            else
+            {
+                _vm.SelectSingle(item);
+                _pendingSingleSelectOnMouseUp = false;
+            }
+        }
+
+        _itemDragStart = e.GetPosition(this);
+        _itemDragCandidate = item;
+        e.Handled = true;
+    }
+
+    private void ItemTile_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_pendingSingleSelectOnMouseUp && sender is FrameworkElement { DataContext: FenceItemViewModel item })
+        {
+            _vm.SelectSingle(item);
+        }
+        _pendingSingleSelectOnMouseUp = false;
+        _itemDragCandidate = null;
+    }
+
+    private void ItemTile_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_itemDragCandidate is null || e.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        var current = e.GetPosition(this);
+        if (Math.Abs(current.X - _itemDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(current.Y - _itemDragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        var draggedPrimary = _itemDragCandidate;
+        _itemDragCandidate = null;
+        _pendingSingleSelectOnMouseUp = false;
+
+        var selected = _vm.GetSelectedItems();
+        if (!selected.Contains(draggedPrimary))
+            selected = [draggedPrimary];
+
+        var allPaths = selected.Select(i => i.FullPath).ToArray();
+        var filePaths = allPaths.Where(p => !SystemShellIcons.IsShellVirtualPath(p)).ToArray();
+
+        var data = new System.Windows.DataObject();
+        data.SetData(DesktopCanvasWindow.DragSourceItemPathsFormat, allPaths);
+        if (filePaths.Length > 0)
+            data.SetData(System.Windows.DataFormats.FileDrop, filePaths);
+
+        if (!_vm.IsPortal)
+        {
+            data.SetData(DragSourceFenceFormat, _vm.Id);
+            data.SetData(DragSourceItemPathFormat, draggedPrimary.FullPath);
+        }
+
+        IReadOnlyList<ExternalDragRestoreEntry> unhiddenForDrag = [];
+        if (!_vm.IsPortal && filePaths.Length > 0)
+        {
+            try
+            {
+                var req = _messenger.Send(new PrepareExternalDragRequestMessage(filePaths));
+                if (req.HasReceivedResponse)
+                    unhiddenForDrag = req.Response;
+            }
+            catch
+            {
+                // Ignore if no handler registered in headless/test runs
+            }
+        }
+
+        System.Windows.DragDropEffects result;
+        try
+        {
+            result = DragDrop.DoDragDrop(this, data, System.Windows.DragDropEffects.Move | System.Windows.DragDropEffects.Copy);
+        }
+        finally
+        {
+            if (unhiddenForDrag.Count > 0)
+                _messenger.Send(new FinishExternalDragMessage(unhiddenForDrag));
+        }
+
+        // If Explorer moved a physical file away from Desktop during external drag, prune vanished items from this fence.
+        if (result == System.Windows.DragDropEffects.Move && !_vm.IsPortal && filePaths.Length > 0)
+        {
+            var vanished = filePaths.Where(p => !File.Exists(p) && !Directory.Exists(p)).ToArray();
+            if (vanished.Length > 0)
+                _messenger.Send(new RemoveItemsFromFenceMessage(_vm.Id, vanished));
+        }
+
+        // If dragged out onto native Windows desktop surface (when not taken over by canvas),
+        // remove from this fence and restore the icon onto the native desktop at cursor position.
+        if (result == System.Windows.DragDropEffects.None && !_vm.IsPortal)
+        {
+            var pathSet = new HashSet<string>(allPaths, StringComparer.OrdinalIgnoreCase);
+            if (_vm.Items.Any(i => pathSet.Contains(i.FullPath)))
+            {
+                PInvoke.GetCursorPos(out var pt);
+                if (DesktopHostHelper.IsPointOnDesktopSurface(pt.X, pt.Y))
+                {
+                    _messenger.Send(new RemoveItemsFromFenceMessage(_vm.Id, allPaths));
+                }
+            }
+        }
+    }
+
+    private void ItemTile_Drop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (!_vm.IsPortal &&
+            sender is FrameworkElement { DataContext: FenceItemViewModel targetItem } &&
+            e.Data.GetDataPresent(DragSourceFenceFormat) &&
+            e.Data.GetData(DragSourceFenceFormat) is string sourceFenceId &&
+            string.Equals(sourceFenceId, _vm.Id, StringComparison.OrdinalIgnoreCase) &&
+            e.Data.GetDataPresent(DragSourceItemPathFormat) &&
+            e.Data.GetData(DragSourceItemPathFormat) is string sourcePath)
+        {
+            var sourceItem = _vm.Items.FirstOrDefault(i => i.FullPath.Equals(sourcePath, StringComparison.OrdinalIgnoreCase));
+            if (sourceItem is not null && !ReferenceEquals(sourceItem, targetItem))
+            {
+                _vm.ReorderItem(sourceItem, targetItem);
+                _vm.IsDragOver = false;
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void ItemTile_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: FenceItemViewModel item })
+            return;
+
+        if (!item.IsSelected)
+            _vm.SelectSingle(item);
+
+        var selected = _vm.GetSelectedItems();
+        if (selected.Count == 0)
+            selected = [item];
+
+        var paths = selected.Select(i => i.FullPath).ToList();
+
+        var menu = new ContextMenu();
+
+        var openItem = new MenuItem { Header = selected.Count > 1 ? string.Format(Strings.ItemMenu_OpenMultiFormat, selected.Count) : Strings.ItemMenu_OpenSingle };
+        openItem.Click += (_, _) =>
+        {
+            foreach (var target in selected)
+                target.Open();
+        };
+        menu.Items.Add(openItem);
+
+        if (selected.Count == 1 && SystemShellIcons.IsRecycleBin(item.FullPath))
+        {
+            var emptyBin = new MenuItem { Header = Strings.ItemMenu_EmptyRecycleBin };
+            emptyBin.Click += (_, _) =>
+            {
+                SystemShellIcons.EmptyRecycleBin(new WindowInteropHelper(this).Handle);
+                _vm.ReloadItemsAsync().SafeFireAndForget(_logger, "ReloadAfterEmptyRecycleBin");
+            };
+            menu.Items.Add(emptyBin);
+        }
+
+        if (selected.Count == 1 && !item.IsShellVirtual)
+        {
+            var openLoc = new MenuItem { Header = Strings.ItemMenu_OpenLocation };
+            openLoc.Click += (_, _) => item.OpenLocation();
+            menu.Items.Add(openLoc);
+
+            var copyPath = new MenuItem { Header = Strings.ItemMenu_CopyPath };
+            copyPath.Click += (_, _) => item.CopyPath();
+            menu.Items.Add(copyPath);
+
+            var propsItem = new MenuItem { Header = Strings.ItemMenu_Properties };
+            propsItem.Click += (_, _) => item.ShowProperties(new WindowInteropHelper(this).Handle);
+            menu.Items.Add(propsItem);
+        }
+
+        menu.Items.Add(new Separator());
+
+        var nativeMenu = new MenuItem { Header = Strings.ItemMenu_NativeMenu };
+        nativeMenu.Click += (_, _) =>
+        {
+            ShellContextMenuHelper.ShowForItems(this, paths);
+            _ = Dispatcher.BeginInvoke(() => _vm.ReloadItemsAsync().SafeFireAndForget(_logger, "ReloadAfterNativeMenu"));
+        };
+        menu.Items.Add(nativeMenu);
+
+        menu.Items.Add(new Separator());
+
+        if (_vm.IsPortal)
+        {
+            var deleteFile = new MenuItem { Header = selected.Count > 1 ? string.Format(Strings.ItemMenu_PortalDeleteMultiFormat, selected.Count) : Strings.ItemMenu_PortalDeleteSingle };
+            deleteFile.Click += (_, _) => ConfirmAndRemoveItems(selected, sendToRecycleBin: true);
+            menu.Items.Add(deleteFile);
+        }
+        else
+        {
+            if (selected.Count == 1)
+            {
+                var renameAliasItem = new MenuItem { Header = Strings.ItemMenu_RenameAlias };
+                renameAliasItem.Click += (_, _) => PromptRenameDisplayName(item);
+                menu.Items.Add(renameAliasItem);
+            }
+
+            var removeItem = new MenuItem { Header = selected.Count > 1 ? string.Format(Strings.ItemMenu_RemoveFromFenceMultiFormat, selected.Count) : Strings.ItemMenu_RemoveFromFenceSingle };
+            removeItem.Click += (_, _) => _vm.RemoveItemsAsync(selected, sendToRecycleBin: false).SafeFireAndForget(_logger, "RemoveItems");
+            menu.Items.Add(removeItem);
+
+            var deletable = selected.Where(s => !s.IsShellVirtual).ToList();
+            if (deletable.Count > 0)
+            {
+                var recycleItem = new MenuItem { Header = deletable.Count > 1 ? string.Format(Strings.ItemMenu_RecycleOriginalMultiFormat, deletable.Count) : Strings.ItemMenu_RecycleOriginalSingle };
+                recycleItem.Click += (_, _) => ConfirmAndRemoveItems(deletable, sendToRecycleBin: true);
+                menu.Items.Add(recycleItem);
+            }
+        }
+
+        menu.PlacementTarget = sender as UIElement;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private void ConfirmAndRemoveItems(List<FenceItemViewModel> selected, bool sendToRecycleBin)
+    {
+        if (sendToRecycleBin)
+        {
+            var prompt = selected.Count == 1
+                ? string.Format(Strings.ItemMenu_ConfirmRecycleSingleFormat, selected[0].DisplayName)
+                : string.Format(Strings.ItemMenu_ConfirmRecycleMultiFormat, selected.Count);
+
+            var confirm = System.Windows.MessageBox.Show(prompt, Strings.App_Name, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (confirm != MessageBoxResult.Yes)
+                return;
+        }
+
+        _vm.RemoveItemsAsync(selected, sendToRecycleBin: sendToRecycleBin).SafeFireAndForget(_logger, "RemoveItemsConfirm");
+    }
+
+    private static bool CanAcceptDrop(System.Windows.IDataObject data)
+        => data.GetDataPresent(DesktopCanvasWindow.DragSourceItemPathsFormat) ||
+           data.GetDataPresent(System.Windows.DataFormats.FileDrop);
+
+    private void Window_DragEnter(object sender, System.Windows.DragEventArgs e)
+    {
+        if (CanAcceptDrop(e.Data))
+        {
+            _vm.IsDragOver = true;
+            e.Effects = e.Data.GetDataPresent(DragSourceFenceFormat) || e.Data.GetDataPresent(DesktopCanvasWindow.DragSourceCanvasFormat)
+                ? System.Windows.DragDropEffects.Move
+                : System.Windows.DragDropEffects.Copy;
+        }
+        else
+        {
+            e.Effects = System.Windows.DragDropEffects.None;
+        }
+        e.Handled = true;
+    }
+
+    private void Window_DragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        e.Effects = CanAcceptDrop(e.Data)
+            ? (e.Data.GetDataPresent(DragSourceFenceFormat) || e.Data.GetDataPresent(DesktopCanvasWindow.DragSourceCanvasFormat)
+                ? System.Windows.DragDropEffects.Move
+                : System.Windows.DragDropEffects.Copy)
+            : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Window_DragLeave(object sender, System.Windows.DragEventArgs e)
+    {
+        _vm.IsDragOver = false;
+    }
+
+    private void Window_Drop(object sender, System.Windows.DragEventArgs e)
+    {
+        _vm.IsDragOver = false;
+
+        string[]? paths = null;
+        if (e.Data.GetDataPresent(DesktopCanvasWindow.DragSourceItemPathsFormat))
+            paths = e.Data.GetData(DesktopCanvasWindow.DragSourceItemPathsFormat) as string[];
+        else if (e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop))
+            paths = e.Data.GetData(System.Windows.DataFormats.FileDrop) as string[];
+
+        if (paths is null || paths.Length == 0)
+            return;
+
+        var sourceFenceId = e.Data.GetDataPresent(DragSourceFenceFormat)
+            ? e.Data.GetData(DragSourceFenceFormat) as string
+            : null;
+
+        if (string.Equals(sourceFenceId, _vm.Id, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        e.Handled = true;
+        CompleteDropAsync(paths, sourceFenceId).SafeFireAndForget(_logger, "FenceDrop");
+    }
+
+    private async Task CompleteDropAsync(string[] paths, string? sourceFenceId)
+    {
+        try
+        {
+            var succeededSources = await _vm.AddPathsWithSucceededSourcesAsync(paths);
+            if (succeededSources.Count > 0 && !string.IsNullOrEmpty(sourceFenceId))
+            {
+                _messenger.Send(new RemoveItemsFromFenceMessage(sourceFenceId, succeededSources));
+            }
+        }
+        catch (Exception ex)
+        {
+            LogMessages.LogFileOperationFailed(_logger, ex, "CompleteDrop", paths[0]);
+        }
+    }
+
+    private void OpenFilterBar()
+    {
+        if (_vm.IsRolledUp)
+            _vm.IsRolledUp = false;
+
+        FilterBar.Visibility = Visibility.Visible;
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            FilterBox.Focus();
+            FilterBox.SelectAll();
+        });
+    }
+
+    private void CloseFilterBar()
+    {
+        _filterDebounceTimer.Stop();
+        FilterBox.Text = string.Empty;
+        _vm.FilterText = string.Empty;
+        FilterBar.Visibility = Visibility.Collapsed;
+        Focus();
+    }
+
+    private void FilterBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(FilterBox.Text))
+        {
+            _filterDebounceTimer.Stop();
+            _vm.FilterText = string.Empty;
+            return;
+        }
+
+        _filterDebounceTimer.Stop();
+        _filterDebounceTimer.Start();
+    }
+
+    private void FilterBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            CloseFilterBar();
+            e.Handled = true;
+        }
+    }
+
+    private void ClearFilterButton_Click(object sender, RoutedEventArgs e) => CloseFilterBar();
+
+    private void PromptRenameDisplayName(FenceItemViewModel item)
+    {
+        var inputBox = new System.Windows.Controls.TextBox
+        {
+            Text = item.DisplayName,
+            Style = (Style)FindResource("FluentTextBoxStyle"),
+            Margin = new Thickness(0, 8, 0, 16)
+        };
+
+        var dialog = new Window
+        {
+            Title = Strings.RenameAlias_DialogTitle,
+            Width = 380,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            ResizeMode = ResizeMode.NoResize,
+            Background = (System.Windows.Media.Brush)FindResource("SurfaceWindowBrush"),
+            Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush"),
+            Owner = this
+        };
+
+        var resetBtn = new System.Windows.Controls.Button
+        {
+            Content = Strings.RenameAlias_ResetDefault,
+            Style = (Style)FindResource("FluentSecondaryButtonStyle"),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        var cancelBtn = new System.Windows.Controls.Button
+        {
+            Content = Strings.Common_Cancel,
+            Width = 76,
+            Style = (Style)FindResource("FluentSecondaryButtonStyle"),
+            Margin = new Thickness(0, 0, 8, 0),
+            IsCancel = true
+        };
+        var okBtn = new System.Windows.Controls.Button
+        {
+            Content = Strings.Common_Ok,
+            Width = 82,
+            Style = (Style)FindResource("FluentPrimaryButtonStyle"),
+            IsDefault = true
+        };
+
+        var resetRequested = false;
+        resetBtn.Click += (_, _) => { resetRequested = true; dialog.DialogResult = true; };
+        okBtn.Click += (_, _) => dialog.DialogResult = true;
+
+        var buttons = new StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right
+        };
+        buttons.Children.Add(resetBtn);
+        buttons.Children.Add(cancelBtn);
+        buttons.Children.Add(okBtn);
+
+        var root = new StackPanel { Margin = new Thickness(18) };
+        root.Children.Add(new TextBlock { Text = Strings.RenameAlias_Prompt, FontSize = 12, Foreground = BrushHelper.CreateFrozenBrush(System.Windows.Media.Color.FromRgb(148, 163, 184)) });
+        root.Children.Add(inputBox);
+        root.Children.Add(buttons);
+        dialog.Content = root;
+        dialog.Loaded += (_, _) => { inputBox.Focus(); inputBox.SelectAll(); };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _vm.RenameItemDisplayName(item, resetRequested ? null : inputBox.Text);
+        }
+    }
+
+    private System.Windows.Point GetDpiScale()
+    {
+        var source = PresentationSource.FromVisual(this);
+        if (source?.CompositionTarget is not null)
+        {
+            var m = source.CompositionTarget.TransformToDevice;
+            return new System.Windows.Point(m.M11, m.M22);
+        }
+        return new System.Windows.Point(1, 1);
+    }
+}

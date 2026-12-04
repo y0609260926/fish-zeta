@@ -1,0 +1,334 @@
+using System.Collections.Specialized;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+
+namespace FishZeta.Views;
+
+/// <summary>
+/// Virtualizing wrap panel implementing IScrollInfo for fixed-cell icon grids,
+/// realizing only containers within the visible viewport (plus 1 overscan row).
+/// </summary>
+public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
+{
+    public static readonly DependencyProperty ItemWidthProperty = DependencyProperty.Register(
+        nameof(ItemWidth),
+        typeof(double),
+        typeof(VirtualizingWrapPanel),
+        new FrameworkPropertyMetadata(80.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+    public static readonly DependencyProperty ItemHeightProperty = DependencyProperty.Register(
+        nameof(ItemHeight),
+        typeof(double),
+        typeof(VirtualizingWrapPanel),
+        new FrameworkPropertyMetadata(102.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+    public static readonly DependencyProperty CenterHorizontallyProperty = DependencyProperty.Register(
+        nameof(CenterHorizontally),
+        typeof(bool),
+        typeof(VirtualizingWrapPanel),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
+
+    private System.Windows.Size _extent;
+    private System.Windows.Size _viewport;
+    private System.Windows.Point _offset;
+
+    public double ItemWidth
+    {
+        get => (double)GetValue(ItemWidthProperty);
+        set => SetValue(ItemWidthProperty, value);
+    }
+
+    public double ItemHeight
+    {
+        get => (double)GetValue(ItemHeightProperty);
+        set => SetValue(ItemHeightProperty, value);
+    }
+
+    public bool CenterHorizontally
+    {
+        get => (bool)GetValue(CenterHorizontallyProperty);
+        set => SetValue(CenterHorizontallyProperty, value);
+    }
+
+    internal int RealizedChildrenCount => InternalChildren.Count;
+
+    public bool CanVerticallyScroll { get; set; }
+    public bool CanHorizontallyScroll { get; set; }
+    public double ExtentWidth => _extent.Width;
+    public double ExtentHeight => _extent.Height;
+    public double ViewportWidth => _viewport.Width;
+    public double ViewportHeight => _viewport.Height;
+    public double HorizontalOffset => _offset.X;
+    public double VerticalOffset => _offset.Y;
+    public ScrollViewer? ScrollOwner { get; set; }
+
+    protected override System.Windows.Size MeasureOverride(System.Windows.Size availableSize)
+    {
+        // Accessing InternalChildren first is required by WPF to ensure ItemContainerGenerator is initialized.
+        var children = InternalChildren;
+        var itemsControl = ItemsControl.GetItemsOwner(this);
+        var itemCount = itemsControl?.HasItems == true ? itemsControl.Items.Count : 0;
+
+        var cellWidth = Math.Max(1.0, ItemWidth);
+        var cellHeight = Math.Max(1.0, ItemHeight);
+        var availWidth = double.IsInfinity(availableSize.Width) || availableSize.Width <= 0
+            ? Math.Max(cellWidth, _viewport.Width > 0 ? _viewport.Width : cellWidth)
+            : availableSize.Width;
+        var availHeight = double.IsInfinity(availableSize.Height)
+            ? (_viewport.Height > 0 ? _viewport.Height : 400.0)
+            : availableSize.Height;
+
+        var itemsPerRow = Math.Max(1, (int)Math.Floor(availWidth / cellWidth));
+        var totalRows = itemCount == 0 ? 0 : (itemCount + itemsPerRow - 1) / itemsPerRow;
+        var extentHeight = totalRows * cellHeight;
+        var extentWidth = itemsPerRow * cellWidth;
+
+        UpdateScrollInfo(new System.Windows.Size(extentWidth, extentHeight), new System.Windows.Size(availWidth, availHeight));
+
+        if (itemCount == 0)
+        {
+            CleanupAllChildren(itemsControl);
+            return new System.Windows.Size(availWidth, 0);
+        }
+
+        var firstRow = Math.Max(0, (int)Math.Floor(_offset.Y / cellHeight) - 1);
+        var lastRow = Math.Min(totalRows - 1, (int)Math.Floor((_offset.Y + availHeight) / cellHeight) + 1);
+        var firstIndex = firstRow * itemsPerRow;
+        var lastIndex = Math.Min(itemCount - 1, (lastRow + 1) * itemsPerRow - 1);
+
+        var generator = ItemContainerGenerator;
+        if (generator is null)
+            return new System.Windows.Size(availWidth, Math.Min(availHeight, extentHeight));
+
+        CleanUpOutsideRange(itemsControl, generator, children, firstIndex, lastIndex);
+
+        var startPos = generator.GeneratorPositionFromIndex(firstIndex);
+        var childIndex = startPos.Offset == 0 ? startPos.Index : startPos.Index + 1;
+        var cellConstraint = new System.Windows.Size(cellWidth, cellHeight);
+
+        using (generator.StartAt(startPos, GeneratorDirection.Forward, allowStartAtRealizedItem: true))
+        {
+            for (var itemIndex = firstIndex; itemIndex <= lastIndex; itemIndex++)
+            {
+                var child = generator.GenerateNext(out var newlyRealized) as UIElement;
+                if (child is null)
+                    continue;
+
+                if (newlyRealized || VisualTreeHelper.GetParent(child) is null)
+                {
+                    if (childIndex >= InternalChildren.Count)
+                        AddInternalChild(child);
+                    else
+                        InsertInternalChild(childIndex, child);
+
+                    generator.PrepareItemContainer(child);
+                }
+
+                childIndex++;
+                child.Measure(cellConstraint);
+            }
+        }
+
+        return new System.Windows.Size(
+            double.IsInfinity(availableSize.Width) ? extentWidth : availableSize.Width,
+            double.IsInfinity(availableSize.Height) ? extentHeight : availableSize.Height);
+    }
+
+    protected override System.Windows.Size ArrangeOverride(System.Windows.Size finalSize)
+    {
+        var children = InternalChildren;
+        var generator = ItemContainerGenerator;
+        if (generator is null || children.Count == 0)
+            return finalSize;
+
+        var cellWidth = Math.Max(1.0, ItemWidth);
+        var cellHeight = Math.Max(1.0, ItemHeight);
+        var itemsPerRow = Math.Max(1, (int)Math.Floor(Math.Max(cellWidth, finalSize.Width) / cellWidth));
+        var horizontalOffset = CenterHorizontally
+            ? Math.Max(0.0, (finalSize.Width - itemsPerRow * cellWidth) / 2.0)
+            : 0.0;
+
+        for (var i = 0; i < children.Count; i++)
+        {
+            var child = children[i];
+            var itemIndex = generator.IndexFromGeneratorPosition(new GeneratorPosition(i, 0));
+            if (itemIndex < 0)
+                continue;
+
+            var row = itemIndex / itemsPerRow;
+            var col = itemIndex % itemsPerRow;
+            var x = horizontalOffset + col * cellWidth;
+            var y = row * cellHeight - _offset.Y;
+            child.Arrange(new Rect(x, y, cellWidth, cellHeight));
+        }
+
+        return finalSize;
+    }
+
+    protected override void OnItemsChanged(object sender, ItemsChangedEventArgs args)
+    {
+        switch (args.Action)
+        {
+            case NotifyCollectionChangedAction.Remove:
+            case NotifyCollectionChangedAction.Replace:
+                RemoveRange(args.Position, args.ItemUICount);
+                break;
+            case NotifyCollectionChangedAction.Move:
+                MoveRange(args.OldPosition, args.Position, args.ItemUICount);
+                break;
+            case NotifyCollectionChangedAction.Reset:
+                _offset.Y = 0;
+                break;
+        }
+
+        InvalidateMeasure();
+    }
+
+    private void MoveRange(GeneratorPosition oldPosition, GeneratorPosition newPosition, int itemUICount)
+    {
+        if (itemUICount <= 0 || oldPosition.Offset != 0 || oldPosition.Index < 0
+            || oldPosition.Index + itemUICount > InternalChildren.Count)
+        {
+            return;
+        }
+
+        var moved = new UIElement[itemUICount];
+        for (var i = 0; i < itemUICount; i++)
+            moved[i] = InternalChildren[oldPosition.Index + i];
+
+        RemoveInternalChildRange(oldPosition.Index, itemUICount);
+
+        if (newPosition.Offset == 0 && newPosition.Index >= 0)
+        {
+            var insertAt = Math.Min(newPosition.Index, InternalChildren.Count);
+            for (var i = 0; i < moved.Length; i++)
+                InsertInternalChild(insertAt + i, moved[i]);
+        }
+    }
+
+    private void RemoveRange(GeneratorPosition position, int itemUICount)
+    {
+        if (itemUICount > 0 && position.Offset == 0 && position.Index >= 0 && position.Index + itemUICount <= InternalChildren.Count)
+            RemoveInternalChildRange(position.Index, itemUICount);
+    }
+
+    private void CleanupAllChildren(ItemsControl? itemsControl)
+    {
+        if (InternalChildren.Count == 0)
+            return;
+
+        var generator = ItemContainerGenerator;
+        if (generator is not null)
+        {
+            CleanUpOutsideRange(itemsControl, generator, InternalChildren, int.MaxValue, int.MinValue);
+        }
+        else
+        {
+            RemoveInternalChildRange(0, InternalChildren.Count);
+        }
+    }
+
+    private void CleanUpOutsideRange(
+        ItemsControl? itemsControl,
+        IItemContainerGenerator generator,
+        UIElementCollection children,
+        int firstIndex,
+        int lastIndex)
+    {
+        var isRecycling = itemsControl is not null
+                          && GetVirtualizationMode(itemsControl) == VirtualizationMode.Recycling
+                          && generator is IRecyclingItemContainerGenerator;
+        var recyclingGen = isRecycling ? (IRecyclingItemContainerGenerator)generator : null;
+
+        for (var i = children.Count - 1; i >= 0; i--)
+        {
+            var pos = new GeneratorPosition(i, 0);
+            var itemIndex = generator.IndexFromGeneratorPosition(pos);
+            if (itemIndex < firstIndex || itemIndex > lastIndex)
+            {
+                if (itemIndex >= 0)
+                {
+                    if (recyclingGen is not null)
+                        recyclingGen.Recycle(pos, 1);
+                    else
+                        generator.Remove(pos, 1);
+                }
+
+                RemoveInternalChildRange(i, 1);
+            }
+        }
+    }
+
+    private void UpdateScrollInfo(System.Windows.Size extent, System.Windows.Size viewport)
+    {
+        var changed = _extent != extent || _viewport != viewport;
+        _extent = extent;
+        _viewport = viewport;
+
+        var maxY = Math.Max(0, _extent.Height - _viewport.Height);
+        if (_offset.Y > maxY)
+        {
+            _offset.Y = maxY;
+            changed = true;
+        }
+
+        if (changed)
+            ScrollOwner?.InvalidateScrollInfo();
+    }
+
+    public void LineUp() => SetVerticalOffset(_offset.Y - 24);
+    public void LineDown() => SetVerticalOffset(_offset.Y + 24);
+    public void LineLeft() { }
+    public void LineRight() { }
+    public void PageUp() => SetVerticalOffset(_offset.Y - Math.Max(1, _viewport.Height));
+    public void PageDown() => SetVerticalOffset(_offset.Y + Math.Max(1, _viewport.Height));
+    public void PageLeft() { }
+    public void PageRight() { }
+    public void MouseWheelUp() => SetVerticalOffset(_offset.Y - 48);
+    public void MouseWheelDown() => SetVerticalOffset(_offset.Y + 48);
+    public void MouseWheelLeft() { }
+    public void MouseWheelRight() { }
+    public void SetHorizontalOffset(double offset) { }
+
+    public void SetVerticalOffset(double offset)
+    {
+        var maxOffset = Math.Max(0, _extent.Height - _viewport.Height);
+        var clamped = Math.Clamp(offset, 0, maxOffset);
+        if (Math.Abs(clamped - _offset.Y) < 0.01)
+            return;
+
+        _offset.Y = clamped;
+        InvalidateMeasure();
+        ScrollOwner?.InvalidateScrollInfo();
+    }
+
+    public Rect MakeVisible(Visual visual, Rect rectangle)
+    {
+        if (visual is UIElement element)
+        {
+            var index = InternalChildren.IndexOf(element);
+            if (index >= 0 && ItemContainerGenerator is { } gen)
+            {
+                var itemIndex = gen.IndexFromGeneratorPosition(new GeneratorPosition(index, 0));
+                if (itemIndex >= 0)
+                {
+                    var cellWidth = Math.Max(1.0, ItemWidth);
+                    var cellHeight = Math.Max(1.0, ItemHeight);
+                    var itemsPerRow = Math.Max(1, (int)Math.Floor(Math.Max(cellWidth, _viewport.Width) / cellWidth));
+                    var row = itemIndex / itemsPerRow;
+                    var top = row * cellHeight;
+                    var bottom = top + cellHeight;
+
+                    if (top < _offset.Y)
+                        SetVerticalOffset(top);
+                    else if (bottom > _offset.Y + _viewport.Height)
+                        SetVerticalOffset(bottom - _viewport.Height);
+                }
+            }
+        }
+
+        return rectangle;
+    }
+}
