@@ -42,7 +42,7 @@
   </ItemGroup>
 
   <Target Name="GenerateStronglyTypedStrings"
-          BeforeTargets="MarkupCompilePass1;BeforeCompile"
+          BeforeTargets="MarkupCompilePass1;BeforeCompile;CoreCompile"
           Inputs="Resources\Strings.resx"
           Outputs="$(IntermediateOutputPath)Strings.Designer.cs">
     <GenerateResource Sources="Resources\Strings.resx"
@@ -57,7 +57,7 @@
   </Target>
 
   <Target Name="IncludeGeneratedStrings"
-          BeforeTargets="MarkupCompilePass1;BeforeCompile"
+          BeforeTargets="MarkupCompilePass1;BeforeCompile;CoreCompile"
           DependsOnTargets="GenerateStronglyTypedStrings">
     <ItemGroup>
       <Compile Remove="$(IntermediateOutputPath)Strings.Designer.cs" />
