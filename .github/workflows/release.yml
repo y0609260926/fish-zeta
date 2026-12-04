@@ -87,6 +87,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $false
           $currentTag = "${{ steps.meta.outputs.tag }}"
           $prevDir = Join-Path $env:RUNNER_TEMP "prev-manifests"
           New-Item -ItemType Directory -Force -Path $prevDir | Out-Null
@@ -113,6 +114,7 @@ jobs:
 
           $joined = ($downloadedPaths -join ";")
           "paths=$joined" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          $global:LASTEXITCODE = 0
 
       - name: Build portable package, delta patches, and manifests
         shell: pwsh
@@ -132,6 +134,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $false
           $tag = "${{ steps.meta.outputs.tag }}"
           $buildVer = "${{ steps.meta.outputs.build_version }}"
           $notes = "artifacts/release/release-notes.md"
@@ -149,8 +152,10 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @assets --repo "${{ github.repository }}" --clobber
           } else {
+            $global:LASTEXITCODE = 0
             gh release create $tag @assets `
               --repo "${{ github.repository }}" `
               --title "FishZeta $tag ($buildVer)" `
               --notes-file $notes
           }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
