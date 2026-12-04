@@ -61,9 +61,14 @@ public sealed class ResourcesStringsTests
         var now = new DateTime(2026, 11, 29, 21, 30, 45);
 
         Assert.NotEmpty(string.Format(Strings.About_VersionFormat, "1.0.0"));
+        Assert.NotEmpty(string.Format(Strings.About_VersionPillFormat, "1.0.0"));
         Assert.NotEmpty(string.Format(Strings.About_CacheWeightFormat, 42));
         Assert.NotEmpty(string.Format(Strings.About_CacheSummaryFormat, 10, "42", 0.85, 17, 20));
         Assert.NotEmpty(string.Format(Strings.About_DiskCacheSummaryFormat, 12, 1.25));
+        Assert.NotEmpty(string.Format(Strings.About_CacheMetricEntriesFormat, 10));
+        Assert.NotEmpty(string.Format(Strings.About_CacheMetricRatioFormat, 17, 20));
+        Assert.NotEmpty(string.Format(Strings.About_CacheMetricDiskSizeFormat, 1.25));
+        Assert.NotEmpty(string.Format(Strings.About_CacheMetricDiskFilesFormat, 12));
         Assert.NotEmpty(string.Format(Strings.Tray_StatusSummaryFormat, 3, Strings.Tray_StatusVisible, Strings.Tray_StatusLockedSuffix));
         Assert.NotEmpty(string.Format(Strings.Fence_DefaultNewTitleFormat, 1));
         Assert.NotEmpty(string.Format(Strings.FenceItem_TooltipMissingFormat, @"C:\missing.txt"));

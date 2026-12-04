@@ -50,6 +50,8 @@ public sealed class UpdateService : IUpdateService, IDisposable
 {
     public const string DefaultRepositoryOwner = "y0609260926";
     public const string DefaultRepositoryName = "fish-zeta";
+    public const string DefaultRepositoryUrl = $"https://github.com/{DefaultRepositoryOwner}/{DefaultRepositoryName}";
+    public const string DefaultIssuesUrl = $"https://github.com/{DefaultRepositoryOwner}/{DefaultRepositoryName}/issues";
     public const string DefaultManifestUrl = $"https://github.com/{DefaultRepositoryOwner}/{DefaultRepositoryName}/releases/latest/download/update-manifest.json";
     public const string DefaultReleasesPageUrl = $"https://github.com/{DefaultRepositoryOwner}/{DefaultRepositoryName}/releases/latest";
     public static readonly TimeSpan AutoCheckInterval = TimeSpan.FromHours(24);

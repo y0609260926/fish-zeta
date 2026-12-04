@@ -528,4 +528,103 @@ public sealed class ConfigAndViewModelTests
         Assert.Equal(new System.Windows.CornerRadius(7, 7, 0, 0), dialogVm.PreviewHeaderCornerRadius);
         Assert.Equal(new System.Windows.CornerRadius(0, 0, 7, 7), dialogVm.PreviewBodyCornerRadius);
     }
+
+    [Fact]
+    public async Task AboutWindowViewModel_PopulatesStructuredCacheMetricsAndCopiesEnvironmentInfo()
+    {
+        var fakeIconService = new FakeShellIconService(new IconCacheStats(
+            EntryCount: 42,
+            EstimatedSize: 512,
+            Hits: 90,
+            Misses: 10,
+            HitRate: 0.9,
+            DiskThumbCount: 15,
+            DiskThumbBytes: 2 * 1024 * 1024));
+        var fakeUpdateService = new FakeUpdateService(new Version(1, 2, 3));
+        string? copied = null;
+
+        using var vm = new AboutWindowViewModel(
+            iconService: fakeIconService,
+            updateService: fakeUpdateService,
+            copyToClipboard: text => copied = text);
+
+        Assert.Equal("1.2.3", vm.AppVersion);
+        Assert.StartsWith(".NET ", vm.RuntimeBadgeText);
+        Assert.StartsWith("Win ", vm.ArchitectureBadgeText);
+        Assert.Contains("42", vm.MemoryCacheEntriesText);
+        Assert.Contains("512", vm.MemoryCacheWeightText);
+        Assert.Equal($"{0.9:P1}", vm.CacheHitRateText);
+        Assert.Contains("90 / 100", vm.CacheHitRatioText);
+        Assert.Contains("2.00 MB", vm.DiskCacheSizeText);
+        Assert.Contains("15", vm.DiskCacheFilesText);
+        Assert.Equal(FishZeta.Resources.Strings.About_UpdateBadgeIdle, vm.UpdateBadgeText);
+
+        fakeUpdateService.PushState(new UpdateStateSnapshot(UpdateStage.UpToDate, fakeUpdateService.CurrentVersion));
+        Assert.True(vm.IsUpdateUpToDate);
+        Assert.Equal(FishZeta.Resources.Strings.About_UpdateBadgeUpToDate, vm.UpdateBadgeText);
+
+        var copyTask = vm.CopyEnvironmentInfoCommand.ExecuteAsync(null);
+        Assert.Equal(vm.EnvironmentSummary, copied);
+        Assert.Contains("FishZeta v1.2.3", copied);
+        Assert.True(vm.IsInfoCopied);
+        vm.Dispose();
+        await copyTask;
+    }
+
+    private sealed class FakeShellIconService(IconCacheStats stats) : IShellIconService
+    {
+        public bool PauseInFullScreen { get; set; }
+        public bool EnableDiskThumbnailCache { get; set; }
+        public bool TryGetCachedThumbnail(string path, bool preferJumbo, long lastWriteTicks, out System.Windows.Media.ImageSource? thumbnail, out bool knownNoThumbnail)
+        {
+            thumbnail = null;
+            knownNoThumbnail = false;
+            return false;
+        }
+        public void QueueThumbnail(string path, bool preferJumbo, long lastWriteTicks, Action<System.Windows.Media.ImageSource?> onCompleted) { }
+        public void QueueThumbnail(string path, bool preferJumbo, long? knownLastWriteTicks, Action<System.Windows.Media.ImageSource?> onCompleted, Func<bool>? shouldProcess = null) { }
+        public bool TryGetCachedIcon(string path, bool preferJumbo, bool knownIsDirectory, bool knownExists, out System.Windows.Media.ImageSource? icon)
+        {
+            icon = null;
+            return false;
+        }
+        public System.Windows.Media.ImageSource? GetFastFallbackIcon(string path, bool isDirectory, bool preferJumbo) => null;
+        public void QueueIcon(string path, bool preferJumbo, bool knownIsDirectory, bool knownExists, Action<System.Windows.Media.ImageSource?> onCompleted, Func<bool>? shouldProcess = null) { }
+        public System.Windows.Media.ImageSource? GetIcon(string path, bool preferJumbo = false, bool? knownIsDirectory = null, bool? knownExists = null) => null;
+        public void InvalidateIcons() { }
+        public void InvalidateThumbnails() { }
+        public void InvalidateVirtualIcons() { }
+        public void ClearAllCaches(bool clearDisk = false) { }
+        public void CompactCache(double percentage = 0.5) { }
+        public IconCacheStats GetStatistics() => stats;
+        public void Dispose() { }
+    }
+
+    private sealed class FakeUpdateService(Version version) : IUpdateService
+    {
+        public Version CurrentVersion { get; } = version;
+        public UpdateStateSnapshot CurrentState { get; private set; } = new(UpdateStage.Idle, version);
+        public bool HasAvailableUpdate => CurrentState.Stage is UpdateStage.UpdateAvailable or UpdateStage.Downloading or UpdateStage.Verifying or UpdateStage.ReadyToInstall or UpdateStage.Applying;
+        public event Action<UpdateStateSnapshot>? StateChanged;
+
+        public void PushState(UpdateStateSnapshot snapshot)
+        {
+            CurrentState = snapshot;
+            StateChanged?.Invoke(snapshot);
+        }
+
+        public Task<UpdateCheckResult> CheckForUpdatesAsync(string? customFeedUrl = null, bool isManual = true, CancellationToken cancellationToken = default)
+            => Task.FromResult(new UpdateCheckResult(UpdateCheckStatus.UpToDate, CurrentVersion));
+
+        public Task<UpdateStageResult> DownloadAndStageUpdateAsync(UpdateManifest manifest, IProgress<UpdateDownloadProgress>? progress = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new UpdateStageResult(false));
+
+        public bool TryLaunchUpdateApplier(PreparedUpdate prepared, Action requestShutdown, out string? errorMessage)
+        {
+            errorMessage = null;
+            return false;
+        }
+
+        public void CleanupOldUpdateArtifacts() { }
+    }
 }

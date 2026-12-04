@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -19,7 +20,9 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
     private readonly Action<bool>? _setAutoCheckUpdates;
     private readonly Func<string?>? _getCustomFeedUrl;
     private readonly Action _requestShutdown;
+    private readonly Action<string> _copyToClipboard;
     private CancellationTokenSource? _downloadCts;
+    private CancellationTokenSource? _copiedBadgeCts;
     private bool _disposed;
 
     [ObservableProperty]
@@ -32,10 +35,34 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
     private string _diskCacheSummary = string.Empty;
 
     [ObservableProperty]
+    private string _memoryCacheEntriesText = string.Empty;
+
+    [ObservableProperty]
+    private string _memoryCacheWeightText = string.Empty;
+
+    [ObservableProperty]
+    private string _cacheHitRateText = string.Empty;
+
+    [ObservableProperty]
+    private string _cacheHitRatioText = string.Empty;
+
+    [ObservableProperty]
+    private string _diskCacheSizeText = string.Empty;
+
+    [ObservableProperty]
+    private string _diskCacheFilesText = string.Empty;
+
+    [ObservableProperty]
     private bool _autoCheckUpdatesEnabled = true;
 
     [ObservableProperty]
     private string _updateStatusText = Strings.Update_StatusIdle;
+
+    [ObservableProperty]
+    private string _updateBadgeText = Strings.About_UpdateBadgeIdle;
+
+    [ObservableProperty]
+    private bool _isUpdateUpToDate;
 
     [ObservableProperty]
     private bool _isUpdateError;
@@ -67,6 +94,16 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _releaseNotes = string.Empty;
 
+    [ObservableProperty]
+    private bool _isInfoCopied;
+
+    public string RuntimeBadgeText { get; }
+
+    public string ArchitectureBadgeText { get; }
+
+    public string EnvironmentSummary =>
+        $"FishZeta v{AppVersion} | {RuntimeInformation.FrameworkDescription.Trim()} | {RuntimeInformation.OSDescription.Trim()} ({RuntimeInformation.ProcessArchitecture})";
+
     public bool ShowReleaseNotes => !string.IsNullOrWhiteSpace(ReleaseNotes)
         && (HasAvailableUpdate || IsDownloadingUpdate || IsVerifyingUpdate || IsReadyToInstall);
 
@@ -85,7 +122,8 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
         Func<bool>? getAutoCheckUpdates = null,
         Action<bool>? setAutoCheckUpdates = null,
         Func<string?>? getCustomFeedUrl = null,
-        Action? requestShutdown = null)
+        Action? requestShutdown = null,
+        Action<string>? copyToClipboard = null)
     {
         _iconService = iconService ?? ShellIconService.Current;
         _messenger = messenger ?? WeakReferenceMessenger.Default;
@@ -93,6 +131,11 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
         _setAutoCheckUpdates = setAutoCheckUpdates;
         _getCustomFeedUrl = getCustomFeedUrl;
         _requestShutdown = requestShutdown ?? (() => System.Windows.Application.Current?.Shutdown());
+        _copyToClipboard = copyToClipboard ?? (text => System.Windows.Clipboard.SetText(text));
+
+        var runtimeVer = Environment.Version;
+        RuntimeBadgeText = $".NET {runtimeVer.Major}.{runtimeVer.Minor}";
+        ArchitectureBadgeText = $"Win {RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()}";
 
         if (getAutoCheckUpdates is not null)
             _autoCheckUpdatesEnabled = getAutoCheckUpdates();
@@ -117,15 +160,24 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
         var sizeStr = stats.EstimatedSize.HasValue
             ? string.Format(Strings.About_CacheWeightFormat, stats.EstimatedSize.Value)
             : Strings.About_CacheWeightUnavailable;
+        var totalLookups = stats.Hits + stats.Misses;
+
         CacheSummary = string.Format(
             Strings.About_CacheSummaryFormat,
             stats.EntryCount,
             sizeStr,
             stats.HitRate,
             stats.Hits,
-            stats.Hits + stats.Misses);
+            totalLookups);
         var mb = stats.DiskThumbBytes / (1024.0 * 1024.0);
         DiskCacheSummary = string.Format(Strings.About_DiskCacheSummaryFormat, stats.DiskThumbCount, mb);
+
+        MemoryCacheEntriesText = string.Format(Strings.About_CacheMetricEntriesFormat, stats.EntryCount);
+        MemoryCacheWeightText = sizeStr;
+        CacheHitRateText = $"{stats.HitRate:P1}";
+        CacheHitRatioText = string.Format(Strings.About_CacheMetricRatioFormat, stats.Hits, totalLookups);
+        DiskCacheSizeText = string.Format(Strings.About_CacheMetricDiskSizeFormat, mb);
+        DiskCacheFilesText = string.Format(Strings.About_CacheMetricDiskFilesFormat, stats.DiskThumbCount);
     }
 
     [RelayCommand]
@@ -181,6 +233,7 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
             && !string.IsNullOrWhiteSpace(err))
         {
             IsUpdateError = true;
+            UpdateBadgeText = Strings.About_UpdateBadgeError;
             UpdateStatusText = err;
         }
     }
@@ -192,6 +245,46 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
         if (string.IsNullOrWhiteSpace(url))
             url = UpdateService.DefaultReleasesPageUrl;
 
+        OpenValidatedUrl(url);
+    }
+
+    [RelayCommand]
+    public void OpenRepository() => OpenValidatedUrl(UpdateService.DefaultRepositoryUrl);
+
+    [RelayCommand]
+    public void OpenIssues() => OpenValidatedUrl(UpdateService.DefaultIssuesUrl);
+
+    [RelayCommand]
+    public async Task CopyEnvironmentInfoAsync()
+    {
+        try
+        {
+            _copyToClipboard(EnvironmentSummary);
+        }
+        catch
+        {
+            return;
+        }
+
+        _copiedBadgeCts?.Cancel();
+        _copiedBadgeCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _copiedBadgeCts = cts;
+
+        IsInfoCopied = true;
+        try
+        {
+            await Task.Delay(1800, cts.Token);
+            if (!_disposed && !cts.IsCancellationRequested)
+                IsInfoCopied = false;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private static void OpenValidatedUrl(string url)
+    {
         if (!UpdateService.IsAllowedUpdateUri(url, out _))
             return;
 
@@ -225,6 +318,7 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
         var versionLabel = manifest?.Version ?? string.Empty;
 
         IsCheckingUpdate = snapshot.Stage == UpdateStage.Checking;
+        IsUpdateUpToDate = snapshot.Stage == UpdateStage.UpToDate;
         IsDownloadingUpdate = snapshot.Stage == UpdateStage.Downloading;
         IsVerifyingUpdate = snapshot.Stage == UpdateStage.Verifying;
         IsReadyToInstall = snapshot.Stage == UpdateStage.ReadyToInstall;
@@ -260,6 +354,20 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
             DownloadProgressText = string.Empty;
         }
 
+        UpdateBadgeText = snapshot.Stage switch
+        {
+            UpdateStage.Idle => Strings.About_UpdateBadgeIdle,
+            UpdateStage.Checking => Strings.About_UpdateBadgeChecking,
+            UpdateStage.UpToDate => Strings.About_UpdateBadgeUpToDate,
+            UpdateStage.UpdateAvailable => Strings.About_UpdateBadgeAvailable,
+            UpdateStage.Downloading => Strings.About_UpdateBadgeDownloading,
+            UpdateStage.Verifying => Strings.About_UpdateBadgeVerifying,
+            UpdateStage.ReadyToInstall => Strings.About_UpdateBadgeReady,
+            UpdateStage.Applying => Strings.About_UpdateBadgeReady,
+            UpdateStage.Error => Strings.About_UpdateBadgeError,
+            _ => Strings.About_UpdateBadgeIdle
+        };
+
         UpdateStatusText = snapshot.Stage switch
         {
             UpdateStage.Idle => Strings.Update_StatusIdle,
@@ -292,5 +400,9 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
         _downloadCts?.Cancel();
         _downloadCts?.Dispose();
         _downloadCts = null;
+
+        _copiedBadgeCts?.Cancel();
+        _copiedBadgeCts?.Dispose();
+        _copiedBadgeCts = null;
     }
 }

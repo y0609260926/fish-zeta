@@ -16,6 +16,9 @@ public partial class AboutWindow : Window
     private void Window_SourceInitialized(object? sender, EventArgs e)
         => DesktopHostHelper.ApplyFluentDialogBackdrop(this);
 
+    private void CloseButton_Click(object sender, RoutedEventArgs e)
+        => Close();
+
     private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
