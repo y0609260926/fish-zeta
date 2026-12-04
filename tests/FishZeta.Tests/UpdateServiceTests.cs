@@ -408,13 +408,234 @@ public sealed class UpdateServiceTests
             "--apply-update",
             "--pid", "4321",
             "--source", @"C:\Temp\staging",
-            "--target", @"D:\Apps\FishZeta"
+            "--target", @"D:\Apps\FishZeta",
+            "--delta",
+            "--delete-list", @"C:\Temp\delete-123.txt"
         ]);
 
         Assert.Equal(CliMode.ApplyUpdate, outcome.Mode);
         Assert.Equal(4321, outcome.ParentPid);
         Assert.Equal(@"C:\Temp\staging", outcome.UpdateSourceDir);
         Assert.Equal(@"D:\Apps\FishZeta", outcome.UpdateTargetDir);
+        Assert.True(outcome.UpdateIsDelta);
+        Assert.Equal(@"C:\Temp\delete-123.txt", outcome.UpdateDeleteListPath);
+    }
+
+    [Fact]
+    public void FindMatchingPatch_MatchesCurrentBuildOutOfRecentThreePatches()
+    {
+        var manifest = new UpdateManifest
+        {
+            Version = "1.0.5",
+            BuildVersion = "26A107",
+            Patches =
+            [
+                new UpdatePatchManifest { FromBuildVersion = "26A104", DownloadUrl = "https://example.com/p4.zip", Sha256 = new string('a', 64) },
+                new UpdatePatchManifest { FromBuildVersion = "26A105", DownloadUrl = "https://example.com/p5.zip", Sha256 = new string('b', 64) },
+                new UpdatePatchManifest { FromBuildVersion = "26A106", DownloadUrl = "https://example.com/p6.zip", Sha256 = new string('c', 64) }
+            ]
+        };
+
+        var matched = UpdateService.FindMatchingPatch(manifest, new AppVersionInfo(new Version(1, 0, 3), "26A105"));
+        Assert.NotNull(matched);
+        Assert.Equal("https://example.com/p5.zip", matched!.DownloadUrl);
+
+        var unmatched = UpdateService.FindMatchingPatch(manifest, new AppVersionInfo(new Version(1, 0, 1), "26A101"));
+        Assert.Null(unmatched);
+    }
+
+    [Fact]
+    public async Task DownloadAndStageUpdateAsync_MatchingDeltaPatch_DownloadsOnlyPatchAndAssemblesRunner()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var appDir = Path.Combine(tempRoot, "App");
+            var updatesDir = Path.Combine(tempRoot, "Updates");
+            Directory.CreateDirectory(appDir);
+            File.WriteAllText(Path.Combine(appDir, "FishZeta.exe"), "old-exe");
+            File.WriteAllText(Path.Combine(appDir, "coreclr.dll"), "untouched-runtime");
+            File.WriteAllText(Path.Combine(appDir, "obsolete.dll"), "to-be-deleted");
+
+            var patchBytes = CreateZipBytes(("FishZeta.dll", "patched-app-dll"));
+            var patchSha = Convert.ToHexString(SHA256.HashData(patchBytes)).ToLowerInvariant();
+            var fullRequested = false;
+
+            var manifest = new UpdateManifest
+            {
+                Version = "1.0.5",
+                BuildVersion = "26A106",
+                AssetName = "FishZeta-v1.0.5-win-x64.zip",
+                DownloadUrl = "https://github.com/y0609260926/fish-zeta/releases/download/v1.0.5/FishZeta-v1.0.5-win-x64.zip",
+                Sha256 = new string('f', 64),
+                SizeBytes = 80_000_000,
+                Patches =
+                [
+                    new UpdatePatchManifest
+                    {
+                        FromVersion = "1.0.4",
+                        FromBuildVersion = "26A105",
+                        AssetName = "FishZeta-patch-26A105-to-26A106.zip",
+                        DownloadUrl = "https://github.com/y0609260926/fish-zeta/releases/download/v1.0.5/FishZeta-patch-26A105-to-26A106.zip",
+                        Sha256 = patchSha,
+                        SizeBytes = patchBytes.Length,
+                        DeletedFiles = ["obsolete.dll"]
+                    }
+                ]
+            };
+
+            using var http = CreateMockHttpClient(req =>
+            {
+                if (req.RequestUri!.AbsoluteUri.Contains("-patch-"))
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(patchBytes) };
+
+                fullRequested = true;
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            });
+
+            using var service = new UpdateService(http, new Version(1, 0, 4), updatesDir, appDir, currentBuildVersion: "26A105");
+            var result = await service.DownloadAndStageUpdateAsync(manifest);
+
+            Assert.True(result.Success);
+            Assert.False(fullRequested);
+            Assert.NotNull(result.Prepared);
+            Assert.True(result.Prepared!.IsDeltaPatch);
+            Assert.True(File.Exists(result.Prepared.UpdaterExecutablePath));
+            Assert.NotNull(result.Prepared.DeleteListPath);
+            Assert.True(File.Exists(result.Prepared.DeleteListPath!));
+
+            var runnerDir = Path.GetDirectoryName(result.Prepared.UpdaterExecutablePath)!;
+            Assert.Equal("untouched-runtime", File.ReadAllText(Path.Combine(runnerDir, "coreclr.dll")));
+            Assert.Equal("patched-app-dll", File.ReadAllText(Path.Combine(runnerDir, "FishZeta.dll")));
+            Assert.False(File.Exists(Path.Combine(runnerDir, "obsolete.dll")));
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+        }
+    }
+
+    [Fact]
+    public async Task DownloadAndStageUpdateAsync_DeltaPatchFails_FallsBackToFullPackage()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var appDir = Path.Combine(tempRoot, "App");
+            var updatesDir = Path.Combine(tempRoot, "Updates");
+            Directory.CreateDirectory(appDir);
+
+            var fullBytes = CreateZipBytes(("FishZeta.exe", "full-new-exe"), ("FishZeta.dll", "full-new-dll"));
+            var fullSha = Convert.ToHexString(SHA256.HashData(fullBytes)).ToLowerInvariant();
+
+            var manifest = new UpdateManifest
+            {
+                Version = "1.0.5",
+                BuildVersion = "26A106",
+                AssetName = "FishZeta-v1.0.5-win-x64.zip",
+                DownloadUrl = "https://github.com/y0609260926/fish-zeta/releases/download/v1.0.5/FishZeta-v1.0.5-win-x64.zip",
+                Sha256 = fullSha,
+                SizeBytes = fullBytes.Length,
+                Patches =
+                [
+                    new UpdatePatchManifest
+                    {
+                        FromVersion = "1.0.4",
+                        FromBuildVersion = "26A105",
+                        AssetName = "FishZeta-patch-26A105-to-26A106.zip",
+                        DownloadUrl = "https://github.com/y0609260926/fish-zeta/releases/download/v1.0.5/FishZeta-patch-26A105-to-26A106.zip",
+                        Sha256 = new string('1', 64),
+                        SizeBytes = 512
+                    }
+                ]
+            };
+
+            using var http = CreateMockHttpClient(req =>
+            {
+                if (req.RequestUri!.AbsoluteUri.Contains("-patch-"))
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(fullBytes) };
+            });
+
+            using var service = new UpdateService(http, new Version(1, 0, 4), updatesDir, appDir, currentBuildVersion: "26A105");
+            var result = await service.DownloadAndStageUpdateAsync(manifest);
+
+            Assert.True(result.Success);
+            Assert.NotNull(result.Prepared);
+            Assert.False(result.Prepared!.IsDeltaPatch);
+            Assert.Equal("full-new-exe", File.ReadAllText(result.Prepared.UpdaterExecutablePath));
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+        }
+    }
+
+    [Fact]
+    public void UpdateApplierService_DeltaMode_AppliesChangesDeletesObsoleteAndRollsBackOnFailure()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var patchDir = Path.Combine(tempRoot, "patch");
+            var targetDir = Path.Combine(tempRoot, "app");
+            var backupRoot = Path.Combine(tempRoot, "backups");
+            var deleteListPath = Path.Combine(tempRoot, "delete.txt");
+            Directory.CreateDirectory(patchDir);
+            Directory.CreateDirectory(targetDir);
+
+            File.WriteAllText(Path.Combine(targetDir, "coreclr.dll"), "runtime-untouched");
+            File.WriteAllText(Path.Combine(targetDir, "FishZeta.dll"), "old-dll");
+            File.WriteAllText(Path.Combine(targetDir, "obsolete.dll"), "old-obsolete");
+            File.WriteAllText(Path.Combine(patchDir, "FishZeta.dll"), "new-dll");
+            File.WriteAllText(deleteListPath, "obsolete.dll\n");
+
+            // 1. Success path
+            var ok = UpdateApplierService.Run(
+                parentPid: 0,
+                sourceDir: patchDir,
+                targetDir: targetDir,
+                relaunchApp: false,
+                backupRootDir: backupRoot,
+                isDeltaPatch: true,
+                deleteListPath: deleteListPath);
+
+            Assert.True(ok.Success);
+            Assert.Equal(1, ok.FilesCopied);
+            Assert.Equal(1, ok.FilesDeleted);
+            Assert.Equal("runtime-untouched", File.ReadAllText(Path.Combine(targetDir, "coreclr.dll")));
+            Assert.Equal("new-dll", File.ReadAllText(Path.Combine(targetDir, "FishZeta.dll")));
+            Assert.False(File.Exists(Path.Combine(targetDir, "obsolete.dll")));
+
+            // 2. Rollback path: restore obsolete file when a subsequent file copy fails
+            File.WriteAllText(Path.Combine(targetDir, "obsolete.dll"), "must-restore");
+            File.WriteAllText(Path.Combine(targetDir, "z_locked.dll"), "original-locked");
+            File.WriteAllText(Path.Combine(patchDir, "z_locked.dll"), "updated-locked");
+
+            UpdateApplyResult failed;
+            using (var lockStream = new FileStream(Path.Combine(targetDir, "z_locked.dll"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                failed = UpdateApplierService.Run(
+                    parentPid: 0,
+                    sourceDir: patchDir,
+                    targetDir: targetDir,
+                    relaunchApp: false,
+                    backupRootDir: backupRoot,
+                    maxCopyAttempts: 2,
+                    retryDelayMs: 20,
+                    isDeltaPatch: true,
+                    deleteListPath: deleteListPath);
+            }
+
+            Assert.False(failed.Success);
+            Assert.True(failed.RolledBack);
+            Assert.Equal("must-restore", File.ReadAllText(Path.Combine(targetDir, "obsolete.dll")));
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+        }
     }
 
     [Fact]

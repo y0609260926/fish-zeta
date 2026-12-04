@@ -10,6 +10,8 @@ param(
 
     [string]$ReleaseNotesFile = "",
 
+    [string[]]$PreviousManifestPaths = @(),
+
     [switch]$FrameworkDependent,
 
     [string]$DownloadBaseUrl = ""
@@ -31,6 +33,7 @@ $publishDir = Join-Path $outputRoot "publish-$cleanVersion"
 $assetName = "FishZeta-$tagName-win-x64.zip"
 $zipPath = Join-Path $outputRoot $assetName
 $manifestPath = Join-Path $outputRoot "update-manifest.json"
+$filesManifestPath = Join-Path $outputRoot "files-manifest.json"
 $notesOutPath = Join-Path $outputRoot "release-notes.md"
 
 if (-not (Test-Path $projectPath)) {
@@ -61,6 +64,9 @@ if (Test-Path $publishDir) {
 }
 New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
 
+# Clean stale patch archives from previous local runs.
+Get-ChildItem -Path $outputRoot -Filter "FishZeta-patch-*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
+
 $selfContained = if ($FrameworkDependent) { "false" } else { "true" }
 Write-Host "Publishing FishZeta $cleanVersion ($cleanBuildVersion) (win-x64, self-contained=$selfContained)..."
 
@@ -82,8 +88,8 @@ if (Test-Path $zipPath) {
     Remove-Item -Force $zipPath
 }
 
-Write-Host "Creating portable archive: $zipPath"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+Write-Host "Creating full portable archive: $zipPath"
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
     $publishDir,
     $zipPath,
@@ -93,19 +99,133 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $fileInfo = Get-Item $zipPath
 $sha256 = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 
+# Build per-file SHA-256 index for current release (used by future releases to compute delta patches).
+Write-Host "Indexing published files for delta patch generation..."
+$currentFilesMap = [ordered]@{}
+$fullPublishRoot = (Resolve-Path $publishDir).Path
+$publishedFiles = Get-ChildItem -Path $publishDir -File -Recurse | Sort-Object FullName
+foreach ($f in $publishedFiles) {
+    $rel = [System.IO.Path]::GetRelativePath($fullPublishRoot, $f.FullName).Replace('\', '/')
+    $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    $currentFilesMap[$rel] = $hash
+}
+
+$filesManifest = [ordered]@{
+    version      = $cleanVersion
+    buildVersion = $cleanBuildVersion
+    files        = $currentFilesMap
+}
+
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+[System.IO.File]::WriteAllText($filesManifestPath, ($filesManifest | ConvertTo-Json -Depth 5) + "`n", $utf8NoBom)
+
+$releasePageUrl = "https://github.com/$Repo/releases/tag/$tagName"
+$baseDownloadPrefix = if (-not [string]::IsNullOrWhiteSpace($DownloadBaseUrl)) {
+    $DownloadBaseUrl.TrimEnd('/')
+} else {
+    "https://github.com/$Repo/releases/download/$tagName"
+}
+$downloadUrl = "$baseDownloadPrefix/$assetName"
+
+# Generate file-level delta patches against up to 3 previous releases.
+$patches = @()
+$seenFromBuilds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+foreach ($prevPath in ($PreviousManifestPaths | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 3)) {
+    if (-not (Test-Path $prevPath)) {
+        Write-Warning "Previous files-manifest not found, skipping: $prevPath"
+        continue
+    }
+
+    try {
+        $prevObj = Get-Content -Path $prevPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {
+        Write-Warning "Failed to parse previous files-manifest '$prevPath': $($_.Exception.Message)"
+        continue
+    }
+
+    $fromBuild = if ($null -ne $prevObj.buildVersion) { [string]$prevObj.buildVersion } else { "" }
+    $fromVersion = if ($null -ne $prevObj.version) { [string]$prevObj.version } else { "" }
+    if ([string]::IsNullOrWhiteSpace($fromBuild) -or $fromBuild -ieq $cleanBuildVersion) {
+        continue
+    }
+    if (-not $seenFromBuilds.Add($fromBuild)) {
+        continue
+    }
+
+    $prevFilesTable = @{}
+    if ($null -ne $prevObj.files) {
+        foreach ($prop in $prevObj.files.PSObject.Properties) {
+            $prevFilesTable[$prop.Name] = [string]$prop.Value
+        }
+    }
+
+    $changedFiles = [System.Collections.Generic.List[string]]::new()
+    foreach ($rel in $currentFilesMap.Keys) {
+        if (-not $prevFilesTable.ContainsKey($rel) -or $prevFilesTable[$rel] -ine $currentFilesMap[$rel]) {
+            $changedFiles.Add($rel)
+        }
+    }
+
+    $deletedFiles = [System.Collections.Generic.List[string]]::new()
+    foreach ($prevRel in $prevFilesTable.Keys) {
+        if (-not $currentFilesMap.Contains($prevRel)) {
+            $deletedFiles.Add($prevRel)
+        }
+    }
+
+    if ($changedFiles.Count -eq 0 -and $deletedFiles.Count -eq 0) {
+        Write-Host "No file differences vs $fromBuild; skipping patch."
+        continue
+    }
+
+    $patchAssetName = "FishZeta-patch-$fromBuild-to-$cleanBuildVersion.zip"
+    $patchZipPath = Join-Path $outputRoot $patchAssetName
+    if (Test-Path $patchZipPath) {
+        Remove-Item -Force $patchZipPath
+    }
+
+    $patchZip = [System.IO.Compression.ZipFile]::Open($patchZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($rel in $changedFiles) {
+            $srcFile = Join-Path $publishDir ($rel.Replace('/', '\'))
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $patchZip,
+                $srcFile,
+                $rel,
+                [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+        }
+    } finally {
+        $patchZip.Dispose()
+    }
+
+    $patchInfo = Get-Item $patchZipPath
+    if ($patchInfo.Length -ge ($fileInfo.Length * 0.85)) {
+        Write-Host "Delta patch $patchAssetName ($([Math]::Round($patchInfo.Length / 1MB, 2)) MB) is >= 85% of full archive; discarding patch."
+        Remove-Item -Force $patchZipPath
+        continue
+    }
+
+    $patchSha256 = (Get-FileHash -Path $patchZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    Write-Host "Generated delta patch: $patchAssetName ($([Math]::Round($patchInfo.Length / 1MB, 2)) MB, changed=$($changedFiles.Count), deleted=$($deletedFiles.Count))"
+
+    $patches += [ordered]@{
+        fromVersion      = $fromVersion
+        fromBuildVersion = $fromBuild
+        assetName        = $patchAssetName
+        downloadUrl      = "$baseDownloadPrefix/$patchAssetName"
+        sha256           = $patchSha256
+        sizeBytes        = $patchInfo.Length
+        deletedFiles     = @($deletedFiles)
+    }
+}
+
 $notesText = $ReleaseNotes
 if ([string]::IsNullOrWhiteSpace($notesText) -and -not [string]::IsNullOrWhiteSpace($ReleaseNotesFile) -and (Test-Path $ReleaseNotesFile)) {
     $notesText = Get-Content -Path $ReleaseNotesFile -Raw -Encoding UTF8
 }
 if ([string]::IsNullOrWhiteSpace($notesText)) {
     $notesText = "FishZeta $tagName"
-}
-
-$releasePageUrl = "https://github.com/$Repo/releases/tag/$tagName"
-if (-not [string]::IsNullOrWhiteSpace($DownloadBaseUrl)) {
-    $downloadUrl = "$($DownloadBaseUrl.TrimEnd('/'))/$assetName"
-} else {
-    $downloadUrl = "https://github.com/$Repo/releases/download/$tagName/$assetName"
 }
 
 $manifest = [ordered]@{
@@ -118,10 +238,10 @@ $manifest = [ordered]@{
     downloadUrl    = $downloadUrl
     sha256         = $sha256
     sizeBytes      = $fileInfo.Length
+    patches        = @($patches)
 }
 
-$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-$manifestJson = $manifest | ConvertTo-Json -Depth 4
+$manifestJson = $manifest | ConvertTo-Json -Depth 6
 [System.IO.File]::WriteAllText($manifestPath, $manifestJson + "`n", $utf8NoBom)
 [System.IO.File]::WriteAllText($notesOutPath, $notesText.Trim() + "`n", $utf8NoBom)
 
@@ -129,10 +249,8 @@ Remove-Item -Recurse -Force $publishDir
 
 Write-Host ""
 Write-Host "Release artifacts generated:"
-Write-Host "  Version : $cleanVersion ($cleanBuildVersion)"
-Write-Host "  ZIP     : $zipPath ($([Math]::Round($fileInfo.Length / 1MB, 2)) MB)"
-Write-Host "  SHA-256 : $sha256"
-Write-Host "  Manifest: $manifestPath"
-Write-Host ""
-Write-Host "Publish manually with GitHub CLI:"
-Write-Host "  gh release create $tagName `"$zipPath`" `"$manifestPath`" --repo $Repo --title `"FishZeta $tagName ($cleanBuildVersion)`" --notes-file `"$notesOutPath`""
+Write-Host "  Version       : $cleanVersion ($cleanBuildVersion)"
+Write-Host "  Full ZIP      : $zipPath ($([Math]::Round($fileInfo.Length / 1MB, 2)) MB)"
+Write-Host "  Full SHA-256  : $sha256"
+Write-Host "  Files Manifest: $filesManifestPath"
+Write-Host "  UpdateManifest: $manifestPath (patches=$($patches.Count))"

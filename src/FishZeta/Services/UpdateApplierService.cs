@@ -9,28 +9,51 @@ public sealed record UpdateApplyResult(
     bool Success,
     bool RolledBack,
     int FilesCopied,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    int FilesDeleted = 0);
 
 public static class UpdateApplierService
 {
     public const string ApplyUpdateArg = "--apply-update";
+    public const string DeltaArg = "--delta";
+    public const string DeleteListArg = "--delete-list";
 
     public static bool TryParseApplyUpdateArgs(
         string[] args,
         out int parentPid,
         out string sourceDir,
         out string targetDir)
+        => TryParseApplyUpdateArgs(args, out parentPid, out sourceDir, out targetDir, out _, out _);
+
+    public static bool TryParseApplyUpdateArgs(
+        string[] args,
+        out int parentPid,
+        out string sourceDir,
+        out string targetDir,
+        out bool isDeltaPatch,
+        out string? deleteListPath)
     {
         parentPid = 0;
         sourceDir = string.Empty;
         targetDir = string.Empty;
+        isDeltaPatch = false;
+        deleteListPath = null;
 
         if (args.Length < 7 || !args[0].Equals(ApplyUpdateArg, StringComparison.OrdinalIgnoreCase))
             return false;
 
-        for (var i = 1; i < args.Length - 1; i++)
+        for (var i = 1; i < args.Length; i++)
         {
             var flag = args[i];
+            if (flag.Equals(DeltaArg, StringComparison.OrdinalIgnoreCase))
+            {
+                isDeltaPatch = true;
+                continue;
+            }
+
+            if (i + 1 >= args.Length)
+                continue;
+
             var value = args[i + 1];
             if (flag.Equals("--pid", StringComparison.OrdinalIgnoreCase))
             {
@@ -48,6 +71,11 @@ public static class UpdateApplierService
                 targetDir = value;
                 i++;
             }
+            else if (flag.Equals(DeleteListArg, StringComparison.OrdinalIgnoreCase))
+            {
+                deleteListPath = value;
+                i++;
+            }
         }
 
         return !string.IsNullOrWhiteSpace(sourceDir) && !string.IsNullOrWhiteSpace(targetDir);
@@ -62,7 +90,9 @@ public static class UpdateApplierService
         string? backupRootDir = null,
         int waitParentTimeoutMs = 15000,
         int maxCopyAttempts = 8,
-        int retryDelayMs = 250)
+        int retryDelayMs = 250,
+        bool isDeltaPatch = false,
+        string? deleteListPath = null)
     {
         var log = logger ?? NullLogger.Instance;
 
@@ -87,9 +117,12 @@ public static class UpdateApplierService
         if (!Directory.Exists(fullSource))
             return new UpdateApplyResult(false, false, 0, $"Source directory not found: {fullSource}");
 
-        var stagedExe = Path.Combine(fullSource, "FishZeta.exe");
-        if (!File.Exists(stagedExe))
-            return new UpdateApplyResult(false, false, 0, "Staged update does not contain FishZeta.exe.");
+        if (!isDeltaPatch)
+        {
+            var stagedExe = Path.Combine(fullSource, "FishZeta.exe");
+            if (!File.Exists(stagedExe))
+                return new UpdateApplyResult(false, false, 0, "Staged update does not contain FishZeta.exe.");
+        }
 
         Directory.CreateDirectory(fullTarget);
 
@@ -106,14 +139,40 @@ public static class UpdateApplierService
         var backupDir = Path.Combine(updatesRoot, $"backup-{DateTime.UtcNow:yyyyMMdd_HHmmss}-{Guid.NewGuid():N}");
 
         var backedUpRelativePaths = new List<string>();
+        var backedUpSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var newlyAddedRelativePaths = new List<string>();
         var copiedCount = 0;
+        var deletedCount = 0;
 
         try
         {
             Directory.CreateDirectory(backupDir);
-            var sourceFiles = Directory.GetFiles(fullSource, "*", SearchOption.AllDirectories);
+            var fullTargetWithSep = fullTarget + Path.DirectorySeparatorChar;
 
+            // 1. Delete obsolete files specified by delta patch (backed up first for atomic rollback).
+            if (!string.IsNullOrWhiteSpace(deleteListPath) && File.Exists(deleteListPath))
+            {
+                var lines = File.ReadAllLines(deleteListPath);
+                foreach (var rawLine in lines)
+                {
+                    var relPath = rawLine.Trim();
+                    if (string.IsNullOrEmpty(relPath))
+                        continue;
+
+                    if (!TryResolveSafeChildPath(fullTargetWithSep, relPath, out var targetFile))
+                        throw new InvalidDataException($"Unsafe delete path in update manifest: {relPath}");
+
+                    if (!File.Exists(targetFile))
+                        continue;
+
+                    BackupFileOnce(targetFile, relPath, backupDir, backedUpSet, backedUpRelativePaths, maxCopyAttempts, retryDelayMs);
+                    DeleteWithRetry(targetFile, maxCopyAttempts, retryDelayMs);
+                    deletedCount++;
+                }
+            }
+
+            // 2. Copy new/updated files from staging directory into target directory.
+            var sourceFiles = Directory.GetFiles(fullSource, "*", SearchOption.AllDirectories);
             foreach (var srcFile in sourceFiles)
             {
                 var relPath = Path.GetRelativePath(fullSource, srcFile);
@@ -124,15 +183,9 @@ public static class UpdateApplierService
 
                 if (File.Exists(destFile))
                 {
-                    var backupFile = Path.Combine(backupDir, relPath);
-                    var backupSubDir = Path.GetDirectoryName(backupFile);
-                    if (!string.IsNullOrEmpty(backupSubDir))
-                        Directory.CreateDirectory(backupSubDir);
-
-                    CopyWithRetry(destFile, backupFile, maxCopyAttempts, retryDelayMs);
-                    backedUpRelativePaths.Add(relPath);
+                    BackupFileOnce(destFile, relPath, backupDir, backedUpSet, backedUpRelativePaths, maxCopyAttempts, retryDelayMs);
                 }
-                else
+                else if (!backedUpSet.Contains(relPath))
                 {
                     newlyAddedRelativePaths.Add(relPath);
                 }
@@ -159,15 +212,57 @@ public static class UpdateApplierService
                 }
             }
 
-            return new UpdateApplyResult(true, false, copiedCount);
+            return new UpdateApplyResult(true, false, copiedCount, FilesDeleted: deletedCount);
         }
         catch (Exception ex)
         {
             var rolledBack = TryRollback(fullTarget, backupDir, backedUpRelativePaths, newlyAddedRelativePaths, maxCopyAttempts, retryDelayMs);
             LogMessages.LogUpdateApplyFailed(log, ex, fullTarget, rolledBack);
             TryDeleteDirectory(backupDir);
-            return new UpdateApplyResult(false, rolledBack, copiedCount, ex.Message);
+            return new UpdateApplyResult(false, rolledBack, copiedCount, ex.Message, deletedCount);
         }
+    }
+
+    internal static bool TryResolveSafeChildPath(string fullRootWithSep, string relativePath, out string resolvedFullPath)
+    {
+        resolvedFullPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+            return false;
+
+        try
+        {
+            var candidate = Path.GetFullPath(Path.Combine(fullRootWithSep, relativePath));
+            if (!candidate.StartsWith(fullRootWithSep, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            resolvedFullPath = candidate;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void BackupFileOnce(
+        string sourceTargetFile,
+        string relPath,
+        string backupDir,
+        HashSet<string> backedUpSet,
+        List<string> backedUpList,
+        int maxAttempts,
+        int retryDelayMs)
+    {
+        if (!backedUpSet.Add(relPath))
+            return;
+
+        var backupFile = Path.Combine(backupDir, relPath);
+        var backupSubDir = Path.GetDirectoryName(backupFile);
+        if (!string.IsNullOrEmpty(backupSubDir))
+            Directory.CreateDirectory(backupSubDir);
+
+        CopyWithRetry(sourceTargetFile, backupFile, maxAttempts, retryDelayMs);
+        backedUpList.Add(relPath);
     }
 
     private static void WaitForProcessExit(int pid, int timeoutMs)
@@ -191,6 +286,24 @@ public static class UpdateApplierService
             try
             {
                 File.Copy(sourceFile, destFile, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < attempts && (ex is IOException || ex is UnauthorizedAccessException))
+            {
+                Thread.Sleep(Math.Max(20, retryDelayMs));
+            }
+        }
+    }
+
+    private static void DeleteWithRetry(string filePath, int maxAttempts, int retryDelayMs)
+    {
+        var attempts = Math.Max(1, maxAttempts);
+        for (var attempt = 1; attempt <= attempts; attempt++)
+        {
+            try
+            {
+                if (File.Exists(filePath))
+                    File.Delete(filePath);
                 return;
             }
             catch (Exception ex) when (attempt < attempts && (ex is IOException || ex is UnauthorizedAccessException))
@@ -231,7 +344,12 @@ public static class UpdateApplierService
             try
             {
                 if (File.Exists(backupFile))
+                {
+                    var targetSubDir = Path.GetDirectoryName(targetFile);
+                    if (!string.IsNullOrEmpty(targetSubDir))
+                        Directory.CreateDirectory(targetSubDir);
                     CopyWithRetry(backupFile, targetFile, maxAttempts, retryDelayMs);
+                }
             }
             catch
             {

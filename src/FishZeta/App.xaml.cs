@@ -72,7 +72,9 @@ public partial class App : System.Windows.Application
                     outcome.UpdateSourceDir!,
                     outcome.UpdateTargetDir!,
                     relaunchApp: true,
-                    logger: _auxiliaryLoggerProvider.CreateLogger("UpdateApplier"));
+                    logger: _auxiliaryLoggerProvider.CreateLogger("UpdateApplier"),
+                    isDeltaPatch: outcome.UpdateIsDelta,
+                    deleteListPath: outcome.UpdateDeleteListPath);
                 _auxiliaryLoggerProvider.Flush();
                 Shutdown(applyResult.Success ? 0 : 1);
                 return;

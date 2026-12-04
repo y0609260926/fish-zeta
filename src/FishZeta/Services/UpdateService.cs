@@ -201,6 +201,34 @@ public sealed class UpdateService : IUpdateService, IDisposable
         return IsNewerVersion(manifest.Version, current.DisplayVersion);
     }
 
+    public static UpdatePatchManifest? FindMatchingPatch(UpdateManifest manifest, AppVersionInfo current)
+    {
+        if (manifest.Patches is null || manifest.Patches.Count == 0)
+            return null;
+
+        if (!current.TryGetParsedBuild(out var localBuild))
+            return null;
+
+        foreach (var patch in manifest.Patches)
+        {
+            if (patch is null)
+                continue;
+
+            if (!AppleBuildVersion.TryParse(patch.FromBuildVersion, out var patchFromBuild))
+                continue;
+
+            if (patchFromBuild != localBuild)
+                continue;
+
+            if (!IsAllowedUpdateUri(patch.DownloadUrl, out _) || !IsValidSha256Hex(patch.Sha256))
+                continue;
+
+            return patch;
+        }
+
+        return null;
+    }
+
     public static bool ShouldRunAutoCheck(bool autoCheckEnabled, DateTimeOffset? lastCheckUtc, DateTimeOffset nowUtc)
     {
         if (!autoCheckEnabled)
@@ -390,19 +418,183 @@ public sealed class UpdateService : IUpdateService, IDisposable
         string? tempDownloadPath = null;
         string? zipPath = null;
         string? stagingDir = null;
+        string? runnerDir = null;
+        string? deleteListPath = null;
 
         try
         {
             Directory.CreateDirectory(_updatesRootDir);
 
+            // 1. Try lightweight file-level delta patch if available for the current build.
+            var matchedPatch = FindMatchingPatch(manifest, CurrentVersionInfo);
+            if (matchedPatch is not null && IsAllowedUpdateUri(matchedPatch.DownloadUrl, out var patchUri) && patchUri is not null)
+            {
+                try
+                {
+                    var patchAssetName = SanitizeFileName(string.IsNullOrWhiteSpace(matchedPatch.AssetName)
+                        ? $"FishZeta-patch-{matchedPatch.FromBuildVersion}-to-{manifest.BuildVersion ?? manifest.Version}.zip"
+                        : matchedPatch.AssetName);
+
+                    var (verifiedPatchZip, patchProgress) = await DownloadAndVerifyArchiveAsync(
+                        manifest,
+                        patchUri,
+                        patchAssetName,
+                        matchedPatch.Sha256,
+                        matchedPatch.SizeBytes,
+                        progress,
+                        cancellationToken).ConfigureAwait(false);
+
+                    zipPath = verifiedPatchZip;
+                    var sanitizedVersion = SanitizeFileName(manifest.BuildVersion ?? manifest.Version);
+                    stagingDir = Path.Combine(_updatesRootDir, $"staging-patch-{sanitizedVersion}-{Guid.NewGuid():N}");
+                    ExtractZipSafely(zipPath, stagingDir);
+
+                    // Assemble a self-contained runner outside the target directory so the updater has the full .NET runtime.
+                    runnerDir = Path.Combine(_updatesRootDir, $"staging-runner-{sanitizedVersion}-{Guid.NewGuid():N}");
+                    var deletedFiles = matchedPatch.DeletedFiles ?? [];
+                    AssembleDeltaRunnerDirectory(_appBaseDir, stagingDir, deletedFiles, runnerDir);
+
+                    var updaterExe = Path.Combine(runnerDir, "FishZeta.exe");
+                    if (!File.Exists(updaterExe))
+                        throw new FileNotFoundException("Assembled delta runner is missing FishZeta.exe.", updaterExe);
+
+                    if (deletedFiles.Count > 0)
+                    {
+                        deleteListPath = Path.Combine(_updatesRootDir, $"delete-{Guid.NewGuid():N}.txt");
+                        await File.WriteAllLinesAsync(deleteListPath, deletedFiles, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    var preparedPatch = new PreparedUpdate(
+                        manifest,
+                        zipPath,
+                        stagingDir,
+                        updaterExe,
+                        IsDeltaPatch: true,
+                        DeleteListPath: deleteListPath);
+
+                    LogMessages.LogUpdateStaged(_logger, manifest.DisplayVersionWithBuild, stagingDir);
+                    SetState(new UpdateStateSnapshot(
+                        UpdateStage.ReadyToInstall,
+                        CurrentVersion,
+                        LatestManifest: manifest,
+                        PreparedUpdate: preparedPatch,
+                        Progress: patchProgress));
+
+                    return new UpdateStageResult(true, preparedPatch);
+                }
+                catch (OperationCanceledException)
+                {
+                    TryDeleteFile(deleteListPath);
+                    TryDeleteDirectory(stagingDir);
+                    TryDeleteDirectory(runnerDir);
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    LogMessages.LogUpdateDeltaFallback(_logger, matchedPatch.FromBuildVersion, ex.Message);
+                    TryDeleteFile(deleteListPath);
+                    TryDeleteDirectory(stagingDir);
+                    TryDeleteDirectory(runnerDir);
+                    deleteListPath = null;
+                    stagingDir = null;
+                    runnerDir = null;
+                    zipPath = null;
+                }
+            }
+
+            // 2. Full portable package download (default or automatic fallback from delta failure).
             var safeAssetName = SanitizeFileName(string.IsNullOrWhiteSpace(manifest.AssetName)
                 ? $"FishZeta-v{manifest.Version}-win-x64.zip"
                 : manifest.AssetName);
-            tempDownloadPath = Path.Combine(_updatesRootDir, $"{safeAssetName}.{Guid.NewGuid():N}.download");
-            zipPath = Path.Combine(_updatesRootDir, safeAssetName);
 
-            LogMessages.LogUpdateDownloadStarted(_logger, safeAssetName, manifest.DownloadUrl);
-            var initialProgress = new UpdateDownloadProgress(0, Math.Max(0, manifest.SizeBytes));
+            var (verifiedFullZip, finalProgress) = await DownloadAndVerifyArchiveAsync(
+                manifest,
+                downloadUri,
+                safeAssetName,
+                manifest.Sha256,
+                manifest.SizeBytes,
+                progress,
+                cancellationToken).ConfigureAwait(false);
+
+            zipPath = verifiedFullZip;
+
+            var sanitizedFullVersion = SanitizeFileName(manifest.Version);
+            stagingDir = Path.Combine(_updatesRootDir, $"staging-{sanitizedFullVersion}-{Guid.NewGuid():N}");
+            ExtractZipSafely(zipPath, stagingDir);
+
+            var fullUpdaterExe = Path.Combine(stagingDir, "FishZeta.exe");
+            if (!File.Exists(fullUpdaterExe))
+            {
+                TryDeleteDirectory(stagingDir);
+                var missingExeErr = Strings.Update_ErrorPackageMissingExe;
+                SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: missingExeErr));
+                return new UpdateStageResult(false, ErrorMessage: missingExeErr);
+            }
+
+            var prepared = new PreparedUpdate(manifest, zipPath, stagingDir, fullUpdaterExe);
+            LogMessages.LogUpdateStaged(_logger, manifest.DisplayVersionWithBuild, stagingDir);
+            SetState(new UpdateStateSnapshot(
+                UpdateStage.ReadyToInstall,
+                CurrentVersion,
+                LatestManifest: manifest,
+                PreparedUpdate: prepared,
+                Progress: finalProgress));
+
+            return new UpdateStageResult(true, prepared);
+        }
+        catch (OperationCanceledException)
+        {
+            TryDeleteFile(tempDownloadPath);
+            TryDeleteFile(deleteListPath);
+            TryDeleteDirectory(stagingDir);
+            TryDeleteDirectory(runnerDir);
+            SetState(new UpdateStateSnapshot(UpdateStage.UpdateAvailable, CurrentVersion, LatestManifest: manifest));
+            return new UpdateStageResult(false, IsCanceled: true);
+        }
+        catch (HashMismatchException)
+        {
+            TryDeleteFile(tempDownloadPath);
+            TryDeleteFile(deleteListPath);
+            TryDeleteDirectory(stagingDir);
+            TryDeleteDirectory(runnerDir);
+            var hashErr = Strings.Update_ErrorHashMismatch;
+            SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: hashErr));
+            return new UpdateStageResult(false, ErrorMessage: hashErr);
+        }
+        catch (Exception ex)
+        {
+            TryDeleteFile(tempDownloadPath);
+            TryDeleteFile(deleteListPath);
+            TryDeleteDirectory(stagingDir);
+            TryDeleteDirectory(runnerDir);
+            var errMsg = string.Format(Strings.Update_ErrorDownloadFailedFormat, ex.Message);
+            SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: errMsg));
+            return new UpdateStageResult(false, ErrorMessage: errMsg);
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+    }
+
+    private sealed class HashMismatchException(string message) : Exception(message);
+
+    private async Task<(string VerifiedZipPath, UpdateDownloadProgress FinalProgress)> DownloadAndVerifyArchiveAsync(
+        UpdateManifest manifest,
+        Uri downloadUri,
+        string safeAssetName,
+        string expectedSha256,
+        long expectedSizeBytes,
+        IProgress<UpdateDownloadProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        var tempDownloadPath = Path.Combine(_updatesRootDir, $"{safeAssetName}.{Guid.NewGuid():N}.download");
+        var finalZipPath = Path.Combine(_updatesRootDir, safeAssetName);
+
+        try
+        {
+            LogMessages.LogUpdateDownloadStarted(_logger, safeAssetName, downloadUri.ToString());
+            var initialProgress = new UpdateDownloadProgress(0, Math.Max(0, expectedSizeBytes));
             SetState(new UpdateStateSnapshot(
                 UpdateStage.Downloading,
                 CurrentVersion,
@@ -419,7 +611,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 .ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
 
-            var totalBytes = response.Content.Headers.ContentLength ?? manifest.SizeBytes;
+            var totalBytes = response.Content.Headers.ContentLength ?? expectedSizeBytes;
             long received = 0;
 
             await using (var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
@@ -452,7 +644,6 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 }
             }
 
-            // Final progress flush
             var finalProgress = new UpdateDownloadProgress(received, totalBytes > 0 ? totalBytes : received);
             progress?.Report(finalProgress);
 
@@ -463,60 +654,67 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 Progress: finalProgress));
 
             var actualSha256 = await ComputeSha256HexAsync(tempDownloadPath, cancellationToken).ConfigureAwait(false);
-            if (!string.Equals(actualSha256, manifest.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(actualSha256, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
             {
-                LogMessages.LogUpdateHashMismatch(_logger, safeAssetName, manifest.Sha256.Trim(), actualSha256);
+                LogMessages.LogUpdateHashMismatch(_logger, safeAssetName, expectedSha256.Trim(), actualSha256);
                 TryDeleteFile(tempDownloadPath);
-                var hashErr = Strings.Update_ErrorHashMismatch;
-                SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: hashErr));
-                return new UpdateStageResult(false, ErrorMessage: hashErr);
+                throw new HashMismatchException(Strings.Update_ErrorHashMismatch);
             }
 
-            File.Move(tempDownloadPath, zipPath, overwrite: true);
-            tempDownloadPath = null;
-
-            var sanitizedVersion = SanitizeFileName(manifest.Version);
-            stagingDir = Path.Combine(_updatesRootDir, $"staging-{sanitizedVersion}-{Guid.NewGuid():N}");
-            ExtractZipSafely(zipPath, stagingDir);
-
-            var updaterExe = Path.Combine(stagingDir, "FishZeta.exe");
-            if (!File.Exists(updaterExe))
-            {
-                TryDeleteDirectory(stagingDir);
-                var missingExeErr = Strings.Update_ErrorPackageMissingExe;
-                SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: missingExeErr));
-                return new UpdateStageResult(false, ErrorMessage: missingExeErr);
-            }
-
-            var prepared = new PreparedUpdate(manifest, zipPath, stagingDir, updaterExe);
-            LogMessages.LogUpdateStaged(_logger, manifest.Version, stagingDir);
-            SetState(new UpdateStateSnapshot(
-                UpdateStage.ReadyToInstall,
-                CurrentVersion,
-                LatestManifest: manifest,
-                PreparedUpdate: prepared,
-                Progress: finalProgress));
-
-            return new UpdateStageResult(true, prepared);
+            File.Move(tempDownloadPath, finalZipPath, overwrite: true);
+            return (finalZipPath, finalProgress);
         }
-        catch (OperationCanceledException)
+        catch
         {
             TryDeleteFile(tempDownloadPath);
-            TryDeleteDirectory(stagingDir);
-            SetState(new UpdateStateSnapshot(UpdateStage.UpdateAvailable, CurrentVersion, LatestManifest: manifest));
-            return new UpdateStageResult(false, IsCanceled: true);
+            throw;
         }
-        catch (Exception ex)
+    }
+
+    internal static void AssembleDeltaRunnerDirectory(
+        string appBaseDir,
+        string patchStagingDir,
+        IReadOnlyList<string> deletedFiles,
+        string runnerDir)
+    {
+        if (!Directory.Exists(appBaseDir))
+            throw new DirectoryNotFoundException($"Application base directory not found: {appBaseDir}");
+
+        Directory.CreateDirectory(runnerDir);
+        var fullRunnerRootWithSep = Path.GetFullPath(runnerDir);
+        if (!fullRunnerRootWithSep.EndsWith(Path.DirectorySeparatorChar))
+            fullRunnerRootWithSep += Path.DirectorySeparatorChar;
+
+        foreach (var file in Directory.GetFiles(appBaseDir, "*", SearchOption.AllDirectories))
         {
-            TryDeleteFile(tempDownloadPath);
-            TryDeleteDirectory(stagingDir);
-            var errMsg = string.Format(Strings.Update_ErrorDownloadFailedFormat, ex.Message);
-            SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: errMsg));
-            return new UpdateStageResult(false, ErrorMessage: errMsg);
+            var relPath = Path.GetRelativePath(appBaseDir, file);
+            var destFile = Path.Combine(runnerDir, relPath);
+            var destDir = Path.GetDirectoryName(destFile);
+            if (!string.IsNullOrEmpty(destDir))
+                Directory.CreateDirectory(destDir);
+            File.Copy(file, destFile, overwrite: true);
         }
-        finally
+
+        foreach (var deleted in deletedFiles)
         {
-            _operationGate.Release();
+            if (string.IsNullOrWhiteSpace(deleted))
+                continue;
+
+            if (!UpdateApplierService.TryResolveSafeChildPath(fullRunnerRootWithSep, deleted.Trim(), out var runnerTarget))
+                throw new InvalidDataException($"Unsafe delete path in delta patch: {deleted}");
+
+            if (File.Exists(runnerTarget))
+                File.Delete(runnerTarget);
+        }
+
+        foreach (var patchFile in Directory.GetFiles(patchStagingDir, "*", SearchOption.AllDirectories))
+        {
+            var relPath = Path.GetRelativePath(patchStagingDir, patchFile);
+            var destFile = Path.Combine(runnerDir, relPath);
+            var destDir = Path.GetDirectoryName(destFile);
+            if (!string.IsNullOrEmpty(destDir))
+                Directory.CreateDirectory(destDir);
+            File.Copy(patchFile, destFile, overwrite: true);
         }
     }
 
@@ -536,13 +734,20 @@ public sealed class UpdateService : IUpdateService, IDisposable
 
         var targetDir = _appBaseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var sourceDir = prepared.StagingDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var workingDir = Path.GetDirectoryName(prepared.UpdaterExecutablePath) ?? sourceDir;
         var needsElevation = !CanWriteToDirectory(targetDir);
+
+        var args = $"{UpdateApplierService.ApplyUpdateArg} --pid {Environment.ProcessId} --source \"{sourceDir}\" --target \"{targetDir}\"";
+        if (prepared.IsDeltaPatch)
+            args += $" {UpdateApplierService.DeltaArg}";
+        if (!string.IsNullOrWhiteSpace(prepared.DeleteListPath))
+            args += $" {UpdateApplierService.DeleteListArg} \"{prepared.DeleteListPath}\"";
 
         var startInfo = new ProcessStartInfo
         {
             FileName = prepared.UpdaterExecutablePath,
-            Arguments = $"{UpdateApplierService.ApplyUpdateArg} --pid {Environment.ProcessId} --source \"{sourceDir}\" --target \"{targetDir}\"",
-            WorkingDirectory = sourceDir,
+            Arguments = args,
+            WorkingDirectory = workingDir,
             UseShellExecute = needsElevation,
             CreateNoWindow = !needsElevation
         };
@@ -596,8 +801,11 @@ public sealed class UpdateService : IUpdateService, IDisposable
 
             foreach (var file in Directory.GetFiles(_updatesRootDir))
             {
+                var fileName = Path.GetFileName(file);
                 if (file.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
-                    || file.EndsWith(".download", StringComparison.OrdinalIgnoreCase))
+                    || file.EndsWith(".download", StringComparison.OrdinalIgnoreCase)
+                    || (fileName.StartsWith("delete-", StringComparison.OrdinalIgnoreCase)
+                        && fileName.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)))
                 {
                     TryDeleteFile(file);
                 }

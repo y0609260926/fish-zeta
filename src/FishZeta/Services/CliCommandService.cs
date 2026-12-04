@@ -22,7 +22,9 @@ public sealed record CliParseOutcome(
     string? RemoteArg = null,
     int ExitCode = 0,
     string? UpdateSourceDir = null,
-    string? UpdateTargetDir = null);
+    string? UpdateTargetDir = null,
+    bool UpdateIsDelta = false,
+    string? UpdateDeleteListPath = null);
 
 public static class CliCommandService
 {
@@ -39,13 +41,21 @@ public static class CliCommandService
                 GracefulEventName: gracefulEventName);
         }
 
-        if (UpdateApplierService.TryParseApplyUpdateArgs(args, out var updateParentPid, out var updateSourceDir, out var updateTargetDir))
+        if (UpdateApplierService.TryParseApplyUpdateArgs(
+                args,
+                out var updateParentPid,
+                out var updateSourceDir,
+                out var updateTargetDir,
+                out var updateIsDelta,
+                out var updateDeleteListPath))
         {
             return new CliParseOutcome(
                 CliMode.ApplyUpdate,
                 ParentPid: updateParentPid,
                 UpdateSourceDir: updateSourceDir,
-                UpdateTargetDir: updateTargetDir);
+                UpdateTargetDir: updateTargetDir,
+                UpdateIsDelta: updateIsDelta,
+                UpdateDeleteListPath: updateDeleteListPath);
         }
 
         CliParseOutcome? outcome = null;

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Display version (e.g. 1.0.3)'
+        description: 'Display version (e.g. 1.0.4)'
         required: true
         type: string
       build_version:
@@ -81,14 +81,51 @@ jobs:
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "notes_file=$notesFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Build portable package and update manifest
+      - name: Fetch files-manifest.json from up to 3 recent releases
+        id: prev_manifests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
+          $currentTag = "${{ steps.meta.outputs.tag }}"
+          $prevDir = Join-Path $env:RUNNER_TEMP "prev-manifests"
+          New-Item -ItemType Directory -Force -Path $prevDir | Out-Null
+
+          $downloadedPaths = [System.Collections.Generic.List[string]]::new()
+          $releasesJson = gh release list --repo "${{ github.repository }}" --limit 10 --json tagName,isDraft,isPrerelease
+          if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($releasesJson)) {
+            $releases = $releasesJson | ConvertFrom-Json
+            foreach ($rel in $releases) {
+              if ($downloadedPaths.Count -ge 3) { break }
+              if ($rel.isDraft -or $rel.isPrerelease) { continue }
+              if ($rel.tagName -ieq $currentTag) { continue }
+
+              $outFile = Join-Path $prevDir "files-manifest-$($rel.tagName).json"
+              gh release download $rel.tagName --repo "${{ github.repository }}" --pattern "files-manifest.json" --output $outFile *> $null
+              if ($LASTEXITCODE -eq 0 -and (Test-Path $outFile)) {
+                Write-Host "Fetched previous files-manifest from $($rel.tagName)"
+                $downloadedPaths.Add($outFile)
+              } else {
+                Write-Host "Release $($rel.tagName) has no files-manifest.json (skipping)."
+              }
+            }
+          }
+
+          $joined = ($downloadedPaths -join ";")
+          "paths=$joined" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Build portable package, delta patches, and manifests
+        shell: pwsh
+        run: |
+          $rawPaths = "${{ steps.prev_manifests.outputs.paths }}"
+          $prevPaths = if ([string]::IsNullOrWhiteSpace($rawPaths)) { @() } else { $rawPaths.Split(';', [System.StringSplitOptions]::RemoveEmptyEntries) }
+
           & .\scripts\Publish-Release.ps1 `
             -Version "${{ steps.meta.outputs.version }}" `
             -BuildVersion "${{ steps.meta.outputs.build_version }}" `
             -Repo "${{ github.repository }}" `
-            -ReleaseNotesFile "${{ steps.meta.outputs.notes_file }}"
+            -ReleaseNotesFile "${{ steps.meta.outputs.notes_file }}" `
+            -PreviousManifestPaths $prevPaths
 
       - name: Create GitHub Release
         env:
@@ -97,15 +134,22 @@ jobs:
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
           $buildVer = "${{ steps.meta.outputs.build_version }}"
-          $zip = "artifacts/release/FishZeta-$tag-win-x64.zip"
-          $manifest = "artifacts/release/update-manifest.json"
           $notes = "artifacts/release/release-notes.md"
+
+          $assets = [System.Collections.Generic.List[string]]::new()
+          $assets.Add("artifacts/release/FishZeta-$tag-win-x64.zip")
+          $assets.Add("artifacts/release/files-manifest.json")
+          $assets.Add("artifacts/release/update-manifest.json")
+
+          Get-ChildItem -Path "artifacts/release" -Filter "FishZeta-patch-*.zip" -ErrorAction SilentlyContinue | ForEach-Object {
+            $assets.Add($_.FullName)
+          }
 
           gh release view $tag --repo "${{ github.repository }}" *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $zip $manifest --repo "${{ github.repository }}" --clobber
+            gh release upload $tag @assets --repo "${{ github.repository }}" --clobber
           } else {
-            gh release create $tag $zip $manifest `
+            gh release create $tag @assets `
               --repo "${{ github.repository }}" `
               --title "FishZeta $tag ($buildVer)" `
               --notes-file $notes

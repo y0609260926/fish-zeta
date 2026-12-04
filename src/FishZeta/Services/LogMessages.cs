@@ -199,4 +199,7 @@ internal static partial class LogMessages
 
     [LoggerMessage(EventId = 1064, Level = LogLevel.Error, Message = "Update applier failed for {TargetDir} (RolledBack={RolledBack}).")]
     public static partial void LogUpdateApplyFailed(ILogger logger, Exception ex, string targetDir, bool rolledBack);
+
+    [LoggerMessage(EventId = 1065, Level = LogLevel.Warning, Message = "Delta patch from {FromBuild} failed ({Reason}); falling back to full package.")]
+    public static partial void LogUpdateDeltaFallback(ILogger logger, string fromBuild, string reason);
 }
