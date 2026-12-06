@@ -129,6 +129,19 @@ public static unsafe class DesktopHostHelper
         ApplyAcrylicBlur(rawHwnd, enableBlur);
     }
 
+    public static void ApplyFlyoutBackdrop(Window window)
+    {
+        var rawHwnd = new WindowInteropHelper(window).Handle;
+        if (rawHwnd == IntPtr.Zero)
+            return;
+
+        var hwnd = new HWND(rawHwnd);
+        var darkMode = 1;
+        PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(int));
+
+        ApplyBackdrop(window, enableBlur: true, FenceCornerStyle.Round);
+    }
+
     public static void ApplyFluentDialogBackdrop(Window window)
     {
         var rawHwnd = new WindowInteropHelper(window).Handle;

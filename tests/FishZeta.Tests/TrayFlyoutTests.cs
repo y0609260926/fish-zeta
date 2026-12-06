@@ -81,4 +81,25 @@ public sealed class TrayFlyoutTests
         Assert.Equal(-8, cardRight, 1);
         Assert.Equal(1032, cardBottom, 1);
     }
+
+    [Fact]
+    public void Calculate_NativeDwmZeroShadowMargin_AlignsWindowDirectlyToEdgeGap()
+    {
+        var workArea = new RectBox(0, 0, 1920, 1040);
+        const double windowW = 328;
+        const double windowH = 500;
+
+        var pos = TrayFlyoutPlacement.Calculate(
+            workArea,
+            anchorXDip: 1890,
+            anchorYDip: 1060,
+            windowW,
+            windowH,
+            shadowMarginDip: 0,
+            edgeGapDip: 8);
+
+        Assert.Equal(1920 - 8 - windowW, pos.Left, 1);
+        Assert.Equal(1040 - 8 - windowH, pos.Top, 1);
+        Assert.Equal(1040 - 16, pos.MaxHeight, 1);
+    }
 }

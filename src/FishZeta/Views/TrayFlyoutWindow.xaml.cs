@@ -28,8 +28,9 @@ internal sealed class BoundToggleButton : ToggleButton
 
 public partial class TrayFlyoutWindow : Window
 {
-    private const double ShadowMarginDip = 10.0;
+    private const double ShadowMarginDip = 0.0;
     private const double EdgeGapDip = 8.0;
+    private const double OuterCornerRadiusDip = 8.0;
 
     private readonly TrayFlyoutViewModel _viewModel;
     private RectBox _currentWorkArea;
@@ -46,6 +47,7 @@ public partial class TrayFlyoutWindow : Window
         _viewModel = viewModel;
         DataContext = _viewModel;
         _viewModel.RequestClose += HideFlyout;
+        ContentHostGrid.SizeChanged += ContentHostGrid_SizeChanged;
     }
 
     public void ShowAtScreenPoint(int cursorScreenX, int cursorScreenY)
@@ -62,6 +64,8 @@ public partial class TrayFlyoutWindow : Window
         if (!IsVisible)
             Show();
 
+        DesktopHostHelper.ApplyFlyoutBackdrop(this);
+        UpdateContentClip();
         PlayEntranceAnimation();
 
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -71,13 +75,19 @@ public partial class TrayFlyoutWindow : Window
         Activate();
         Focus();
 
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RepositionToAnchor);
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            RepositionToAnchor();
+            UpdateContentClip();
+            DesktopHostHelper.ApplyFlyoutBackdrop(this);
+        });
     }
 
     public void ForceClose()
     {
         _allowClose = true;
         _viewModel.RequestClose -= HideFlyout;
+        ContentHostGrid.SizeChanged -= ContentHostGrid_SizeChanged;
         Close();
     }
 
@@ -118,14 +128,29 @@ public partial class TrayFlyoutWindow : Window
 
     private void PlayEntranceAnimation()
     {
-        var duration = TimeSpan.FromMilliseconds(130);
+        var duration = TimeSpan.FromMilliseconds(120);
         var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
 
-        var slideAnim = new DoubleAnimation(8.0, 0.0, duration) { EasingFunction = easing };
         var fadeAnim = new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = easing };
+        ContentHostGrid.BeginAnimation(OpacityProperty, fadeAnim);
+    }
 
-        CardSlideTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, slideAnim);
-        RootCard.BeginAnimation(OpacityProperty, fadeAnim);
+    private void ContentHostGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdateContentClip();
+
+    private void UpdateContentClip()
+    {
+        var width = ContentHostGrid.ActualWidth;
+        var height = ContentHostGrid.ActualHeight;
+        if (width <= 0 || height <= 0)
+            return;
+
+        var geometry = new System.Windows.Media.RectangleGeometry(
+            new Rect(0, 0, width, height),
+            OuterCornerRadiusDip,
+            OuterCornerRadiusDip);
+        geometry.Freeze();
+        ContentHostGrid.Clip = geometry;
     }
 
     private void Window_SourceInitialized(object? sender, EventArgs e)
@@ -138,6 +163,14 @@ public partial class TrayFlyoutWindow : Window
         var exStyle = PInvoke.GetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
         exStyle |= (nint)WINDOW_EX_STYLE.WS_EX_TOOLWINDOW;
         PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, exStyle);
+
+        DesktopHostHelper.ApplyFlyoutBackdrop(this);
+    }
+
+    private void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        UpdateContentClip();
+        DesktopHostHelper.ApplyFlyoutBackdrop(this);
     }
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e)

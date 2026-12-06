@@ -4,10 +4,9 @@
         xmlns:views="clr-namespace:FishZeta.Views"
         xmlns:res="clr-namespace:FishZeta.Resources"
         Title="{x:Static res:Strings.Tray_WindowTitle}"
-        Width="348"
+        Width="328"
         SizeToContent="Height"
         WindowStyle="None"
-        AllowsTransparency="True"
         Background="Transparent"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -17,17 +16,26 @@
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType"
         SourceInitialized="Window_SourceInitialized"
+        Loaded="Window_Loaded"
         SizeChanged="Window_SizeChanged"
         Deactivated="Window_Deactivated"
         PreviewKeyDown="Window_PreviewKeyDown"
         Closing="Window_Closing">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0"
+                      CornerRadius="0"
+                      GlassFrameThickness="-1"
+                      ResizeBorderThickness="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
 
         <!-- Fluent Flyout Section Card -->
         <Style x:Key="FlyoutSectionStyle" TargetType="Border">
-            <Setter Property="Background" Value="#1A2130" />
+            <Setter Property="Background" Value="#B81A2130" />
             <Setter Property="BorderBrush" Value="#1EFFFFFF" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
@@ -43,7 +51,7 @@
 
         <!-- Quick Search Pill Button -->
         <Style x:Key="SearchPillButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#1D2434" />
+            <Setter Property="Background" Value="#CC1D2434" />
             <Setter Property="BorderBrush" Value="#2D3A50" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="#E2E8F0" />
@@ -76,7 +84,7 @@
 
         <!-- Quick Tile Toggle (BoundToggleButton avoids local IsChecked drift) -->
         <Style x:Key="QuickTileToggleStyle" TargetType="{x:Type views:BoundToggleButton}">
-            <Setter Property="Background" Value="#1B2231" />
+            <Setter Property="Background" Value="#C41B2231" />
             <Setter Property="BorderBrush" Value="#283347" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="#CBD5E1" />
@@ -126,7 +134,7 @@
 
         <!-- Quick Tile One-Shot Action Button -->
         <Style x:Key="QuickTileActionStyle" TargetType="Button">
-            <Setter Property="Background" Value="#1B2231" />
+            <Setter Property="Background" Value="#C41B2231" />
             <Setter Property="BorderBrush" Value="#283347" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="#E2E8F0" />
@@ -185,6 +193,9 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#10FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -313,6 +324,9 @@
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#10FFFFFF" />
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -346,38 +360,21 @@
         </Style>
     </Window.Resources>
 
-    <!-- 10px shadow margin around 328px visible card -->
-    <Grid Margin="10">
-        <Border x:Name="RootCard"
-                Background="#F5141923"
-                BorderBrush="#2EFFFFFF"
-                BorderThickness="1"
-                CornerRadius="12"
-                ClipToBounds="True">
-            <Border.Effect>
-                <DropShadowEffect BlurRadius="18"
-                                  ShadowDepth="4"
-                                  Direction="270"
-                                  Color="#000000"
-                                  Opacity="0.68" />
-            </Border.Effect>
-            <Border.RenderTransform>
-                <TranslateTransform x:Name="CardSlideTransform" X="0" Y="0" />
-            </Border.RenderTransform>
+    <Grid>
+        <!-- Clipped content surface matching DWM DWMWCP_ROUND (8px) 1:1 to prevent header/footer corner bleed -->
+        <Grid x:Name="ContentHostGrid" Background="#DC141923">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <!-- 1. Pinned Header -->
-                <Border Grid.Row="0"
-                        Background="#18202F"
-                        BorderBrush="#18FFFFFF"
-                        BorderThickness="0,0,0,1"
-                        Padding="12,10">
+            <!-- 1. Pinned Header -->
+            <Border Grid.Row="0"
+                    Background="#B818202F"
+                    BorderBrush="#18FFFFFF"
+                    BorderThickness="0,0,0,1"
+                    Padding="12,10">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -980,7 +977,7 @@
 
                 <!-- 3. Pinned Footer Bar -->
                 <Border Grid.Row="2"
-                        Background="#111621"
+                        Background="#C4111621"
                         BorderBrush="#18FFFFFF"
                         BorderThickness="0,1,0,0"
                         Padding="8,6">
@@ -1025,7 +1022,15 @@
                         </Button>
                     </Grid>
                 </Border>
-            </Grid>
-        </Border>
+        </Grid>
+
+        <!-- Outer Border Overlay (crisp 1px Fluent rim matching DWMWCP_ROUND without corner bleed) -->
+        <Border x:Name="OuterBorder"
+                CornerRadius="8"
+                Background="Transparent"
+                BorderBrush="#2EFFFFFF"
+                BorderThickness="1"
+                IsHitTestVisible="False"
+                SnapsToDevicePixels="True" />
     </Grid>
 </Window>
