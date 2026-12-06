@@ -7,6 +7,7 @@
         Height="500"
         MinWidth="620"
         MinHeight="420"
+        WindowStyle="None"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource SurfaceWindowBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
@@ -140,5 +141,12 @@
             <Button Grid.Column="1" Content="{x:Static res:Strings.Common_Close}" Width="84" Style="{StaticResource FluentSecondaryButtonStyle}" IsCancel="True" />
         </Grid>
         </Grid>
+        <!-- 1px Outer Rim (Windows 10 compatibility & crisp Mica edge) -->
+        <Border Grid.RowSpan="2"
+                BorderBrush="{DynamicResource OuterRimBorderBrush}"
+                BorderThickness="1"
+                Background="Transparent"
+                IsHitTestVisible="False"
+                SnapsToDevicePixels="True" />
     </Grid>
 </Window>

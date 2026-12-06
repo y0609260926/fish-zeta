@@ -25,6 +25,7 @@ public partial class FenceSettingsDialog : Window
     public FenceCornerStyle ResultCornerStyle => _vm.CornerStyle;
     public bool ResultCenterIconsHorizontally => _vm.CenterIconsHorizontally;
     public bool ResultHoverPeekEnabled => _vm.HoverPeekEnabled;
+    public bool ResultFollowSystemTheme => _vm.FollowSystemTheme;
     public string ResultPortalPath => _vm.PortalPath;
     public bool ApplyAppearanceToAll => _vm.ApplyAppearanceToAll;
 

@@ -1,12 +1,14 @@
 <Window x:Class="FishZeta.Views.FenceSettingsDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:FishZeta.Views"
         xmlns:res="clr-namespace:FishZeta.Resources"
         Title="{x:Static res:Strings.FenceSettings_WindowTitle}"
         Width="540"
         SizeToContent="Height"
         MaxHeight="760"
         WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
         ResizeMode="NoResize"
         Background="{DynamicResource SurfaceWindowBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
@@ -142,7 +144,9 @@
                                 <!-- Icon View Preview -->
                                 <StackPanel Orientation="Horizontal"
                                             HorizontalAlignment="Center"
-                                            VerticalAlignment="Center">
+                                            VerticalAlignment="Center"
+                                            views:FluentMotion.AnimateOnVisible="True"
+                                            views:FluentMotion.SlideOffsetY="4">
                                     <StackPanel.Style>
                                         <Style TargetType="StackPanel">
                                             <Setter Property="Visibility" Value="Visible" />
@@ -175,6 +179,8 @@
 
                                 <!-- List View Preview -->
                                 <StackPanel Visibility="{Binding IsListView, Converter={StaticResource BoolToVis}}"
+                                            views:FluentMotion.AnimateOnVisible="True"
+                                            views:FluentMotion.SlideOffsetY="4"
                                             VerticalAlignment="Center">
                                     <Border CornerRadius="4" Background="{DynamicResource AccentSubtleFillBrush}" BorderBrush="{DynamicResource AccentSubtleBorderBrush}" BorderThickness="1" Padding="6,4" Margin="0,0,0,4">
                                         <Grid>
@@ -337,6 +343,11 @@
                     <StackPanel>
                         <TextBlock Text="{x:Static res:Strings.FenceSettings_SectionAppearance}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
 
+                        <CheckBox Content="{x:Static res:Strings.FenceSettings_CheckFollowSystemTheme}"
+                                  IsChecked="{Binding FollowSystemTheme, Mode=TwoWay}"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  Margin="0,0,0,10" />
+
                         <TextBlock Text="{x:Static res:Strings.FenceSettings_LabelPresets}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,6" />
                         <WrapPanel x:Name="ColorPresetPanel" Orientation="Horizontal" />
 
@@ -472,5 +483,12 @@
                 </StackPanel>
             </Grid>
         </Border>
+        <!-- 1px Outer Rim (Windows 10 compatibility & crisp Mica edge) -->
+        <Border Grid.RowSpan="3"
+                BorderBrush="{DynamicResource OuterRimBorderBrush}"
+                BorderThickness="1"
+                Background="Transparent"
+                IsHitTestVisible="False"
+                SnapsToDevicePixels="True" />
     </Grid>
 </Window>

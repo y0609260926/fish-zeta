@@ -376,6 +376,8 @@ public sealed class FenceManager :
         }
 
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        if (ThemeService.Current is not null)
+            ThemeService.Current.ThemeChanged += OnThemeChanged;
 
         _currentTopologySignature = MonitorHelper.GetMonitorTopologySignature();
         if (Config.EnableMonitorProfiles)
@@ -1381,7 +1383,8 @@ public sealed class FenceManager :
                 dialog.ResultPortalPath,
                 dialog.ResultViewMode,
                 dialog.ResultCornerStyle,
-                dialog.ResultCenterIconsHorizontally);
+                dialog.ResultCenterIconsHorizontally,
+                dialog.ResultFollowSystemTheme);
             window.ViewModel.HoverPeekEnabled = dialog.ResultHoverPeekEnabled;
 
             if (dialog.ApplyAppearanceToAll)
@@ -1396,7 +1399,8 @@ public sealed class FenceManager :
                         dialog.ResultOpacity,
                         dialog.ResultEnableBlur,
                         dialog.ResultCornerStyle,
-                        dialog.ResultCenterIconsHorizontally);
+                        dialog.ResultCenterIconsHorizontally,
+                        dialog.ResultFollowSystemTheme);
                 }
             }
 
@@ -1704,6 +1708,15 @@ public sealed class FenceManager :
         }
     }
 
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (_disposed)
+            return;
+
+        foreach (var win in _windows)
+            win.ViewModel.RefreshSystemTheme();
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -1711,6 +1724,8 @@ public sealed class FenceManager :
         _disposed = true;
 
         _messenger.UnregisterAll(this);
+        if (ThemeService.Current is not null)
+            ThemeService.Current.ThemeChanged -= OnThemeChanged;
         if (_updateService is not null)
             _updateService.StateChanged -= OnUpdateStateChanged;
         _updateCheckCts.Cancel();

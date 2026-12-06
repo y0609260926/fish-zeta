@@ -99,7 +99,56 @@ public sealed partial class FenceSettingsDialogViewModel : ObservableValidator
     private bool _enableBlur = true;
 
     [ObservableProperty]
+    private bool _followSystemTheme = true;
+
+    [ObservableProperty]
     private bool _applyAppearanceToAll;
+
+    private bool _applyingSystemTheme;
+
+    partial void OnFollowSystemThemeChanged(bool value)
+    {
+        if (!value)
+            return;
+
+        _applyingSystemTheme = true;
+        try
+        {
+            var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
+            BackgroundHex = bg;
+            HeaderHex = header;
+            TextHex = text;
+            BorderHex = border;
+        }
+        finally
+        {
+            _applyingSystemTheme = false;
+        }
+    }
+
+    partial void OnBackgroundHexChanged(string value)
+    {
+        if (!_applyingSystemTheme)
+            FollowSystemTheme = false;
+    }
+
+    partial void OnHeaderHexChanged(string value)
+    {
+        if (!_applyingSystemTheme)
+            FollowSystemTheme = false;
+    }
+
+    partial void OnTextHexChanged(string value)
+    {
+        if (!_applyingSystemTheme)
+            FollowSystemTheme = false;
+    }
+
+    partial void OnBorderHexChanged(string value)
+    {
+        if (!_applyingSystemTheme)
+            FollowSystemTheme = false;
+    }
 
     public bool IsListView
     {
@@ -166,10 +215,22 @@ public sealed partial class FenceSettingsDialogViewModel : ObservableValidator
         IsPortal = vm.IsPortal;
         _title = vm.Title;
         _portalPath = vm.PortalPath;
-        _backgroundHex = vm.Model.BackgroundHex;
-        _headerHex = vm.Model.HeaderHex;
-        _textHex = vm.Model.TextHex;
-        _borderHex = vm.Model.BorderHex;
+        _followSystemTheme = vm.FollowSystemTheme;
+        if (_followSystemTheme)
+        {
+            var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
+            _backgroundHex = bg;
+            _headerHex = header;
+            _textHex = text;
+            _borderHex = border;
+        }
+        else
+        {
+            _backgroundHex = vm.Model.BackgroundHex;
+            _headerHex = vm.Model.HeaderHex;
+            _textHex = vm.Model.TextHex;
+            _borderHex = vm.Model.BorderHex;
+        }
         _opacity = vm.FenceOpacity;
         _iconSize = vm.IconSize;
         _viewMode = vm.ViewMode;
@@ -211,6 +272,7 @@ public sealed partial class FenceSettingsDialogViewModel : ObservableValidator
         if (preset is null)
             return;
 
+        FollowSystemTheme = false;
         BackgroundHex = preset.BgHex;
         HeaderHex = preset.HeaderHex;
         TextHex = preset.TextHex;

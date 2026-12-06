@@ -1,15 +1,21 @@
 <Window x:Class="FishZeta.Views.RulesWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:FishZeta.Views"
         xmlns:res="clr-namespace:FishZeta.Resources"
         Title="{x:Static res:Strings.Rules_WindowTitle}"
         Width="860"
-        Height="740"
+        Height="660"
         MinWidth="740"
-        MinHeight="600"
+        MinHeight="540"
+        WindowStyle="None"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource SurfaceWindowBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
         SourceInitialized="Window_SourceInitialized">
 
     <WindowChrome.WindowChrome>
@@ -20,273 +26,360 @@
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <Style x:Key="SettingsRowDivider" TargetType="Border">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource DividerStrokeBrush}" />
+            <Setter Property="Margin" Value="0,10" />
+        </Style>
+    </Window.Resources>
+
     <Grid>
-        <Grid.Style>
-            <Style TargetType="Grid">
-                <Setter Property="Margin" Value="0" />
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
-                        <Setter Property="Margin" Value="7" />
-                    </DataTrigger>
-                </Style.Triggers>
-            </Style>
-        </Grid.Style>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="34" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+        <Grid>
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Setter Property="Margin" Value="0" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                            <Setter Property="Margin" Value="7" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="34" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-        <!-- Custom Seamless Title Bar -->
-        <Grid Grid.Row="0">
-            <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                       FontSize="12"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
-                       VerticalAlignment="Center"
-                       Margin="20,0,150,0"
-                       TextTrimming="CharacterEllipsis" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-                <Button Style="{StaticResource FluentCaptionButtonStyle}"
-                        Content="&#xE921;"
-                        Click="MinimizeButton_Click" />
-                <Button Style="{StaticResource FluentCaptionButtonStyle}"
-                        Click="MaximizeRestoreButton_Click">
-                    <Button.Content>
-                        <TextBlock FontFamily="{StaticResource FluentIconFont}" FontSize="10">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Text" Value="&#xE922;" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
-                                            <Setter Property="Text" Value="&#xE923;" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                    </Button.Content>
-                </Button>
-                <Button Style="{StaticResource FluentCaptionCloseButtonStyle}"
-                        Content="&#xE8BB;"
-                        ToolTip="{x:Static res:Strings.Common_Close}"
-                        Click="CloseButton_Click" />
-            </StackPanel>
-        </Grid>
+            <!-- Custom Seamless Title Bar -->
+            <Grid Grid.Row="0">
+                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"
+                           Margin="20,0,150,0"
+                           TextTrimming="CharacterEllipsis" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <Button Style="{StaticResource FluentCaptionButtonStyle}"
+                            Content="&#xE921;"
+                            Click="MinimizeButton_Click" />
+                    <Button Style="{StaticResource FluentCaptionButtonStyle}"
+                            Click="MaximizeRestoreButton_Click">
+                        <Button.Content>
+                            <TextBlock FontFamily="{StaticResource FluentIconFont}" FontSize="10">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="&#xE922;" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                                                <Setter Property="Text" Value="&#xE923;" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Button.Content>
+                    </Button>
+                    <Button Style="{StaticResource FluentCaptionCloseButtonStyle}"
+                            Content="&#xE8BB;"
+                            ToolTip="{x:Static res:Strings.Common_Close}"
+                            Click="CloseButton_Click" />
+                </StackPanel>
+            </Grid>
 
-        <Grid Grid.Row="1" Margin="20,8,20,18">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+            <!-- Main Workspace -->
+            <Grid Grid.Row="1" Margin="20,8,20,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-        <!-- Header & Actions -->
-        <Grid Grid.Row="0" Margin="0,0,0,14">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{x:Static res:Strings.Rules_HeaderTitle}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                <TextBlock Text="{x:Static res:Strings.Rules_HeaderSubtitle}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button Content="{x:Static res:Strings.Rules_AddRule}" Style="{StaticResource FluentPrimaryButtonStyle}" Margin="0,0,8,0" Command="{Binding AddRuleCommand}" />
-                <Button Content="{x:Static res:Strings.Common_DeleteSelected}" Style="{StaticResource FluentSecondaryButtonStyle}" Margin="0,0,8,0" Command="{Binding DeleteRuleCommand}" />
-                <Button Content="{x:Static res:Strings.Rules_PreviewOrganize}" Style="{StaticResource FluentSecondaryButtonStyle}" Margin="0,0,8,0" Click="PreviewOrganize_Click" />
-                <Button Content="{x:Static res:Strings.Rules_OrganizeNow}" Style="{StaticResource FluentSuccessButtonStyle}" Click="OrganizeNow_Click" />
-            </StackPanel>
-        </Grid>
-
-        <!-- Rules DataGrid inside Fluent Card -->
-        <Border Grid.Row="1"
-                CornerRadius="8"
-                Background="{DynamicResource SurfaceCardBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}"
-                BorderThickness="1"
-                Padding="1"
-                ClipToBounds="True">
-            <DataGrid x:Name="RulesGrid"
-                      ItemsSource="{Binding Rules}"
-                      SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
-                      Style="{StaticResource FluentDataGridStyle}">
-                <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColEnabled}" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="52" />
-                    <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColPriority}" Binding="{Binding Priority, UpdateSourceTrigger=PropertyChanged}" Width="64" />
-                    <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColName}" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="140" />
-                    <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColTargetFence}" Binding="{Binding TargetFenceTitle, UpdateSourceTrigger=PropertyChanged}" Width="110" />
-                    <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColExtensions}" Binding="{Binding Extensions, UpdateSourceTrigger=PropertyChanged}" Width="*" />
-                    <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColNamePattern}" Binding="{Binding NamePattern, UpdateSourceTrigger=PropertyChanged}" Width="120" />
-                    <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColMatchFolders}" Binding="{Binding MatchFolders, UpdateSourceTrigger=PropertyChanged}" Width="74" />
-                    <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColExclude}" Binding="{Binding IsExclude, UpdateSourceTrigger=PropertyChanged}" Width="48" />
-                    <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColFallback}" Binding="{Binding MatchAllFallback, UpdateSourceTrigger=PropertyChanged}" Width="50" />
-                </DataGrid.Columns>
-            </DataGrid>
-        </Border>
-
-        <!-- Global Behavior Settings -->
-        <Border Grid.Row="2"
-                Style="{StaticResource FluentCardStyle}"
-                Margin="0,14,0,0">
-            <StackPanel>
-                <TextBlock Text="{x:Static res:Strings.Rules_SectionGlobal}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
-                <Grid>
+                <!-- Header + Win11 Segmented Tab Switcher -->
+                <Grid Grid.Row="0" Margin="0,0,0,14">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{x:Static res:Strings.Rules_HeaderTitle}" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{x:Static res:Strings.Rules_HeaderSubtitle}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
+                    </StackPanel>
+
+                    <Border Grid.Column="1"
+                            Background="{DynamicResource SurfaceCardSecondaryBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="3"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="RulesTabRadio"
+                                         GroupName="RulesWindowTabs"
+                                         IsChecked="True"
+                                         Style="{StaticResource FluentSegmentedRadioStyle}"
+                                         Padding="14,6"
+                                         Content="{x:Static res:Strings.Rules_TabRules}" />
+                            <RadioButton x:Name="GeneralTabRadio"
+                                         GroupName="RulesWindowTabs"
+                                         Style="{StaticResource FluentSegmentedRadioStyle}"
+                                         Padding="14,6"
+                                         Margin="4,0,0,0"
+                                         Content="{x:Static res:Strings.Rules_TabGeneral}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Tab 1: Auto-Organize Rules -->
+                <Grid Grid.Row="1"
+                      Visibility="{Binding IsChecked, ElementName=RulesTabRadio, Converter={StaticResource BoolToVis}}"
+                      views:FluentMotion.AnimateOnVisible="True"
+                      views:FluentMotion.SlideOffsetY="6">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <CheckBox Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
-                              IsChecked="{Binding HideFencedNativeIcons, Mode=TwoWay}"
-                              Content="{x:Static res:Strings.Rules_CheckHideFencedNative}"
-                              Foreground="{DynamicResource AccentTextBrush}"
-                              Margin="0,0,0,8" />
-
-                    <CheckBox Grid.Row="1" Grid.Column="0"
-                              IsChecked="{Binding TakeOverDesktopIcons, Mode=TwoWay}"
-                              Content="{x:Static res:Strings.Rules_CheckTakeOverDesktop}"
-                              Foreground="{DynamicResource TextSecondaryBrush}"
-                              Margin="0,0,0,8" />
-
-                    <CheckBox Grid.Row="1" Grid.Column="1"
-                              IsChecked="{Binding ShowSystemDesktopIcons, Mode=TwoWay}"
-                              Content="{x:Static res:Strings.Rules_CheckShowSystemIcons}"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
-                              Margin="0,0,0,8" />
-
-                    <CheckBox Grid.Row="2" Grid.Column="0"
-                              IsChecked="{Binding AutoOrganizeEnabled, Mode=TwoWay}"
-                              Content="{x:Static res:Strings.Rules_CheckAutoOrganize}"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
-                              Margin="0,0,0,8" />
-
-                    <CheckBox Grid.Row="2" Grid.Column="1"
-                              IsChecked="{Binding DoubleClickDesktopToHide, Mode=TwoWay}"
-                              Content="{x:Static res:Strings.Rules_CheckDoubleClickHide}"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
-                              Margin="0,0,0,8" />
-
-                    <CheckBox Grid.Row="3" Grid.Column="0"
-                              IsChecked="{Binding RunAtStartup, Mode=TwoWay}"
-                              Content="{x:Static res:Strings.Rules_CheckRunAtStartup}"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
-                              Margin="0,0,0,8" />
-
-                    <CheckBox Grid.Row="3" Grid.Column="1"
-                              IsChecked="{Binding IncludePublicDesktop, Mode=TwoWay}"
-                              Content="{x:Static res:Strings.Rules_CheckIncludePublicDesktop}"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
-                              Margin="0,0,0,8" />
-
-                    <CheckBox Grid.Row="4" Grid.Column="0"
-                              IsChecked="{Binding PauseInFullScreen, Mode=TwoWay}"
-                              Content="{x:Static res:Strings.Rules_CheckPauseInFullScreen}"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
-                              Margin="0,0,0,10" />
-
-                    <CheckBox Grid.Row="4" Grid.Column="1"
-                              IsChecked="{Binding EnableDiskThumbnailCache, Mode=TwoWay}"
-                              Content="{x:Static res:Strings.Rules_CheckEnableDiskCache}"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
-                              Margin="0,0,0,10" />
-
-                    <!-- Right-Click Behavior Selector -->
-                    <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelRightClickMode}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                        <ComboBox Width="360" Padding="8,4" FontSize="12.5" SelectedIndex="{Binding DesktopRightClickModeIndex, Mode=TwoWay}">
-                            <ComboBoxItem Content="{x:Static res:Strings.Rules_RightClickModeFishZeta}" />
-                            <ComboBoxItem Content="{x:Static res:Strings.Rules_RightClickModeNative}" />
-                        </ComboBox>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                        <Button Content="{x:Static res:Strings.Rules_AddRule}" Style="{StaticResource FluentPrimaryButtonStyle}" Margin="0,0,8,0" Command="{Binding AddRuleCommand}" />
+                        <Button Content="{x:Static res:Strings.Common_DeleteSelected}" Style="{StaticResource FluentSecondaryButtonStyle}" Margin="0,0,8,0" Command="{Binding DeleteRuleCommand}" />
+                        <Button Content="{x:Static res:Strings.Rules_PreviewOrganize}" Style="{StaticResource FluentSecondaryButtonStyle}" Margin="0,0,8,0" Click="PreviewOrganize_Click" />
+                        <Button Content="{x:Static res:Strings.Rules_OrganizeNow}" Style="{StaticResource FluentSuccessButtonStyle}" Click="OrganizeNow_Click" />
                     </StackPanel>
 
-                    <StackPanel Grid.Row="6" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelGridSnap}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <TextBox Width="64" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" Text="{Binding GridSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                    </StackPanel>
-
-                    <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelEdgeSnap}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <TextBox Width="64" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" Text="{Binding EdgeSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                    </StackPanel>
-
-                    <!-- Global Hotkeys (Click and press combo to record) -->
-                    <StackPanel Grid.Row="7" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyToggleFences}" Foreground="{DynamicResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
-                        <TextBox Width="150" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleFencesHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                    </StackPanel>
-
-                    <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyQuickSearch}" Foreground="{DynamicResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
-                        <TextBox Width="150" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding QuickSearchHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                    </StackPanel>
-
-                    <StackPanel Grid.Row="8" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyRollUpAll}" Foreground="{DynamicResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
-                        <TextBox Width="150" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleRollUpAllHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                    </StackPanel>
-
-                    <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyToggleLock}" Foreground="{DynamicResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
-                        <TextBox Width="150" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleLockHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                    </StackPanel>
-
-                    <CheckBox Grid.Row="9" Grid.Column="0"
-                              IsChecked="{Binding EnableMonitorProfiles, Mode=TwoWay}"
-                              Content="{x:Static res:Strings.Rules_CheckMonitorProfiles}"
-                              Foreground="{DynamicResource TextPrimaryBrush}" />
-
-                    <CheckBox Grid.Row="9" Grid.Column="1"
-                              IsChecked="{Binding AutoHideOnFocusApp, Mode=TwoWay}"
-                              Content="{x:Static res:Strings.Rules_CheckAutoHideOnFocusApp}"
-                              Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <Border Grid.Row="1"
+                            CornerRadius="8"
+                            Background="{DynamicResource SurfaceCardBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            Padding="1"
+                            ClipToBounds="True">
+                        <DataGrid x:Name="RulesGrid"
+                                  ItemsSource="{Binding Rules}"
+                                  SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
+                                  Style="{StaticResource FluentDataGridStyle}">
+                            <DataGrid.Columns>
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColEnabled}" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="52" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColPriority}" Binding="{Binding Priority, UpdateSourceTrigger=PropertyChanged}" Width="64" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColName}" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="140" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColTargetFence}" Binding="{Binding TargetFenceTitle, UpdateSourceTrigger=PropertyChanged}" Width="110" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColExtensions}" Binding="{Binding Extensions, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColNamePattern}" Binding="{Binding NamePattern, UpdateSourceTrigger=PropertyChanged}" Width="120" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColMatchFolders}" Binding="{Binding MatchFolders, UpdateSourceTrigger=PropertyChanged}" Width="74" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColExclude}" Binding="{Binding IsExclude, UpdateSourceTrigger=PropertyChanged}" Width="48" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColFallback}" Binding="{Binding MatchAllFallback, UpdateSourceTrigger=PropertyChanged}" Width="50" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
                 </Grid>
-            </StackPanel>
-        </Border>
 
-        <!-- Footer Buttons -->
-        <Grid Grid.Row="3" Margin="0,16,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Button Grid.Column="0"
-                    Content="{x:Static res:Strings.Rules_ResetDefaults}"
-                    Style="{StaticResource FluentSecondaryButtonStyle}"
-                    Command="{Binding ResetDefaultsCommand}" />
-            <TextBlock Grid.Column="1"
-                       Text="{Binding ValidationSummary}"
-                       Foreground="{DynamicResource StatusDangerFgBrush}"
-                       FontSize="11.5"
-                       VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis"
-                       Margin="12,0" />
-            <StackPanel Grid.Column="2" Orientation="Horizontal">
-                <Button Content="{x:Static res:Strings.Common_Cancel}"
-                        Width="82"
-                        Margin="0,0,10,0"
-                        Style="{StaticResource FluentSecondaryButtonStyle}"
-                        IsCancel="True" />
-                <Button Content="{x:Static res:Strings.Rules_SaveAndApply}"
-                        Width="104"
-                        Style="{StaticResource FluentPrimaryButtonStyle}"
-                        IsEnabled="{Binding CanSave}"
-                        IsDefault="True"
-                        Click="Save_Click" />
-            </StackPanel>
+                <!-- Tab 2: General & Hotkeys (Win11 SettingsCard Groups) -->
+                <ScrollViewer Grid.Row="1"
+                              Visibility="{Binding IsChecked, ElementName=GeneralTabRadio, Converter={StaticResource BoolToVis}}"
+                              views:FluentMotion.AnimateOnVisible="True"
+                              views:FluentMotion.SlideOffsetY="6"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled"
+                              Focusable="False">
+                    <ScrollViewer.Resources>
+                        <Style TargetType="ScrollBar" BasedOn="{StaticResource FenceSlimScrollBar}" />
+                    </ScrollViewer.Resources>
+
+                    <StackPanel Margin="0,0,6,4">
+                        <!-- Card 1: Desktop Interaction & Layout -->
+                        <Border Style="{StaticResource FluentCardStyle}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="{x:Static res:Strings.Rules_SectionDesktop}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding HideFencedNativeIcons, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckHideFencedNative}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding TakeOverDesktopIcons, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckTakeOverDesktop}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding ShowSystemDesktopIcons, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckShowSystemIcons}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding AutoOrganizeEnabled, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckAutoOrganize}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding DoubleClickDesktopToHide, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckDoubleClickHide}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelRightClickMode}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Column="1" Width="320" Padding="8,4" FontSize="12.5" SelectedIndex="{Binding DesktopRightClickModeIndex, Mode=TwoWay}">
+                                        <ComboBoxItem Content="{x:Static res:Strings.Rules_RightClickModeFishZeta}" />
+                                        <ComboBoxItem Content="{x:Static res:Strings.Rules_RightClickModeNative}" />
+                                    </ComboBox>
+                                </Grid>
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Static res:Strings.Rules_LabelGridSnap}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <TextBox Width="72" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" Text="{Binding GridSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Static res:Strings.Rules_LabelEdgeSnap}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <TextBox Width="72" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" Text="{Binding EdgeSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Card 2: Global Hotkeys -->
+                        <Border Style="{StaticResource FluentCardStyle}" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="{x:Static res:Strings.Rules_SectionHotkeys}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="10" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <Grid Grid.Row="0" Grid.Column="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyToggleFences}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleFencesHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                    </Grid>
+
+                                    <Grid Grid.Row="0" Grid.Column="2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyQuickSearch}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding QuickSearchHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                    </Grid>
+
+                                    <Grid Grid.Row="2" Grid.Column="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyRollUpAll}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleRollUpAllHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                    </Grid>
+
+                                    <Grid Grid.Row="2" Grid.Column="2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyToggleLock}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleLockHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                    </Grid>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Card 3: System & Performance -->
+                        <Border Style="{StaticResource FluentCardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="{x:Static res:Strings.Rules_SectionSystem}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,12" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding RunAtStartup, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckRunAtStartup}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding IncludePublicDesktop, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckIncludePublicDesktop}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding PauseInFullScreen, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckPauseInFullScreen}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding EnableDiskThumbnailCache, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckEnableDiskCache}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding EnableMonitorProfiles, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckMonitorProfiles}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding AutoHideOnFocusApp, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckAutoHideOnFocusApp}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Footer Buttons -->
+                <Grid Grid.Row="2" Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0"
+                            Content="{x:Static res:Strings.Rules_ResetDefaults}"
+                            Style="{StaticResource FluentSecondaryButtonStyle}"
+                            Command="{Binding ResetDefaultsCommand}" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding ValidationSummary}"
+                               Foreground="{DynamicResource StatusDangerFgBrush}"
+                               FontSize="11.5"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="12,0" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                        <Button Content="{x:Static res:Strings.Common_Cancel}"
+                                Width="82"
+                                Margin="0,0,10,0"
+                                Style="{StaticResource FluentSecondaryButtonStyle}"
+                                IsCancel="True" />
+                        <Button Content="{x:Static res:Strings.Rules_SaveAndApply}"
+                                Width="104"
+                                Style="{StaticResource FluentPrimaryButtonStyle}"
+                                IsEnabled="{Binding CanSave}"
+                                IsDefault="True"
+                                Click="Save_Click" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
         </Grid>
-        </Grid>
+
+        <!-- 1px Outer Rim (Windows 10 compatibility & crisp Mica edge) -->
+        <Border BorderBrush="{DynamicResource OuterRimBorderBrush}"
+                BorderThickness="1"
+                Background="Transparent"
+                IsHitTestVisible="False"
+                SnapsToDevicePixels="True" />
     </Grid>
 </Window>

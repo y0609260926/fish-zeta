@@ -8,6 +8,7 @@
         SizeToContent="Height"
         MinHeight="440"
         MaxHeight="740"
+        WindowStyle="None"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource SurfaceWindowBrush}"
@@ -651,5 +652,12 @@
                 </StackPanel>
             </Grid>
         </Border>
+        <!-- 1px Outer Rim (Windows 10 compatibility & crisp Mica edge) -->
+        <Border Grid.RowSpan="3"
+                BorderBrush="{DynamicResource OuterRimBorderBrush}"
+                BorderThickness="1"
+                Background="Transparent"
+                IsHitTestVisible="False"
+                SnapsToDevicePixels="True" />
     </Grid>
 </Window>

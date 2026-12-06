@@ -1335,4 +1335,22 @@
   <data name="Tray_UpdateAvailableTooltipFormat" xml:space="preserve">
     <value>发现新版本 v{0}，点击查看更新</value>
   </data>
+  <data name="FenceSettings_CheckFollowSystemTheme" xml:space="preserve">
+    <value>跟随 Windows 深浅主题自动切换外观</value>
+  </data>
+  <data name="Rules_TabRules" xml:space="preserve">
+    <value>自动整理规则</value>
+  </data>
+  <data name="Rules_TabGeneral" xml:space="preserve">
+    <value>常规与快捷键</value>
+  </data>
+  <data name="Rules_SectionDesktop" xml:space="preserve">
+    <value>桌面交互与布局</value>
+  </data>
+  <data name="Rules_SectionHotkeys" xml:space="preserve">
+    <value>全局快捷键</value>
+  </data>
+  <data name="Rules_SectionSystem" xml:space="preserve">
+    <value>系统与性能</value>
+  </data>
 </root>

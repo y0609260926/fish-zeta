@@ -167,7 +167,17 @@
                                TextWrapping="Wrap"
                                MaxHeight="34"
                                TextTrimming="CharacterEllipsis"
-                               HorizontalAlignment="Center" />
+                               HorizontalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Data.UseIconTextShadow, Source={StaticResource VmProxy}}" Value="True">
+                                        <Setter Property="Effect" Value="{StaticResource IconTextShadow}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
             </Border>
         </DataTemplate>

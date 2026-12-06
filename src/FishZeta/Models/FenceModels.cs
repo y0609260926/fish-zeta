@@ -114,6 +114,7 @@ public sealed class FenceModel
     public bool IsRolledUp { get; set; }
     public bool HoverPeekEnabled { get; set; } = true;
 
+    public bool FollowSystemTheme { get; set; } = true;
     public string BackgroundHex { get; set; } = "#202020";
     public string HeaderHex { get; set; } = "#272727";
     public string TextHex { get; set; } = "#FFFFFF";

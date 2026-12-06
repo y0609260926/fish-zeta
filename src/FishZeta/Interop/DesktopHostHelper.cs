@@ -153,6 +153,9 @@ public static unsafe class DesktopHostHelper
         var darkMode = ThemeService.IsCurrentLightTheme ? 0 : 1;
         PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(int));
 
+        var cornerPref = DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_ROUND;
+        PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPref, sizeof(DWM_WINDOW_CORNER_PREFERENCE));
+
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
         {
             var source = HwndSource.FromHwnd(rawHwnd);
@@ -160,6 +163,15 @@ public static unsafe class DesktopHostHelper
                 source.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
 
             window.Background = System.Windows.Media.Brushes.Transparent;
+
+            var margins = new Windows.Win32.UI.Controls.MARGINS
+            {
+                cxLeftWidth = -1,
+                cxRightWidth = -1,
+                cyTopHeight = -1,
+                cyBottomHeight = -1
+            };
+            PInvoke.DwmExtendFrameIntoClientArea(hwnd, &margins);
 
             var backdrop = DWM_SYSTEMBACKDROP_TYPE.DWMSBT_MAINWINDOW;
             PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(DWM_SYSTEMBACKDROP_TYPE));

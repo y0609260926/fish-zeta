@@ -89,8 +89,8 @@
             <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeDefaultBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="Height" Value="56" />
-            <Setter Property="Margin" Value="3" />
+            <Setter Property="Height" Value="50" />
+            <Setter Property="Margin" Value="2.5" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -103,7 +103,11 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
-                                Padding="10,8">
+                                Padding="9,6"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="TileScale" ScaleX="1" ScaleY="1" />
+                            </Border.RenderTransform>
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -125,7 +129,22 @@
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
                             </MultiTrigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="0.97" Duration="0:0:0.07" />
+                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="0.97" Duration="0:0:0.07" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.10" />
+                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.10" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -139,8 +158,8 @@
             <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeDefaultBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="Height" Value="56" />
-            <Setter Property="Margin" Value="3" />
+            <Setter Property="Height" Value="50" />
+            <Setter Property="Margin" Value="2.5" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -153,7 +172,11 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
-                                Padding="10,8">
+                                Padding="9,6"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="ActionTileScale" ScaleX="1" ScaleY="1" />
+                            </Border.RenderTransform>
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -163,6 +186,22 @@
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillTertiaryBrush}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ActionTileScale" Storyboard.TargetProperty="ScaleX" To="0.97" Duration="0:0:0.07" />
+                                            <DoubleAnimation Storyboard.TargetName="ActionTileScale" Storyboard.TargetProperty="ScaleY" To="0.97" Duration="0:0:0.07" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ActionTileScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.10" />
+                                            <DoubleAnimation Storyboard.TargetName="ActionTileScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.10" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -174,7 +213,7 @@
         <Style x:Key="FlyoutRowButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="Padding" Value="9,7" />
+            <Setter Property="Padding" Value="8,5.5" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -288,7 +327,7 @@
             <Border Grid.Row="0"
                     BorderBrush="{DynamicResource DividerStrokeBrush}"
                     BorderThickness="0,0,0,1"
-                    Padding="14,11">
+                    Padding="12,8">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -338,7 +377,7 @@
                     <Style TargetType="ScrollBar" BasedOn="{StaticResource FenceSlimScrollBar}" />
                 </ScrollViewer.Resources>
 
-                <StackPanel Margin="10,10,10,8">
+                <StackPanel Margin="9,8,9,6">
                     <!-- Quick Search Bar -->
                     <Button Style="{StaticResource SearchPillButtonStyle}"
                             Command="{Binding OpenQuickSearchCommand}">
@@ -490,7 +529,7 @@
                     </UniformGrid>
 
                     <!-- Primary Actions Card -->
-                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,8,0,0">
+                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,6,0,0">
                         <StackPanel>
                             <Button Style="{StaticResource FlyoutRowButtonStyle}"
                                     Command="{Binding CreateVirtualFenceCommand}">
@@ -630,9 +669,9 @@
                     </Border>
 
                     <!-- Preferences Card -->
-                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,8,0,0" Padding="10,6">
+                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,6,0,0" Padding="9,4">
                         <StackPanel>
-                            <Grid Margin="0,4">
+                            <Grid Margin="0,2.5">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -703,7 +742,7 @@
                     </Border>
 
                     <!-- Collapsible Maintenance Tools Card -->
-                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,8,0,0">
+                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,6,0,0">
                         <StackPanel>
                             <Button Style="{StaticResource FlyoutRowButtonStyle}"
                                     Command="{Binding ToggleToolsExpandedCommand}">

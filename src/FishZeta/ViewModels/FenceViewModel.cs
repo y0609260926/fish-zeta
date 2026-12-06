@@ -380,6 +380,10 @@ public sealed partial class FenceViewModel : ObservableObject
     public System.Windows.Media.Brush HeaderBrush => _headerBrush;
     public System.Windows.Media.Brush TextBrush => _textBrush;
     public System.Windows.Media.Brush FenceBorderBrush => _borderBrush;
+    public bool FollowSystemTheme => Model.FollowSystemTheme;
+    public bool UseIconTextShadow => _useIconTextShadow;
+
+    private bool _useIconTextShadow;
 
     public FenceViewModel(
         FenceModel model,
@@ -1468,6 +1472,19 @@ public sealed partial class FenceViewModel : ObservableObject
     [RelayCommand]
     public void ToggleRollUp() => IsRolledUp = !IsRolledUp;
 
+    public void RefreshSystemTheme()
+    {
+        if (!Model.FollowSystemTheme)
+            return;
+
+        RebuildBrushes();
+        OnPropertyChanged(nameof(BackgroundBrush));
+        OnPropertyChanged(nameof(HeaderBrush));
+        OnPropertyChanged(nameof(TextBrush));
+        OnPropertyChanged(nameof(FenceBorderBrush));
+        OnPropertyChanged(nameof(UseIconTextShadow));
+    }
+
     public void ApplyAppearance(
         string backgroundHex,
         string headerHex,
@@ -1476,13 +1493,16 @@ public sealed partial class FenceViewModel : ObservableObject
         double opacity,
         bool enableBlur,
         FenceCornerStyle? cornerStyle = null,
-        bool? centerIconsHorizontally = null)
+        bool? centerIconsHorizontally = null,
+        bool? followSystemTheme = null)
     {
         var blurChanged = Model.EnableBlur != enableBlur;
         var resolvedCorner = cornerStyle ?? Model.CornerStyle;
         var cornerChanged = Model.CornerStyle != resolvedCorner;
         var resolvedCenterIcons = centerIconsHorizontally ?? Model.CenterIconsHorizontally;
+        var resolvedFollowSystem = followSystemTheme ?? Model.FollowSystemTheme;
 
+        Model.FollowSystemTheme = resolvedFollowSystem;
         Model.BackgroundHex = backgroundHex;
         Model.HeaderHex = headerHex;
         Model.TextHex = textHex;
@@ -1493,6 +1513,7 @@ public sealed partial class FenceViewModel : ObservableObject
         Model.CenterIconsHorizontally = resolvedCenterIcons;
         RebuildBrushes();
 
+        OnPropertyChanged(nameof(FollowSystemTheme));
         OnPropertyChanged(nameof(FenceOpacity));
         OnPropertyChanged(nameof(EnableBlur));
         OnPropertyChanged(nameof(CornerStyle));
@@ -1503,6 +1524,7 @@ public sealed partial class FenceViewModel : ObservableObject
         OnPropertyChanged(nameof(HeaderBrush));
         OnPropertyChanged(nameof(TextBrush));
         OnPropertyChanged(nameof(FenceBorderBrush));
+        OnPropertyChanged(nameof(UseIconTextShadow));
 
         if (blurChanged)
             BlurChanged?.Invoke(enableBlur);
@@ -1524,7 +1546,8 @@ public sealed partial class FenceViewModel : ObservableObject
         string? portalPath,
         FenceViewMode viewMode,
         FenceCornerStyle? cornerStyle = null,
-        bool? centerIconsHorizontally = null)
+        bool? centerIconsHorizontally = null,
+        bool? followSystemTheme = null)
     {
         Model.Title = string.IsNullOrWhiteSpace(title) ? Strings.Fence_Untitled : title.Trim();
         var clampedIcon = Math.Clamp(iconSize, 24, 64);
@@ -1566,7 +1589,7 @@ public sealed partial class FenceViewModel : ObservableObject
                 item.UpdateIconResolution(clampedIcon > 48);
         }
 
-        ApplyAppearance(backgroundHex, headerHex, textHex, borderHex, opacity, enableBlur, cornerStyle, centerIconsHorizontally);
+        ApplyAppearance(backgroundHex, headerHex, textHex, borderHex, opacity, enableBlur, cornerStyle, centerIconsHorizontally, followSystemTheme);
 
         if (IsPortal && portalPathChanged)
             ReloadItemsAsync().SafeFireAndForget(_logger, "ReloadPortalAfterSettings");
@@ -1576,16 +1599,25 @@ public sealed partial class FenceViewModel : ObservableObject
 
     private void RebuildBrushes()
     {
+        var (_, _, textHex, borderHex) = GetEffectivePalette();
         RebuildTintBrushes();
-        _textBrush = BrushHelper.CreateSolidBrush(Model.TextHex, System.Windows.Media.Color.FromRgb(241, 245, 249));
-        _borderBrush = BrushHelper.CreateSolidBrush(Model.BorderHex, System.Windows.Media.Color.FromArgb(64, 255, 255, 255));
+        var textColor = BrushHelper.ParseColor(textHex, System.Windows.Media.Color.FromRgb(255, 255, 255));
+        _textBrush = BrushHelper.CreateFrozenBrush(textColor);
+        _borderBrush = BrushHelper.CreateSolidBrush(borderHex, System.Windows.Media.Color.FromArgb(31, 255, 255, 255));
+        _useIconTextShadow = FenceOpacity < 0.68 && (0.299 * textColor.R + 0.587 * textColor.G + 0.114 * textColor.B) > 150;
     }
 
     private void RebuildTintBrushes()
     {
-        _backgroundBrush = BrushHelper.CreateTintedBrush(Model.BackgroundHex, FenceOpacity);
-        _headerBrush = BrushHelper.CreateTintedBrush(Model.HeaderHex, Math.Min(1.0, FenceOpacity + 0.10));
+        var (bgHex, headerHex, _, _) = GetEffectivePalette();
+        _backgroundBrush = BrushHelper.CreateTintedBrush(bgHex, FenceOpacity);
+        _headerBrush = BrushHelper.CreateTintedBrush(headerHex, Math.Min(1.0, FenceOpacity + 0.10));
     }
+
+    private (string BgHex, string HeaderHex, string TextHex, string BorderHex) GetEffectivePalette()
+        => Model.FollowSystemTheme
+            ? ThemeService.GetDefaultFenceAppearance()
+            : (Model.BackgroundHex, Model.HeaderHex, Model.TextHex, Model.BorderHex);
 
     private void NotifyConfigChanged()
         => _messenger.Send(new ConfigSaveRequestedMessage());
