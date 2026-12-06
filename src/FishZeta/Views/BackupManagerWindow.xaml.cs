@@ -26,6 +26,15 @@ public partial class BackupManagerWindow : Window
     private void Window_SourceInitialized(object? sender, EventArgs e)
         => DesktopHostHelper.ApplyFluentDialogBackdrop(this);
 
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+        => WindowState = WindowState.Minimized;
+
+    private void MaximizeRestoreButton_Click(object sender, RoutedEventArgs e)
+        => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e)
+        => Close();
+
     private void RestoreSelected_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.SelectedBackup is not { } selected)

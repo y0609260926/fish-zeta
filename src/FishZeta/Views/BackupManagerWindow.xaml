@@ -12,7 +12,67 @@
         Foreground="{DynamicResource TextPrimaryBrush}"
         SourceInitialized="Window_SourceInitialized">
 
-    <Grid Margin="20,18">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="36"
+                      CornerRadius="0"
+                      GlassFrameThickness="-1"
+                      ResizeBorderThickness="6"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Grid>
+        <Grid.Style>
+            <Style TargetType="Grid">
+                <Setter Property="Margin" Value="0" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                        <Setter Property="Margin" Value="7" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Grid.Style>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="34" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Custom Seamless Title Bar -->
+        <Grid Grid.Row="0">
+            <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       VerticalAlignment="Center"
+                       Margin="20,0,150,0"
+                       TextTrimming="CharacterEllipsis" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <Button Style="{StaticResource FluentCaptionButtonStyle}"
+                        Content="&#xE921;"
+                        Click="MinimizeButton_Click" />
+                <Button Style="{StaticResource FluentCaptionButtonStyle}"
+                        Click="MaximizeRestoreButton_Click">
+                    <Button.Content>
+                        <TextBlock FontFamily="{StaticResource FluentIconFont}" FontSize="10">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="&#xE922;" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                                            <Setter Property="Text" Value="&#xE923;" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Button.Content>
+                </Button>
+                <Button Style="{StaticResource FluentCaptionCloseButtonStyle}"
+                        Content="&#xE8BB;"
+                        ToolTip="{x:Static res:Strings.Common_Close}"
+                        Click="CloseButton_Click" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="20,8,20,18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -78,6 +138,7 @@
                 <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
             </StackPanel>
             <Button Grid.Column="1" Content="{x:Static res:Strings.Common_Close}" Width="84" Style="{StaticResource FluentSecondaryButtonStyle}" IsCancel="True" />
+        </Grid>
         </Grid>
     </Grid>
 </Window>

@@ -18,6 +18,14 @@
         SourceInitialized="Window_SourceInitialized"
         KeyDown="Window_KeyDown">
 
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="36"
+                      CornerRadius="0"
+                      GlassFrameThickness="-1"
+                      ResizeBorderThickness="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
 
@@ -91,11 +99,22 @@
 
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="32" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ScrollViewer Grid.Row="0"
+        <!-- Custom Seamless Title Bar -->
+        <Grid Grid.Row="0">
+            <Button Style="{StaticResource FluentCaptionCloseButtonStyle}"
+                    Content="&#xE8BB;"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    ToolTip="{x:Static res:Strings.Common_Close}"
+                    Click="CloseButton_Click" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       Focusable="False">
@@ -103,7 +122,7 @@
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource FenceSlimScrollBar}" />
             </ScrollViewer.Resources>
 
-            <StackPanel Margin="22,20,22,14">
+            <StackPanel Margin="22,4,22,14">
                 <!-- 1. High-Impact Editorial Brand Header -->
                 <Grid Margin="2,2,2,16">
                     <Grid.ColumnDefinitions>
@@ -583,7 +602,7 @@
         </ScrollViewer>
 
         <!-- 5. Pinned Footer -->
-        <Border Grid.Row="1"
+        <Border Grid.Row="2"
                 Background="{DynamicResource FlyoutFooterBrush}"
                 BorderBrush="{DynamicResource DividerStrokeBrush}"
                 BorderThickness="0,1,0,0"

@@ -57,6 +57,9 @@ public partial class FenceSettingsDialog : Window
     private void Window_SourceInitialized(object? sender, EventArgs e)
         => DesktopHostHelper.ApplyFluentDialogBackdrop(this);
 
+    private void CloseButton_Click(object sender, RoutedEventArgs e)
+        => Close();
+
     private void InitPresetButtons()
     {
         ColorPresetPanel.Children.Clear();
