@@ -4,6 +4,8 @@ param(
 
     [string]$BuildVersion = "",
 
+    [string]$TagName = "",
+
     [string]$Repo = "y0609260926/fish-zeta",
 
     [string]$ReleaseNotes = "",
@@ -25,12 +27,12 @@ if ($cleanVersion -notmatch '^\d+\.\d+\.\d+$') {
     throw "Version must follow Major.Minor.Patch format (e.g. 1.0.1). Got: '$Version'"
 }
 
-$tagName = "v$cleanVersion"
+$resolvedTag = if (-not [string]::IsNullOrWhiteSpace($TagName)) { $TagName.Trim() } else { "v$cleanVersion" }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $projectPath = Join-Path $repoRoot "src\FishZeta\FishZeta.csproj"
 $outputRoot = Join-Path $repoRoot "artifacts\release"
 $publishDir = Join-Path $outputRoot "publish-$cleanVersion"
-$assetName = "FishZeta-$tagName-win-x64.zip"
+$assetName = "FishZeta-$resolvedTag-win-x64.zip"
 $zipPath = Join-Path $outputRoot $assetName
 $manifestPath = Join-Path $outputRoot "update-manifest.json"
 $filesManifestPath = Join-Path $outputRoot "files-manifest.json"
@@ -119,11 +121,11 @@ $filesManifest = [ordered]@{
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 [System.IO.File]::WriteAllText($filesManifestPath, ($filesManifest | ConvertTo-Json -Depth 5) + "`n", $utf8NoBom)
 
-$releasePageUrl = "https://github.com/$Repo/releases/tag/$tagName"
+$releasePageUrl = "https://github.com/$Repo/releases/tag/$resolvedTag"
 $baseDownloadPrefix = if (-not [string]::IsNullOrWhiteSpace($DownloadBaseUrl)) {
     $DownloadBaseUrl.TrimEnd('/')
 } else {
-    "https://github.com/$Repo/releases/download/$tagName"
+    "https://github.com/$Repo/releases/download/$resolvedTag"
 }
 $downloadUrl = "$baseDownloadPrefix/$assetName"
 
@@ -225,7 +227,7 @@ if ([string]::IsNullOrWhiteSpace($notesText) -and -not [string]::IsNullOrWhiteSp
     $notesText = Get-Content -Path $ReleaseNotesFile -Raw -Encoding UTF8
 }
 if ([string]::IsNullOrWhiteSpace($notesText)) {
-    $notesText = "FishZeta $tagName"
+    $notesText = "FishZeta $resolvedTag ($cleanBuildVersion)"
 }
 
 $manifest = [ordered]@{

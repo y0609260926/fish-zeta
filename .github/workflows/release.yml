@@ -41,12 +41,17 @@ jobs:
         run: |
           if ("${{ github.event_name }}" -eq "workflow_dispatch") {
             $ver = "${{ inputs.version }}".Trim().TrimStart('v', 'V')
-            $tag = "v$ver"
             $buildVer = "${{ inputs.build_version }}".Trim()
+            $tag = if (-not [string]::IsNullOrWhiteSpace($buildVer)) { "v$ver-$buildVer" } else { "v$ver" }
           } else {
             $tag = "${{ github.ref_name }}"
-            $ver = $tag.TrimStart('v', 'V')
-            $buildVer = ""
+            if ($tag -match '^v(\d+\.\d+\.\d+)-(\d+[A-Za-z]+\d+[A-Za-z]?)$') {
+              $ver = $Matches[1]
+              $buildVer = $Matches[2]
+            } else {
+              $ver = $tag.TrimStart('v', 'V')
+              $buildVer = ""
+            }
           }
 
           if ([string]::IsNullOrWhiteSpace($buildVer)) {
@@ -130,6 +135,7 @@ jobs:
           & .\scripts\Publish-Release.ps1 `
             -Version "${{ steps.meta.outputs.version }}" `
             -BuildVersion "${{ steps.meta.outputs.build_version }}" `
+            -TagName "${{ steps.meta.outputs.tag }}" `
             -Repo "${{ github.repository }}" `
             -ReleaseNotesFile "${{ steps.meta.outputs.notes_file }}" `
             -PreviousManifestPaths $prevPaths
