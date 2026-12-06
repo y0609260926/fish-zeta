@@ -313,6 +313,11 @@
                                 <Border Style="{StaticResource SettingsRowDivider}" />
 
                                 <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding AutoCheckUpdatesEnabled, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Update_AutoCheckLabel}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
                                           IsChecked="{Binding IncludePublicDesktop, Mode=TwoWay}"
                                           Content="{x:Static res:Strings.Rules_CheckIncludePublicDesktop}" />
                                 <Border Style="{StaticResource SettingsRowDivider}" />

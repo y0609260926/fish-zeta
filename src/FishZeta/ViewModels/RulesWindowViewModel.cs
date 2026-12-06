@@ -40,6 +40,9 @@ public sealed partial class RulesWindowViewModel : ObservableValidator
     private bool _runAtStartup;
 
     [ObservableProperty]
+    private bool _autoCheckUpdatesEnabled;
+
+    [ObservableProperty]
     private bool _includePublicDesktop;
 
     [ObservableProperty]
@@ -117,6 +120,7 @@ public sealed partial class RulesWindowViewModel : ObservableValidator
         _doubleClickDesktopToHide = config.DoubleClickDesktopToHide;
         _initialRunAtStartup = StartupService.IsEnabled();
         _runAtStartup = _initialRunAtStartup;
+        _autoCheckUpdatesEnabled = config.AutoCheckUpdatesEnabled;
         _includePublicDesktop = config.IncludePublicDesktop;
         _pauseInFullScreen = config.PauseInFullScreen;
         _enableDiskThumbnailCache = config.EnableDiskThumbnailCache;
@@ -249,6 +253,7 @@ public sealed partial class RulesWindowViewModel : ObservableValidator
         _config.EnableDiskThumbnailCache = EnableDiskThumbnailCache;
         _config.EnableMonitorProfiles = EnableMonitorProfiles;
         _config.AutoHideOnFocusApp = AutoHideOnFocusApp;
+        _config.AutoCheckUpdatesEnabled = AutoCheckUpdatesEnabled;
         _config.DesktopRightClickMode = DesktopRightClickModeIndex == 1
             ? DesktopRightClickMode.DirectNativeMenu
             : DesktopRightClickMode.FishZetaMenuWithNativeEntry;
