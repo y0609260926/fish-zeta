@@ -48,15 +48,15 @@
         <Style x:Key="HeaderButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{Binding TextBrush}" />
-            <Setter Property="Opacity" Value="0.68" />
+            <Setter Property="Opacity" Value="0.32" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Width" Value="24" />
-            <Setter Property="Height" Value="24" />
+            <Setter Property="Height" Value="22" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="5">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="4">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -71,6 +71,9 @@
                 </Setter.Value>
             </Setter>
             <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, ElementName=HeaderBar}" Value="True">
+                    <Setter Property="Opacity" Value="0.82" />
+                </DataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Opacity" Value="1.0" />
                 </Trigger>
@@ -94,16 +97,16 @@
                     <Setter Property="Opacity" Value="0.45" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                    <Setter Property="Background" Value="#3D7CC8FF" />
-                    <Setter Property="BorderBrush" Value="#A899D1FF" />
+                    <Setter Property="Background" Value="{DynamicResource AccentSubtleFillBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentSubtleBorderBrush}" />
                 </DataTrigger>
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
                         <Condition Binding="{Binding IsSelected}" Value="True" />
                         <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsMouseOver}" Value="True" />
                     </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="#527CC8FF" />
-                    <Setter Property="BorderBrush" Value="#CC99D1FF" />
+                    <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverFillBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                 </MultiDataTrigger>
             </Style.Triggers>
         </Style>
@@ -181,7 +184,7 @@
                             CornerRadius="1.5"
                             Margin="0,0,6,0"
                             VerticalAlignment="Center"
-                            Background="#FF60A5FA">
+                            Background="{DynamicResource AccentBrush}">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Opacity" Value="0" />
@@ -220,7 +223,7 @@
         <!-- Clipped content surface matching OuterCornerRadius 1:1 (prevents child bleed & double-alpha header seam) -->
         <Grid x:Name="ContentHostGrid">
             <Grid.RowDefinitions>
-                <RowDefinition Height="32" />
+                <RowDefinition Height="30" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -249,34 +252,26 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- Portal / Smart Badge -->
+                        <!-- Portal / Smart Monochrome Glyph -->
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Margin="0,0,6,0"
-                                    Padding="6,1"
-                                    CornerRadius="4"
-                                    Background="#2C60A5FA"
-                                    BorderBrush="#4860A5FA"
-                                    BorderThickness="1"
-                                    VerticalAlignment="Center"
-                                    Visibility="{Binding IsPortal, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{x:Static res:Strings.Fence_PortalBadge}"
-                                           FontSize="10"
-                                           FontWeight="SemiBold"
-                                           Foreground="#FF93C5FD" />
-                            </Border>
-                            <Border Margin="0,0,6,0"
-                                    Padding="6,1"
-                                    CornerRadius="4"
-                                    Background="#2C34D399"
-                                    BorderBrush="#4834D399"
-                                    BorderThickness="1"
-                                    VerticalAlignment="Center"
-                                    Visibility="{Binding IsSmartQuery, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{x:Static res:Strings.Fence_SmartBadge}"
-                                           FontSize="10"
-                                           FontWeight="SemiBold"
-                                           Foreground="#FF6EE7B7" />
-                            </Border>
+                            <TextBlock Margin="0,0,6,0"
+                                       FontFamily="{StaticResource FluentIconFont}"
+                                       Text="&#xE8B7;"
+                                       FontSize="12"
+                                       Foreground="{Binding TextBrush}"
+                                       Opacity="0.72"
+                                       VerticalAlignment="Center"
+                                       ToolTip="{x:Static res:Strings.Fence_PortalBadge}"
+                                       Visibility="{Binding IsPortal, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock Margin="0,0,6,0"
+                                       FontFamily="{StaticResource FluentIconFont}"
+                                       Text="&#xE71C;"
+                                       FontSize="12"
+                                       Foreground="{Binding TextBrush}"
+                                       Opacity="0.72"
+                                       VerticalAlignment="Center"
+                                       ToolTip="{x:Static res:Strings.Fence_SmartBadge}"
+                                       Visibility="{Binding IsSmartQuery, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
 
                         <!-- Title / Inline Rename -->
@@ -301,11 +296,11 @@
                             </TextBlock>
 
                             <TextBox x:Name="RenameBox"
-                                     Foreground="#FFFFFF"
-                                     Background="#66000000"
-                                     BorderBrush="#FF60A5FA"
+                                     Foreground="{Binding TextBrush}"
+                                     Background="#44000000"
+                                     BorderBrush="{DynamicResource AccentBrush}"
                                      BorderThickness="1"
-                                     CaretBrush="#FFFFFF"
+                                     CaretBrush="{Binding TextBrush}"
                                      FontFamily="{x:Static SystemFonts.CaptionFontFamily}"
                                      FontSize="12.5"
                                      FontWeight="SemiBold"
@@ -322,48 +317,36 @@
                                     ToolTip="{x:Static res:Strings.Fence_TooltipCancelLoad}"
                                     Visibility="{Binding ReloadItemsCommand.IsRunning, Converter={StaticResource BoolToVis}}"
                                     Command="{Binding ReloadItemsCancelCommand}">
-                                <Path Data="M 1,1 L 7,7 M 7,1 L 1,7"
-                                      Stroke="#FCA5A5"
-                                      StrokeThickness="1.5"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round" />
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           Text="&#xE711;"
+                                           FontSize="10"
+                                           Foreground="{DynamicResource StatusDangerFgBrush}" />
                             </Button>
                             <Button Style="{StaticResource HeaderButtonStyle}"
                                     ToolTip="{x:Static res:Strings.Fence_TooltipToggleRollUp}"
                                     Command="{Binding ToggleRollUpCommand}">
-                                <Path Data="M 1,4 L 5,0 L 9,4"
-                                      Stroke="{Binding TextBrush}"
-                                      StrokeThickness="1.5"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      StrokeLineJoin="Round"
-                                      RenderTransformOrigin="0.5,0.5">
-                                    <Path.RenderTransform>
-                                        <RotateTransform x:Name="RollUpChevronRotate" Angle="0" />
-                                    </Path.RenderTransform>
-                                    <Path.Style>
-                                        <Style TargetType="Path">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           FontSize="10"
+                                           Foreground="{Binding TextBrush}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="&#xE70E;" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsRolledUp}" Value="True">
-                                                    <Setter Property="RenderTransform">
-                                                        <Setter.Value>
-                                                            <RotateTransform Angle="180" />
-                                                        </Setter.Value>
-                                                    </Setter>
+                                                    <Setter Property="Text" Value="&#xE70D;" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
-                                    </Path.Style>
-                                </Path>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </Button>
                             <Button Style="{StaticResource HeaderButtonStyle}"
                                     ToolTip="{x:Static res:Strings.Fence_TooltipMenu}"
                                     Click="MenuButton_Click">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Ellipse Width="2.5" Height="2.5" Fill="{Binding TextBrush}" Margin="1.5,0" />
-                                    <Ellipse Width="2.5" Height="2.5" Fill="{Binding TextBrush}" Margin="1.5,0" />
-                                    <Ellipse Width="2.5" Height="2.5" Fill="{Binding TextBrush}" Margin="1.5,0" />
-                                </StackPanel>
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           Text="&#xE712;"
+                                           FontSize="11"
+                                           Foreground="{Binding TextBrush}" />
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -495,7 +478,7 @@
                                     <Setter Property="BorderBrush" Value="#38FFFFFF" />
                                     <Style.Triggers>
                                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                            <Setter Property="BorderBrush" Value="#9060A5FA" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                                         </Trigger>
                                     </Style.Triggers>
                                 </Style>
@@ -618,8 +601,8 @@
                     <Canvas IsHitTestVisible="False">
                         <Border x:Name="FenceMarqueeRect"
                                 Visibility="Collapsed"
-                                Background="#3060A5FA"
-                                BorderBrush="#CC60A5FA"
+                                Background="{DynamicResource AccentSubtleFillBrush}"
+                                BorderBrush="{DynamicResource AccentBrush}"
                                 BorderThickness="1"
                                 CornerRadius="2" />
                     </Canvas>
@@ -640,11 +623,11 @@
                     <Setter Property="BorderThickness" Value="1" />
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsFocusHighlighted}" Value="True">
-                            <Setter Property="BorderBrush" Value="#FF38BDF8" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                             <Setter Property="BorderThickness" Value="2" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsDragOver}" Value="True">
-                            <Setter Property="BorderBrush" Value="#FF60A5FA" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                             <Setter Property="BorderThickness" Value="2" />
                         </DataTrigger>
                     </Style.Triggers>

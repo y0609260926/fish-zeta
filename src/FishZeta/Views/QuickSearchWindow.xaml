@@ -11,60 +11,66 @@
         WindowStartupLocation="CenterScreen"
         Topmost="True"
         ShowInTaskbar="False"
-        Background="{StaticResource SurfaceWindowBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="Transparent"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
         SourceInitialized="Window_SourceInitialized"
         Deactivated="Window_Deactivated"
         PreviewKeyDown="Window_PreviewKeyDown">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0"
+                      CornerRadius="0"
+                      GlassFrameThickness="-1"
+                      ResizeBorderThickness="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
     </Window.Resources>
 
-    <Border BorderBrush="#3B82F6"
-            BorderThickness="1"
-            CornerRadius="10"
-            Background="{StaticResource SurfaceWindowBrush}"
-            Padding="14,12">
-        <Grid>
+    <Grid>
+        <Grid Background="{DynamicResource FlyoutSurfaceBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Search Input -->
+            <!-- PowerToys Run-style Borderless Search Input -->
             <Border Grid.Row="0"
-                    Background="{StaticResource InputBgBrush}"
-                    BorderBrush="{StaticResource AccentBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="10,8">
+                    BorderBrush="{DynamicResource DividerStrokeBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="16,13">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Path Grid.Column="0"
-                          Data="M 7,1 A 5,5 0 1 0 7,11 A 5,5 0 1 0 7,1 Z M 10.6,10.6 L 13.5,13.5"
-                          Stroke="{StaticResource AccentBrush}"
-                          StrokeThickness="1.5"
-                          Width="14"
-                          Height="14"
-                          VerticalAlignment="Center"
-                          Margin="0,0,10,0" />
+                    <TextBlock Grid.Column="0"
+                               FontFamily="{StaticResource FluentIconFont}"
+                               Text="&#xE721;"
+                               FontSize="16"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,12,0" />
                     <Grid Grid.Column="1">
                         <TextBox x:Name="QueryBox"
                                  Background="Transparent"
-                                 Foreground="{StaticResource TextPrimaryBrush}"
-                                 CaretBrush="{StaticResource TextPrimaryBrush}"
+                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                 CaretBrush="{DynamicResource TextPrimaryBrush}"
+                                 SelectionBrush="{DynamicResource AccentSubtleFillBrush}"
                                  BorderThickness="0"
-                                 FontSize="14.5"
+                                 FontSize="15.5"
                                  VerticalContentAlignment="Center"
                                  Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Text="{x:Static res:Strings.QuickSearch_Placeholder}"
-                                   Foreground="{StaticResource TextMutedBrush}"
-                                   FontSize="13.5"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="14.5"
                                    VerticalAlignment="Center"
                                    IsHitTestVisible="False">
                             <TextBlock.Style>
@@ -85,7 +91,7 @@
             <!-- Results List -->
             <ListBox x:Name="ResultsList"
                      Grid.Row="1"
-                     Margin="0,10,0,0"
+                     Margin="6,6,6,0"
                      MaxHeight="320"
                      Background="Transparent"
                      BorderThickness="0"
@@ -95,25 +101,38 @@
                      MouseDoubleClick="ResultsList_MouseDoubleClick">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
-                        <Setter Property="Padding" Value="8,6" />
+                        <Setter Property="Padding" Value="8,7" />
                         <Setter Property="Margin" Value="0,1" />
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                         <Setter Property="Background" Value="Transparent" />
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem">
                                     <Border x:Name="Bd"
                                             Background="{TemplateBinding Background}"
-                                            CornerRadius="6"
+                                            CornerRadius="4"
                                             Padding="{TemplateBinding Padding}">
-                                        <ContentPresenter />
+                                        <Grid>
+                                            <Border x:Name="SelectionPill"
+                                                    Width="3"
+                                                    Height="16"
+                                                    CornerRadius="1.5"
+                                                    HorizontalAlignment="Left"
+                                                    VerticalAlignment="Center"
+                                                    Margin="-6,0,0,0"
+                                                    Background="{DynamicResource AccentBrush}"
+                                                    Visibility="Collapsed" />
+                                            <ContentPresenter Margin="4,0,0,0" />
+                                        </Grid>
                                     </Border>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#20FFFFFF" />
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillHoverBrush}" />
                                         </Trigger>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#3A60A5FA" />
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SubtleFillHoverBrush}" />
+                                            <Setter TargetName="SelectionPill" Property="Visibility" Value="Visible" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -139,22 +158,24 @@
                                 <TextBlock Text="{Binding DisplayName}"
                                            FontSize="13"
                                            FontWeight="Medium"
-                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
                                            TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding FullPath}"
                                            FontSize="11"
-                                           Foreground="{StaticResource TextMutedBrush}"
+                                           Foreground="{DynamicResource TextMutedBrush}"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                             <Border Grid.Column="2"
                                     Margin="10,0,0,0"
                                     Padding="7,2"
                                     CornerRadius="4"
-                                    Background="#2460A5FA"
+                                    Background="{DynamicResource ControlFillDefaultBrush}"
+                                    BorderBrush="{DynamicResource ControlStrokeDefaultBrush}"
+                                    BorderThickness="1"
                                     VerticalAlignment="Center">
                                 <TextBlock Text="{Binding FenceTitle}"
                                            FontSize="11"
-                                           Foreground="#93C5FD" />
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
                             </Border>
                         </Grid>
                     </DataTemplate>
@@ -162,11 +183,24 @@
             </ListBox>
 
             <!-- Footer Hints -->
-            <TextBlock Grid.Row="2"
-                       Margin="2,10,2,0"
-                       FontSize="11"
-                       Foreground="{StaticResource TextMutedBrush}"
-                       Text="{x:Static res:Strings.QuickSearch_FooterHint}" />
+            <Border Grid.Row="2"
+                    Background="{DynamicResource FlyoutFooterBrush}"
+                    BorderBrush="{DynamicResource DividerStrokeBrush}"
+                    BorderThickness="0,1,0,0"
+                    Margin="0,6,0,0"
+                    Padding="14,8">
+                <TextBlock FontSize="11"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           Text="{x:Static res:Strings.QuickSearch_FooterHint}" />
+            </Border>
         </Grid>
-    </Border>
+
+        <!-- Crisp 1px Native Rim -->
+        <Border CornerRadius="8"
+                Background="Transparent"
+                BorderBrush="{DynamicResource OuterRimBorderBrush}"
+                BorderThickness="1"
+                IsHitTestVisible="False"
+                SnapsToDevicePixels="True" />
+    </Grid>
 </Window>

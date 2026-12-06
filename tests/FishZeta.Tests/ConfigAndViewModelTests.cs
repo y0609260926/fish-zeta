@@ -62,21 +62,27 @@ public sealed class ConfigAndViewModelTests
             Assert.Equal(FenceViewMode.Icon, loaded.Fences[0].ViewMode);
             Assert.False(loaded.Fences[0].CenterIconsHorizontally);
 
-            File.WriteAllText(tempFile, """{"Version":5,"Fences":[{"Title":"LegacyFence"}]}""");
+            File.WriteAllText(tempFile, """{"Version":5,"Fences":[{"Title":"LegacyFence","BackgroundHex":"#162033","HeaderHex":"#1E2D47","TextHex":"#F1F5F9","BorderHex":"#4560A5FA"}]}""");
             var legacyLoaded = svc.Load();
+            Assert.Equal(6, legacyLoaded.Version);
             Assert.Single(legacyLoaded.Fences);
             Assert.Equal(FenceViewMode.Icon, legacyLoaded.Fences[0].ViewMode);
             Assert.False(legacyLoaded.Fences[0].CenterIconsHorizontally);
+            var (expectedBg, expectedHeader, expectedText, expectedBorder) = ThemeService.GetDefaultFenceAppearance();
+            Assert.Equal(expectedBg, legacyLoaded.Fences[0].BackgroundHex);
+            Assert.Equal(expectedHeader, legacyLoaded.Fences[0].HeaderHex);
+            Assert.Equal(expectedText, legacyLoaded.Fences[0].TextHex);
+            Assert.Equal(expectedBorder, legacyLoaded.Fences[0].BorderHex);
 
             File.WriteAllText(tempFile, """{"Version":1,"TakeOverDesktopIcons":true}""");
             var migratedFromV1 = svc.Load();
-            Assert.Equal(5, migratedFromV1.Version);
+            Assert.Equal(6, migratedFromV1.Version);
             Assert.False(migratedFromV1.TakeOverDesktopIcons);
             Assert.True(migratedFromV1.HideFencedNativeIcons);
 
             File.WriteAllText(tempFile, """{"Version":4,"TakeOverDesktopIcons":true}""");
             var migratedFromV4 = svc.Load();
-            Assert.Equal(5, migratedFromV4.Version);
+            Assert.Equal(6, migratedFromV4.Version);
             Assert.False(migratedFromV4.TakeOverDesktopIcons);
             Assert.True(migratedFromV4.HideFencedNativeIcons);
 
@@ -292,7 +298,7 @@ public sealed class ConfigAndViewModelTests
 
         var normalized = ConfigService.Normalize(cfg, clearRuntimeHiddenState: true);
 
-        Assert.Equal(5, normalized.Version);
+        Assert.Equal(6, normalized.Version);
         Assert.False(normalized.TakeOverDesktopIcons);
         Assert.True(normalized.HideFencedNativeIcons);
         Assert.True(normalized.DesktopIconPositions.ContainsKey(@"c:\desktop\file.txt"));

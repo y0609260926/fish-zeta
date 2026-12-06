@@ -768,6 +768,7 @@ public sealed class FenceManager :
         var x = atX ?? Math.Min(wa.Left + 440 + offset, Math.Max(wa.Left, wa.Right - 360));
         var y = atY ?? Math.Min(wa.Top + 80 + offset, Math.Max(wa.Top, wa.Bottom - 260));
 
+        var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
         var model = new FenceModel
         {
             Title = string.IsNullOrWhiteSpace(title) ? string.Format(Strings.Fence_DefaultNewTitleFormat, _windows.Count + 1) : title.Trim(),
@@ -777,7 +778,11 @@ public sealed class FenceManager :
             Y = y,
             Width = 336,
             Height = 252,
-            ExpandedHeight = 252
+            ExpandedHeight = 252,
+            BackgroundHex = bg,
+            HeaderHex = header,
+            TextHex = text,
+            BorderHex = border
         };
 
         Config.Fences.Add(model);
@@ -808,6 +813,7 @@ public sealed class FenceManager :
 
         var wa = SystemParameters.WorkArea;
         var offset = (_windows.Count % 6) * 28;
+        var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
         var model = new FenceModel
         {
             Title = name,
@@ -819,10 +825,10 @@ public sealed class FenceManager :
             Width = 348,
             Height = 264,
             ExpandedHeight = 264,
-            BackgroundHex = "#162033",
-            HeaderHex = "#1E2D47",
-            TextHex = "#F1F5F9",
-            BorderHex = "#4560A5FA"
+            BackgroundHex = bg,
+            HeaderHex = header,
+            TextHex = text,
+            BorderHex = border
         };
 
         Config.Fences.Add(model);
@@ -852,6 +858,7 @@ public sealed class FenceManager :
                 _ => string.Format(Strings.Fence_SmartRecentModifiedTitleFormat, days)
             };
 
+        var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
         var model = new FenceModel
         {
             Title = resolvedTitle,
@@ -865,10 +872,10 @@ public sealed class FenceManager :
             Width = 348,
             Height = 264,
             ExpandedHeight = 264,
-            BackgroundHex = "#13261E",
-            HeaderHex = "#1B382C",
-            TextHex = "#ECFDF5",
-            BorderHex = "#4534D399"
+            BackgroundHex = bg,
+            HeaderHex = header,
+            TextHex = text,
+            BorderHex = border
         };
 
         Config.Fences.Add(model);

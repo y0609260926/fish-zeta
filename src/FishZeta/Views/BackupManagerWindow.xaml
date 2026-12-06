@@ -8,8 +8,8 @@
         MinWidth="620"
         MinHeight="420"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource SurfaceWindowBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{DynamicResource SurfaceWindowBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         SourceInitialized="Window_SourceInitialized">
 
     <Grid Margin="20,18">
@@ -21,8 +21,8 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Margin="0,0,0,14">
-            <TextBlock Text="{x:Static res:Strings.Backup_HeaderTitle}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-            <TextBlock Text="{x:Static res:Strings.Backup_HeaderSubtitle}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" />
+            <TextBlock Text="{x:Static res:Strings.Backup_HeaderTitle}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="{x:Static res:Strings.Backup_HeaderSubtitle}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0" />
         </StackPanel>
 
         <!-- Create Snapshot Bar -->
@@ -48,15 +48,15 @@
         <!-- Snapshot List -->
         <Border Grid.Row="2"
                 CornerRadius="8"
-                Background="{StaticResource SurfaceCardBrush}"
-                BorderBrush="{StaticResource CardBorderBrush}"
+                Background="{DynamicResource SurfaceCardBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}"
                 BorderThickness="1"
                 Padding="1"
                 ClipToBounds="True">
             <DataGrid ItemsSource="{Binding Items}"
                       SelectedItem="{Binding SelectedBackup, Mode=TwoWay}"
                       IsReadOnly="True"
-                      Style="{StaticResource DarkDataGridStyle}">
+                      Style="{StaticResource FluentDataGridStyle}">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="{x:Static res:Strings.Backup_ColName}" Binding="{Binding Name}" Width="*" />
                     <DataGridTextColumn Header="{x:Static res:Strings.Backup_ColCreatedAt}" Binding="{Binding CreatedAt, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="165" />
@@ -75,7 +75,7 @@
             <StackPanel Orientation="Horizontal">
                 <Button Content="{x:Static res:Strings.Backup_RestoreSelected}" Style="{StaticResource FluentSuccessButtonStyle}" Margin="0,0,10,0" Click="RestoreSelected_Click" />
                 <Button Content="{x:Static res:Strings.Common_DeleteSelected}" Style="{StaticResource FluentDangerButtonStyle}" Margin="0,0,12,0" Click="DeleteSelected_Click" />
-                <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
             </StackPanel>
             <Button Grid.Column="1" Content="{x:Static res:Strings.Common_Close}" Width="84" Style="{StaticResource FluentSecondaryButtonStyle}" IsCancel="True" />
         </Grid>

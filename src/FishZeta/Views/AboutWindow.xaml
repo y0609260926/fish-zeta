@@ -5,12 +5,12 @@
         Title="{x:Static res:Strings.About_WindowTitle}"
         Width="500"
         SizeToContent="Height"
-        MinHeight="460"
+        MinHeight="440"
         MaxHeight="740"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource SurfaceWindowBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{DynamicResource SurfaceWindowBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
@@ -21,77 +21,10 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
 
-        <!-- Windows 11 Pill Toggle Switch (CheckBox) -->
-        <Style x:Key="AboutPillSwitchStyle" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <Grid Background="Transparent">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ContentPresenter Grid.Column="0"
-                                              VerticalAlignment="Center"
-                                              HorizontalAlignment="Left"
-                                              Margin="0,0,12,0" />
-                            <Border x:Name="Track"
-                                    Grid.Column="1"
-                                    Width="36"
-                                    Height="18"
-                                    CornerRadius="9"
-                                    Background="#2A3448"
-                                    BorderBrush="#475569"
-                                    BorderThickness="1"
-                                    Padding="2"
-                                    VerticalAlignment="Center">
-                                <Ellipse x:Name="Knob"
-                                         Width="12"
-                                         Height="12"
-                                         Fill="#CBD5E1"
-                                         HorizontalAlignment="Left"
-                                         VerticalAlignment="Center" />
-                            </Border>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Track" Property="BorderBrush" Value="#64748B" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="#2563EB" />
-                                <Setter TargetName="Track" Property="BorderBrush" Value="#60A5FA" />
-                                <Setter TargetName="Knob" Property="Fill" Value="#FFFFFF" />
-                                <Setter TargetName="Knob" Property="RenderTransform">
-                                    <Setter.Value>
-                                        <TranslateTransform X="18" />
-                                    </Setter.Value>
-                                </Setter>
-                            </Trigger>
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions>
-                                    <Condition Property="IsChecked" Value="True" />
-                                    <Condition Property="IsMouseOver" Value="True" />
-                                </MultiTrigger.Conditions>
-                                <Setter TargetName="Track" Property="Background" Value="#3B82F6" />
-                            </MultiTrigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.45" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Rounded Fluent ProgressBar -->
+        <!-- WinUI 3 ProgressBar -->
         <Style x:Key="AboutProgressBarStyle" TargetType="ProgressBar">
-            <Setter Property="Height" Value="6" />
-            <Setter Property="Background" Value="#232E42" />
+            <Setter Property="Height" Value="4" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -99,34 +32,21 @@
                         <Grid x:Name="TemplateRoot" SnapsToDevicePixels="True">
                             <Border x:Name="PART_Track"
                                     Background="{TemplateBinding Background}"
-                                    CornerRadius="3" />
+                                    CornerRadius="2" />
                             <Grid x:Name="PART_Indicator"
                                   HorizontalAlignment="Left"
                                   ClipToBounds="True">
-                                <Border CornerRadius="3">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
-                                            <GradientStop Color="#2563EB" Offset="0.0" />
-                                            <GradientStop Color="#38BDF8" Offset="1.0" />
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                </Border>
+                                <Border CornerRadius="2" Background="{DynamicResource AccentBrush}" />
                             </Grid>
                             <Border x:Name="IndeterminateTrack"
-                                    CornerRadius="3"
+                                    CornerRadius="2"
                                     ClipToBounds="True"
                                     Visibility="Collapsed">
                                 <Border x:Name="IndeterminateBar"
                                         Width="120"
                                         HorizontalAlignment="Left"
-                                        CornerRadius="3">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
-                                            <GradientStop Color="#0038BDF8" Offset="0.0" />
-                                            <GradientStop Color="#38BDF8" Offset="0.5" />
-                                            <GradientStop Color="#0038BDF8" Offset="1.0" />
-                                        </LinearGradientBrush>
-                                    </Border.Background>
+                                        CornerRadius="2"
+                                        Background="{DynamicResource AccentBrush}">
                                     <Border.RenderTransform>
                                         <TranslateTransform x:Name="IndeterminateTranslate" X="-120" />
                                     </Border.RenderTransform>
@@ -158,122 +78,16 @@
             </Setter>
         </Style>
 
-        <!-- Ghost Action Button -->
-        <Style x:Key="AboutGhostButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="#94A3B8" />
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="Padding" Value="8,5" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#18FFFFFF" />
-                                <Setter Property="Foreground" Value="#F1F5F9" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#10FFFFFF" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Quick Link Chip Button -->
-        <Style x:Key="AboutLinkChipStyle" TargetType="Button">
-            <Setter Property="Background" Value="#161D2B" />
-            <Setter Property="BorderBrush" Value="#253147" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="#CBD5E1" />
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="Padding" Value="10,9" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                              VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1F293D" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="#3D5173" />
-                                <Setter Property="Foreground" Value="#F8FAFC" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#131926" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Sub-Metric Tile -->
+        <!-- Clean Sub-Metric Tile -->
         <Style x:Key="AboutMetricTileStyle" TargetType="Border">
-            <Setter Property="Background" Value="#131926" />
-            <Setter Property="BorderBrush" Value="#232E42" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceCardSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="11,9" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
         </Style>
-
-        <!-- Metadata Badge Pill -->
-        <Style x:Key="AboutMetaPillStyle" TargetType="Border">
-            <Setter Property="Background" Value="#111827" />
-            <Setter Property="BorderBrush" Value="#27364F" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="5" />
-            <Setter Property="Padding" Value="7,2" />
-            <Setter Property="Margin" Value="0,0,6,0" />
-        </Style>
     </Window.Resources>
-
-    <Window.Triggers>
-        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
-            <BeginStoryboard>
-                <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="HeroAmbientGlow"
-                                     Storyboard.TargetProperty="Opacity"
-                                     From="0.55"
-                                     To="0.95"
-                                     Duration="0:0:3.2"
-                                     AutoReverse="True"
-                                     RepeatBehavior="Forever">
-                        <DoubleAnimation.EasingFunction>
-                            <SineEase EasingMode="EaseInOut" />
-                        </DoubleAnimation.EasingFunction>
-                    </DoubleAnimation>
-                </Storyboard>
-            </BeginStoryboard>
-        </EventTrigger>
-    </Window.Triggers>
 
     <Grid>
         <Grid.RowDefinitions>
@@ -290,137 +104,69 @@
             </ScrollViewer.Resources>
 
             <StackPanel Margin="20,18,20,14">
-                <!-- 1. Hero Brand Banner -->
-                <Border CornerRadius="12"
-                        BorderBrush="#2A3954"
-                        BorderThickness="1"
-                        ClipToBounds="True">
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#141C2C" Offset="0.0" />
-                            <GradientStop Color="#1A263D" Offset="0.58" />
-                            <GradientStop Color="#131B2B" Offset="1.0" />
-                        </LinearGradientBrush>
-                    </Border.Background>
+                <!-- 1. Clean Win11 App Header (No gradients, no glow orbs) -->
+                <Grid Margin="2,0,2,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-                    <Grid>
-                        <!-- Subtle ambient light accents -->
-                        <Ellipse x:Name="HeroAmbientGlow"
-                                 Width="210"
-                                 Height="210"
-                                 HorizontalAlignment="Right"
-                                 VerticalAlignment="Top"
-                                 Margin="0,-85,-55,0"
-                                 IsHitTestVisible="False">
-                            <Ellipse.Fill>
-                                <RadialGradientBrush>
-                                    <GradientStop Color="#2B38BDF8" Offset="0.0" />
-                                    <GradientStop Color="#0038BDF8" Offset="1.0" />
-                                </RadialGradientBrush>
-                            </Ellipse.Fill>
-                        </Ellipse>
-                        <Ellipse Width="160"
-                                 Height="160"
-                                 HorizontalAlignment="Left"
-                                 VerticalAlignment="Bottom"
-                                 Margin="-55,0,0,-75"
-                                 IsHitTestVisible="False">
-                            <Ellipse.Fill>
-                                <RadialGradientBrush>
-                                    <GradientStop Color="#202563EB" Offset="0.0" />
-                                    <GradientStop Color="#002563EB" Offset="1.0" />
-                                </RadialGradientBrush>
-                            </Ellipse.Fill>
-                        </Ellipse>
+                    <!-- Monochrome Native Grid Mark -->
+                    <Border Grid.Column="0"
+                            Width="44"
+                            Height="44"
+                            CornerRadius="8"
+                            Background="{DynamicResource SurfaceCardBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            VerticalAlignment="Center"
+                            Margin="0,0,14,0">
+                        <UniformGrid Columns="2" Rows="2" Margin="10">
+                            <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" Margin="1.5" />
+                            <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" Margin="1.5" />
+                            <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" Margin="1.5" />
+                            <Border Background="{DynamicResource AccentBrush}" CornerRadius="2" Margin="1.5" />
+                        </UniformGrid>
+                    </Border>
 
-                        <Grid Margin="18,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
+                    <!-- App Identity & Plain Metadata -->
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Static res:Strings.App_Name}"
+                                       FontSize="19"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding AppVersion, StringFormat={x:Static res:Strings.About_VersionPillFormat}}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="10,4,0,0"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
 
-                            <!-- Brand Emblem (consistent with TrayFlyoutWindow) -->
-                            <Border Grid.Column="0"
-                                    Width="56"
-                                    Height="56"
-                                    CornerRadius="14"
-                                    BorderBrush="#40FFFFFF"
-                                    BorderThickness="1"
-                                    VerticalAlignment="Center"
-                                    Margin="0,0,16,0">
-                                <Border.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                        <GradientStop Color="#2563EB" Offset="0.0" />
-                                        <GradientStop Color="#0EA5E9" Offset="1.0" />
-                                    </LinearGradientBrush>
-                                </Border.Background>
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="16"
-                                                      ShadowDepth="2"
-                                                      Direction="270"
-                                                      Color="#0EA5E9"
-                                                      Opacity="0.32" />
-                                </Border.Effect>
-                                <UniformGrid Columns="2" Rows="2" Margin="11">
-                                    <Border Background="#F2FFFFFF" CornerRadius="3" Margin="2.2" />
-                                    <Border Background="#F2FFFFFF" CornerRadius="3" Margin="2.2" />
-                                    <Border Background="#F2FFFFFF" CornerRadius="3" Margin="2.2" />
-                                    <Border Background="#B8FFFFFF" CornerRadius="3" Margin="2.2" />
-                                </UniformGrid>
-                            </Border>
+                        <TextBlock Text="{x:Static res:Strings.About_Subtitle}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3,0,0" />
 
-                            <!-- Brand Identity & Runtime Badges -->
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Static res:Strings.App_Name}"
-                                               FontSize="21"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource TextPrimaryBrush}"
-                                               VerticalAlignment="Center" />
-                                    <Border Background="#1E3354"
-                                            BorderBrush="#3C649E"
-                                            BorderThickness="1"
-                                            CornerRadius="10"
-                                            Padding="8,2"
-                                            Margin="10,2,0,0"
-                                            VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding AppVersion, StringFormat={x:Static res:Strings.About_VersionPillFormat}}"
-                                                   FontSize="11"
-                                                   FontWeight="Medium"
-                                                   Foreground="#93C5FD" />
-                                    </Border>
-                                </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                            <TextBlock Text="{Binding RuntimeBadgeText}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}" />
+                            <TextBlock Text=" · "
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}" />
+                            <TextBlock Text="{Binding ArchitectureBadgeText}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
 
-                                <TextBlock Text="{x:Static res:Strings.About_Subtitle}"
-                                           FontSize="12"
-                                           Foreground="#CBD5E1"
-                                           TextWrapping="Wrap"
-                                           Margin="0,4,0,0" />
-
-                                <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
-                                    <Border Style="{StaticResource AboutMetaPillStyle}">
-                                        <TextBlock Text="{Binding RuntimeBadgeText}"
-                                                   FontSize="10.5"
-                                                   Foreground="#94A3B8" />
-                                    </Border>
-                                    <Border Style="{StaticResource AboutMetaPillStyle}" Margin="0">
-                                        <TextBlock Text="{Binding ArchitectureBadgeText}"
-                                                   FontSize="10.5"
-                                                   Foreground="#94A3B8" />
-                                    </Border>
-                                </StackPanel>
-                            </StackPanel>
-                        </Grid>
-                    </Grid>
-                </Border>
-
-                <!-- 2. Online Update Card -->
-                <Border Style="{StaticResource FluentCardStyle}"
-                        CornerRadius="10"
-                        Padding="14,12"
-                        Margin="0,12,0,0">
+                <!-- 2. Online Update Settings Card -->
+                <Border Style="{StaticResource FluentCardStyle}" Padding="16,14">
                     <StackPanel>
-                        <!-- Card Header + Live Stage Pill -->
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -428,102 +174,73 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Data="M 8,1.5 L 8,9.5 M 5,6.8 L 8,9.8 L 11,6.8 M 2.5,11.5 L 2.5,13 L 13.5,13 L 13.5,11.5"
-                                      Stroke="#60A5FA"
-                                      StrokeThickness="1.45"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      StrokeLineJoin="Round"
-                                      Width="16"
-                                      Height="15"
-                                      VerticalAlignment="Center"
-                                      Margin="0,0,8,0" />
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           Text="&#xE895;"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
                                 <TextBlock Text="{x:Static res:Strings.Update_SectionTitle}"
-                                           FontSize="13"
+                                           FontSize="13.5"
                                            FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
                                            VerticalAlignment="Center" />
                             </StackPanel>
 
+                            <!-- Subtle Semantic Status Badge -->
                             <Border Grid.Column="1"
-                                    CornerRadius="10"
+                                    CornerRadius="4"
                                     BorderThickness="1"
                                     Padding="8,2.5"
                                     VerticalAlignment="Center">
                                 <Border.Style>
                                     <Style TargetType="Border">
-                                        <Setter Property="Background" Value="#1E2738" />
-                                        <Setter Property="BorderBrush" Value="#2D3A52" />
+                                        <Setter Property="Background" Value="{DynamicResource SurfaceCardSecondaryBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
-                                                <Setter Property="Background" Value="#122B27" />
-                                                <Setter Property="BorderBrush" Value="#1F564D" />
+                                                <Setter Property="Background" Value="{DynamicResource StatusSuccessBgBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource StatusSuccessBorderBrush}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
-                                                <Setter Property="Background" Value="#142942" />
-                                                <Setter Property="BorderBrush" Value="#28558A" />
+                                                <Setter Property="Background" Value="{DynamicResource AccentSubtleFillBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentSubtleBorderBrush}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
-                                                <Setter Property="Background" Value="#122E2C" />
-                                                <Setter Property="BorderBrush" Value="#216660" />
+                                                <Setter Property="Background" Value="{DynamicResource StatusSuccessBgBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource StatusSuccessBorderBrush}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
-                                                <Setter Property="Background" Value="#321920" />
-                                                <Setter Property="BorderBrush" Value="#692B37" />
+                                                <Setter Property="Background" Value="{DynamicResource StatusDangerBgBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource StatusDangerBorderBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Ellipse Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center">
-                                        <Ellipse.Style>
-                                            <Style TargetType="Ellipse">
-                                                <Setter Property="Fill" Value="#94A3B8" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
-                                                        <Setter Property="Fill" Value="#60A5FA" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
-                                                        <Setter Property="Fill" Value="#34D399" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
-                                                        <Setter Property="Fill" Value="#38BDF8" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
-                                                        <Setter Property="Fill" Value="#2DD4BF" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
-                                                        <Setter Property="Fill" Value="#F87171" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Ellipse.Style>
-                                    </Ellipse>
-                                    <TextBlock Text="{Binding UpdateBadgeText}"
-                                               FontSize="10.5"
-                                               FontWeight="Medium"
-                                               VerticalAlignment="Center">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Foreground" Value="#CBD5E1" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
-                                                        <Setter Property="Foreground" Value="#6EE7B7" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
-                                                        <Setter Property="Foreground" Value="#7DD3FC" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
-                                                        <Setter Property="Foreground" Value="#5EEAD4" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
-                                                        <Setter Property="Foreground" Value="#FCA5A5" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </StackPanel>
+                                <TextBlock Text="{Binding UpdateBadgeText}"
+                                           FontSize="11"
+                                           FontWeight="Medium"
+                                           VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource StatusSuccessFgBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource StatusSuccessFgBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource StatusDangerFgBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </Border>
                         </Grid>
 
@@ -534,16 +251,16 @@
                                    Margin="0,8,0,0">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
-                                            <Setter Property="Foreground" Value="#FCA5A5" />
+                                            <Setter Property="Foreground" Value="{DynamicResource StatusDangerFgBrush}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
-                                            <Setter Property="Foreground" Value="#93C5FD" />
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
-                                            <Setter Property="Foreground" Value="#A7F3D0" />
+                                            <Setter Property="Foreground" Value="{DynamicResource StatusSuccessFgBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -552,17 +269,17 @@
 
                         <!-- Release Notes Box -->
                         <Border Visibility="{Binding ShowReleaseNotes, Converter={StaticResource BoolToVis}}"
-                                Background="#131926"
-                                BorderBrush="#232E42"
+                                Background="{DynamicResource SurfaceCardSecondaryBrush}"
+                                BorderBrush="{DynamicResource CardBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8"
+                                CornerRadius="6"
                                 Padding="10,8"
                                 Margin="0,10,0,0">
                             <StackPanel>
                                 <TextBlock Text="{x:Static res:Strings.About_ReleaseNotesLabel}"
-                                           FontSize="10.5"
+                                           FontSize="11"
                                            FontWeight="SemiBold"
-                                           Foreground="#94A3B8"
+                                           Foreground="{DynamicResource TextMutedBrush}"
                                            Margin="0,0,0,5" />
                                 <ScrollViewer MaxHeight="96"
                                               VerticalScrollBarVisibility="Auto"
@@ -573,7 +290,7 @@
                                     <TextBlock Text="{Binding ReleaseNotes}"
                                                FontSize="11.5"
                                                LineHeight="17"
-                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
                                                TextWrapping="Wrap" />
                                 </ScrollViewer>
                             </StackPanel>
@@ -589,60 +306,69 @@
                                          IsIndeterminate="{Binding IsVerifyingUpdate}" />
                             <TextBlock Text="{Binding DownloadProgressText}"
                                        FontSize="10.5"
-                                       Foreground="{StaticResource TextMutedBrush}"
+                                       Foreground="{DynamicResource TextMutedBrush}"
                                        HorizontalAlignment="Right"
                                        Margin="0,4,0,0" />
                         </StackPanel>
 
-                        <Border Height="1" Background="#16FFFFFF" Margin="0,11,0,10" />
+                        <Border Height="1" Background="{DynamicResource DividerStrokeBrush}" Margin="0,12,0,10" />
 
                         <!-- Auto Check Switch Row -->
                         <CheckBox Content="{x:Static res:Strings.Update_AutoCheckLabel}"
                                   IsChecked="{Binding AutoCheckUpdatesEnabled, Mode=TwoWay}"
-                                  Style="{StaticResource AboutPillSwitchStyle}" />
+                                  Style="{StaticResource FluentCheckBoxSwitchStyle}" />
 
                         <!-- Update Actions Row -->
-                        <Grid Margin="0,11,0,0">
+                        <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
                             <Button Grid.Column="0"
-                                    Style="{StaticResource AboutGhostButtonStyle}"
+                                    Style="{StaticResource FluentGhostButtonStyle}"
                                     Command="{Binding OpenReleasePageCommand}"
                                     HorizontalAlignment="Left"
                                     Margin="-8,0,0,0">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{x:Static res:Strings.Update_ReleasePageButton}" VerticalAlignment="Center" />
-                                    <TextBlock Text=" ↗" FontSize="11" Foreground="#60A5FA" VerticalAlignment="Center" />
+                                    <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                               Text="&#xE8A7;"
+                                               FontSize="10.5"
+                                               Margin="5,1,0,0"
+                                               Foreground="{DynamicResource AccentTextBrush}"
+                                               VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button Content="{x:Static res:Strings.Update_CheckButton}"
-                                        Padding="12,5.5"
-                                        FontSize="11.5"
+                                        Padding="12,5"
+                                        MinHeight="30"
+                                        FontSize="12"
                                         Style="{StaticResource FluentSecondaryButtonStyle}"
                                         IsEnabled="{Binding CanCheckForUpdates}"
                                         Command="{Binding CheckForUpdatesCommand}" />
                                 <Button Content="{x:Static res:Strings.Update_DownloadButton}"
-                                        Padding="12,5.5"
-                                        FontSize="11.5"
+                                        Padding="12,5"
+                                        MinHeight="30"
+                                        FontSize="12"
                                         Margin="8,0,0,0"
                                         Style="{StaticResource FluentPrimaryButtonStyle}"
                                         Visibility="{Binding CanDownloadUpdate, Converter={StaticResource BoolToVis}}"
                                         Command="{Binding DownloadUpdateCommand}" />
                                 <Button Content="{x:Static res:Strings.Update_CancelDownloadButton}"
-                                        Padding="12,5.5"
-                                        FontSize="11.5"
+                                        Padding="12,5"
+                                        MinHeight="30"
+                                        FontSize="12"
                                         Margin="8,0,0,0"
                                         Style="{StaticResource FluentDangerButtonStyle}"
                                         Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}"
                                         Command="{Binding CancelDownloadCommand}" />
                                 <Button Content="{x:Static res:Strings.Update_InstallNowButton}"
-                                        Padding="12,5.5"
-                                        FontSize="11.5"
+                                        Padding="12,5"
+                                        MinHeight="30"
+                                        FontSize="12"
                                         Margin="8,0,0,0"
                                         Style="{StaticResource FluentSuccessButtonStyle}"
                                         Visibility="{Binding IsReadyToInstall, Converter={StaticResource BoolToVis}}"
@@ -654,8 +380,7 @@
 
                 <!-- 3. Icon & Thumbnail Cache Card -->
                 <Border Style="{StaticResource FluentCardStyle}"
-                        CornerRadius="10"
-                        Padding="14,12"
+                        Padding="16,14"
                         Margin="0,10,0,0">
                     <StackPanel>
                         <Grid>
@@ -665,51 +390,48 @@
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Path Data="M 8,1.5 L 14.5,5 L 8,8.5 L 1.5,5 Z M 1.5,8.5 L 8,12 L 14.5,8.5 M 1.5,11.5 L 8,15 L 14.5,11.5"
-                                      Stroke="#38BDF8"
-                                      StrokeThickness="1.35"
-                                      StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round"
-                                      StrokeLineJoin="Round"
-                                      Width="16"
-                                      Height="16"
-                                      VerticalAlignment="Center"
-                                      Margin="0,0,8,0" />
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           Text="&#xEDA2;"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
                                 <TextBlock Text="{x:Static res:Strings.About_CacheSectionTitle}"
-                                           FontSize="13"
+                                           FontSize="13.5"
                                            FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
                                            VerticalAlignment="Center" />
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="{x:Static res:Strings.About_RefreshStats}"
-                                        Style="{StaticResource AboutGhostButtonStyle}"
+                                        Style="{StaticResource FluentGhostButtonStyle}"
                                         Margin="0,0,6,0"
                                         Command="{Binding RefreshStatsCommand}" />
                                 <Button Content="{x:Static res:Strings.About_ClearCache}"
-                                        Padding="10,4.5"
-                                        FontSize="11.5"
+                                        Padding="10,4"
+                                        MinHeight="28"
+                                        FontSize="12"
                                         Style="{StaticResource FluentSecondaryButtonStyle}"
                                         Command="{Binding ClearCacheCommand}" />
                             </StackPanel>
                         </Grid>
 
-                        <!-- 3-Column Cache Metric Tiles -->
+                        <!-- 3-Column Cache Metric Summary -->
                         <UniformGrid Columns="3" Margin="0,11,0,0">
                             <Border Style="{StaticResource AboutMetricTileStyle}" Margin="0,0,6,0">
                                 <StackPanel>
                                     <TextBlock Text="{x:Static res:Strings.About_CacheMetricMemoryLabel}"
                                                FontSize="11"
-                                               Foreground="{StaticResource TextMutedBrush}" />
+                                               Foreground="{DynamicResource TextMutedBrush}" />
                                     <TextBlock Text="{Binding MemoryCacheEntriesText}"
-                                               FontSize="16"
+                                               FontSize="15.5"
                                                FontWeight="SemiBold"
-                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
                                                Margin="0,4,0,0" />
                                     <TextBlock Text="{Binding MemoryCacheWeightText}"
                                                FontSize="10.5"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource TextMutedBrush}"
                                                TextTrimming="CharacterEllipsis"
                                                Margin="0,2,0,0" />
                                 </StackPanel>
@@ -719,15 +441,15 @@
                                 <StackPanel>
                                     <TextBlock Text="{x:Static res:Strings.About_CacheMetricHitRateLabel}"
                                                FontSize="11"
-                                               Foreground="{StaticResource TextMutedBrush}" />
+                                               Foreground="{DynamicResource TextMutedBrush}" />
                                     <TextBlock Text="{Binding CacheHitRateText}"
-                                               FontSize="16"
+                                               FontSize="15.5"
                                                FontWeight="SemiBold"
-                                               Foreground="#60A5FA"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
                                                Margin="0,4,0,0" />
                                     <TextBlock Text="{Binding CacheHitRatioText}"
                                                FontSize="10.5"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource TextMutedBrush}"
                                                TextTrimming="CharacterEllipsis"
                                                Margin="0,2,0,0" />
                                 </StackPanel>
@@ -737,15 +459,15 @@
                                 <StackPanel>
                                     <TextBlock Text="{x:Static res:Strings.About_CacheMetricDiskLabel}"
                                                FontSize="11"
-                                               Foreground="{StaticResource TextMutedBrush}" />
+                                               Foreground="{DynamicResource TextMutedBrush}" />
                                     <TextBlock Text="{Binding DiskCacheSizeText}"
-                                               FontSize="16"
+                                               FontSize="15.5"
                                                FontWeight="SemiBold"
-                                               Foreground="#38BDF8"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
                                                Margin="0,4,0,0" />
                                     <TextBlock Text="{Binding DiskCacheFilesText}"
                                                FontSize="10.5"
-                                               Foreground="#64748B"
+                                               Foreground="{DynamicResource TextMutedBrush}"
                                                TextTrimming="CharacterEllipsis"
                                                Margin="0,2,0,0" />
                                 </StackPanel>
@@ -756,66 +478,59 @@
 
                 <!-- 4. Project Links & Environment Copy -->
                 <UniformGrid Columns="3" Margin="0,10,0,0">
-                    <Button Style="{StaticResource AboutLinkChipStyle}"
+                    <Button Style="{StaticResource FluentSecondaryButtonStyle}"
                             Margin="0,0,6,0"
+                            Padding="10,7"
                             Command="{Binding OpenRepositoryCommand}">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <Path Data="M 5.5,3 L 2,6.5 L 5.5,10 M 10.5,3 L 14,6.5 L 10.5,10 M 9,2 L 7,11"
-                                  Stroke="#60A5FA"
-                                  StrokeThickness="1.35"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  StrokeLineJoin="Round"
-                                  Width="16"
-                                  Height="13"
-                                  VerticalAlignment="Center"
-                                  Margin="0,0,6,0" />
+                            <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                       Text="&#xE943;"
+                                       FontSize="13"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,6,0" />
                             <TextBlock Text="{x:Static res:Strings.About_LinkGitHub}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <Button Style="{StaticResource AboutLinkChipStyle}"
+                    <Button Style="{StaticResource FluentSecondaryButtonStyle}"
                             Margin="3,0,3,0"
+                            Padding="10,7"
                             Command="{Binding OpenIssuesCommand}">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <Path Data="M 2,2.5 L 13,2.5 L 13,10 L 6.5,10 L 3.5,12.5 L 3.5,10 L 2,10 Z"
-                                  Stroke="#38BDF8"
-                                  StrokeThickness="1.35"
-                                  StrokeLineJoin="Round"
-                                  Width="15"
-                                  Height="14"
-                                  VerticalAlignment="Center"
-                                  Margin="0,0,6,0" />
+                            <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                       Text="&#xE939;"
+                                       FontSize="13"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,6,0" />
                             <TextBlock Text="{x:Static res:Strings.About_LinkIssues}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <Button Style="{StaticResource AboutLinkChipStyle}"
+                    <Button Style="{StaticResource FluentSecondaryButtonStyle}"
                             Margin="6,0,0,0"
+                            Padding="10,7"
                             ToolTip="{Binding EnvironmentSummary}"
                             Command="{Binding CopyEnvironmentInfoCommand}">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <Path Width="14"
-                                  Height="14"
-                                  VerticalAlignment="Center"
-                                  Margin="0,0,6,0"
-                                  StrokeThickness="1.35"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  StrokeLineJoin="Round">
-                                <Path.Style>
-                                    <Style TargetType="Path">
-                                        <Setter Property="Data" Value="M 5,4.5 L 12,4.5 L 12,12.5 L 5,12.5 Z M 2.5,9.5 L 2.5,2 L 9.5,2" />
-                                        <Setter Property="Stroke" Value="#94A3B8" />
+                            <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                       FontSize="13"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,6,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="&#xE8C8;" />
+                                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsInfoCopied}" Value="True">
-                                                <Setter Property="Data" Value="M 2.5,7.5 L 6,11 L 12,4" />
-                                                <Setter Property="Stroke" Value="#34D399" />
+                                                <Setter Property="Text" Value="&#xE73E;" />
+                                                <Setter Property="Foreground" Value="{DynamicResource StatusSuccessFgBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
-                                </Path.Style>
-                            </Path>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <TextBlock VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -823,7 +538,7 @@
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsInfoCopied}" Value="True">
                                                 <Setter Property="Text" Value="{x:Static res:Strings.About_CopiedInfo}" />
-                                                <Setter Property="Foreground" Value="#6EE7B7" />
+                                                <Setter Property="Foreground" Value="{DynamicResource StatusSuccessFgBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -837,8 +552,8 @@
 
         <!-- 5. Pinned Footer -->
         <Border Grid.Row="1"
-                Background="#141925"
-                BorderBrush="#1AFFFFFF"
+                Background="{DynamicResource FlyoutFooterBrush}"
+                BorderBrush="{DynamicResource DividerStrokeBrush}"
                 BorderThickness="0,1,0,0"
                 Padding="20,10">
             <Grid>
@@ -847,30 +562,22 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse Width="6" Height="6" Margin="0,0,7,0" VerticalAlignment="Center">
-                        <Ellipse.Fill>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#60A5FA" Offset="0.0" />
-                                <GradientStop Color="#A78BFA" Offset="1.0" />
-                            </LinearGradientBrush>
-                        </Ellipse.Fill>
-                    </Ellipse>
-                    <TextBlock Text="{x:Static res:Strings.About_PoweredBy}"
-                               FontSize="11.5"
-                               Foreground="#94A3B8"
-                               VerticalAlignment="Center" />
-                </StackPanel>
+                <TextBlock Grid.Column="0"
+                           Text="{x:Static res:Strings.About_PoweredBy}"
+                           FontSize="11.5"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           VerticalAlignment="Center" />
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{x:Static res:Strings.About_EscHint}"
                                FontSize="11"
-                               Foreground="#64748B"
+                               Foreground="{DynamicResource TextMutedBrush}"
                                VerticalAlignment="Center"
                                Margin="0,0,10,0" />
                     <Button Content="{x:Static res:Strings.Common_Close}"
                             Style="{StaticResource FluentSecondaryButtonStyle}"
                             Padding="14,5"
+                            MinHeight="30"
                             FontSize="12"
                             IsCancel="True"
                             Click="CloseButton_Click" />

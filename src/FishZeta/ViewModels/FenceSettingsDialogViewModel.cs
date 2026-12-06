@@ -14,16 +14,16 @@ public sealed partial class FenceSettingsDialogViewModel : ObservableValidator
 
     public static IReadOnlyList<ColorPreset> Presets { get; } =
     [
-        new(Strings.Preset_SpaceGray, "#1B2028", "#252C38", "#F1F5F9", "#40FFFFFF"),
-        new(Strings.Preset_MidnightBlue, "#162033", "#1E2D47", "#F1F5F9", "#4560A5FA"),
-        new(Strings.Preset_AuroraCyan, "#13262A", "#1B373D", "#ECFEFF", "#4522D3EE"),
-        new(Strings.Preset_EmeraldInk, "#13261E", "#1B382C", "#ECFDF5", "#4534D399"),
-        new(Strings.Preset_Violet, "#211A30", "#2E2442", "#F5F3FF", "#45A78BFA"),
-        new(Strings.Preset_WineNight, "#2B1720", "#3D1F2D", "#FFF1F2", "#45FB7185"),
-        new(Strings.Preset_WarmCharcoal, "#261F1B", "#362C26", "#FEF3C7", "#45F59E0B"),
-        new(Strings.Preset_UltraDark, "#0E1014", "#181B22", "#E2E8F0", "#38FFFFFF"),
-        new(Strings.Preset_MistGray, "#E2E8F0", "#CBD5E1", "#0F172A", "#550F172A"),
-        new(Strings.Preset_GlacierWhite, "#F8FAFC", "#E2E8F0", "#0F172A", "#45334155")
+        new(Strings.Preset_SpaceGray, "#202020", "#272727", "#FFFFFF", "#1FFFFFFF"),
+        new(Strings.Preset_GlacierWhite, "#F3F3F3", "#EAEAEA", "#1B1B1B", "#1F000000"),
+        new(Strings.Preset_UltraDark, "#141414", "#1C1C1C", "#F3F3F3", "#18FFFFFF"),
+        new(Strings.Preset_WarmCharcoal, "#262422", "#2E2B29", "#F5F3F0", "#20FFFFFF"),
+        new(Strings.Preset_MistGray, "#E5E5E5", "#DCDCDC", "#1B1B1B", "#22000000"),
+        new(Strings.Preset_MidnightBlue, "#1E2229", "#262B33", "#F3F4F6", "#20FFFFFF"),
+        new(Strings.Preset_AuroraCyan, "#1C2526", "#232F30", "#F0F5F5", "#20FFFFFF"),
+        new(Strings.Preset_EmeraldInk, "#1C2420", "#242E29", "#F0F5F2", "#20FFFFFF"),
+        new(Strings.Preset_Violet, "#232028", "#2B2832", "#F4F2F7", "#20FFFFFF"),
+        new(Strings.Preset_WineNight, "#282022", "#32272A", "#F7F2F3", "#20FFFFFF")
     ];
 
     public bool IsPortal { get; }
@@ -44,28 +44,28 @@ public sealed partial class FenceSettingsDialogViewModel : ObservableValidator
     [CustomValidation(typeof(FenceSettingsDialogViewModel), nameof(ValidateHexColor))]
     [NotifyPropertyChangedFor(nameof(PreviewBgBrush))]
     [NotifyPropertyChangedFor(nameof(BgSwatchBrush))]
-    private string _backgroundHex = "#1B2028";
+    private string _backgroundHex = ThemeService.DefaultDarkBgHex;
 
     [ObservableProperty]
     [NotifyDataErrorInfo]
     [CustomValidation(typeof(FenceSettingsDialogViewModel), nameof(ValidateHexColor))]
     [NotifyPropertyChangedFor(nameof(PreviewHeaderBrush))]
     [NotifyPropertyChangedFor(nameof(HeaderSwatchBrush))]
-    private string _headerHex = "#252C38";
+    private string _headerHex = ThemeService.DefaultDarkHeaderHex;
 
     [ObservableProperty]
     [NotifyDataErrorInfo]
     [CustomValidation(typeof(FenceSettingsDialogViewModel), nameof(ValidateHexColor))]
     [NotifyPropertyChangedFor(nameof(PreviewTextBrush))]
     [NotifyPropertyChangedFor(nameof(TextSwatchBrush))]
-    private string _textHex = "#F1F5F9";
+    private string _textHex = ThemeService.DefaultDarkTextHex;
 
     [ObservableProperty]
     [NotifyDataErrorInfo]
     [CustomValidation(typeof(FenceSettingsDialogViewModel), nameof(ValidateHexColor))]
     [NotifyPropertyChangedFor(nameof(PreviewBorderBrush))]
     [NotifyPropertyChangedFor(nameof(BorderSwatchBrush))]
-    private string _borderHex = "#40FFFFFF";
+    private string _borderHex = ThemeService.DefaultDarkBorderHex;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OpacityText))]

@@ -18,6 +18,7 @@ public partial class App : System.Windows.Application
     private FileLoggerProvider? _fileLoggerProvider;
     private FenceManager? _fenceManager;
     private TrayIconService? _trayService;
+    private ThemeService? _themeService;
     private SingleInstanceIpcService? _ipcService;
     private WatchdogHost? _watchdogHost;
     private FileLoggerProvider? _auxiliaryLoggerProvider;
@@ -101,6 +102,8 @@ public partial class App : System.Windows.Application
         _serviceProvider = ConfigureServices();
         _fileLoggerProvider = _serviceProvider.GetRequiredService<FileLoggerProvider>();
         _logger = _serviceProvider.GetRequiredService<ILogger<App>>();
+        _themeService = _serviceProvider.GetRequiredService<ThemeService>();
+        _themeService.Initialize();
         _fenceManager = _serviceProvider.GetRequiredService<FenceManager>();
 
         ShellIconService.BindInstance(_serviceProvider.GetRequiredService<IShellIconService>());
@@ -149,6 +152,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IMemoryCache>(sp => sp.GetRequiredService<MemoryCache>());
 
         services.AddSingleton<ConfigService>();
+        services.AddSingleton<ThemeService>();
         services.AddSingleton<LayoutBackupService>();
         services.AddSingleton<LayoutUndoService>();
         services.AddSingleton<AppFocusMonitorService>();
@@ -264,6 +268,7 @@ public partial class App : System.Windows.Application
 
         ShellIconService.BindInstance(null);
         _trayService = null;
+        _themeService = null;
         _ipcService = null;
         _fileLoggerProvider?.Flush();
         _serviceProvider?.Dispose();

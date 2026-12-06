@@ -10,9 +10,6 @@ namespace FishZeta.Views;
 
 public partial class FenceSettingsDialog : Window
 {
-    private static readonly System.Windows.Media.SolidColorBrush SelectedPresetBorder = BrushHelper.CreateFrozenBrush(System.Windows.Media.Color.FromRgb(96, 165, 250));
-    private static readonly System.Windows.Media.SolidColorBrush UnselectedPresetBorder = BrushHelper.CreateFrozenBrush(System.Windows.Media.Color.FromRgb(51, 65, 85));
-
     private readonly FenceSettingsDialogViewModel _vm;
     private readonly List<(System.Windows.Controls.Button Button, FenceSettingsDialogViewModel.ColorPreset Preset)> _presetButtons = [];
 
@@ -92,12 +89,12 @@ public partial class FenceSettingsDialog : Window
                 Style = chipStyle,
                 Content = content,
                 Foreground = BrushHelper.CreateSolidBrush(preset.TextHex, System.Windows.Media.Colors.White),
-                Background = BrushHelper.CreateSolidBrush(preset.HeaderHex, System.Windows.Media.Color.FromRgb(37, 44, 56)),
-                BorderBrush = UnselectedPresetBorder,
+                Background = BrushHelper.CreateSolidBrush(preset.HeaderHex, System.Windows.Media.Color.FromRgb(39, 39, 39)),
                 BorderThickness = new Thickness(1),
                 Command = _vm.ApplyPresetCommand,
                 CommandParameter = preset
             };
+            btn.SetResourceReference(BorderBrushProperty, "CardBorderBrush");
 
             _presetButtons.Add((btn, preset));
             ColorPresetPanel.Children.Add(btn);
@@ -109,7 +106,7 @@ public partial class FenceSettingsDialog : Window
         foreach (var (btn, preset) in _presetButtons)
         {
             var isSelected = _vm.IsPresetSelected(preset);
-            btn.BorderBrush = isSelected ? SelectedPresetBorder : UnselectedPresetBorder;
+            btn.SetResourceReference(BorderBrushProperty, isSelected ? "AccentBrush" : "CardBorderBrush");
             btn.BorderThickness = new Thickness(isSelected ? 2 : 1);
         }
     }

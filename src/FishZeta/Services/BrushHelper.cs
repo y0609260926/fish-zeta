@@ -64,7 +64,7 @@ internal static class BrushHelper
 
     public static SolidColorBrush CreateTintedBrush(string hex, double opacity)
     {
-        var fallback = System.Windows.Media.Color.FromRgb(27, 32, 40);
+        var fallback = System.Windows.Media.Color.FromRgb(32, 32, 32);
         var color = ParseColor(hex, fallback);
         var alpha = (byte)Math.Clamp(Math.Round(opacity * 255), 0, 255);
         return CreateFrozenBrush(System.Windows.Media.Color.FromArgb(alpha, color.R, color.G, color.B));

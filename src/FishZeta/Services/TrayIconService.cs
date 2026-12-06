@@ -18,7 +18,7 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
     private readonly IMessenger _messenger;
     private readonly IToastNotificationService? _toastService;
     private readonly NotifyIcon _notifyIcon;
-    private readonly Icon _appIcon;
+    private Icon _appIcon;
 
     private TrayFlyoutViewModel? _flyoutViewModel;
     private TrayFlyoutWindow? _flyoutWindow;
@@ -34,7 +34,7 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
         _onExit = onExit;
         _messenger = messenger ?? WeakReferenceMessenger.Default;
         _toastService = toastService;
-        _appIcon = CreateAppIcon();
+        _appIcon = CreateAppIcon(ThemeService.IsCurrentTaskbarLight);
 
         _notifyIcon = new NotifyIcon
         {
@@ -45,6 +45,8 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
 
         _notifyIcon.MouseUp += OnNotifyIconMouseUp;
         _manager.StateUpdated += OnManagerStateUpdated;
+        if (ThemeService.Current is not null)
+            ThemeService.Current.ThemeChanged += OnThemeChanged;
         _messenger.RegisterAll(this);
     }
 
@@ -129,25 +131,39 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
             Show();
     }
 
-    private static Icon CreateAppIcon()
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (_disposed)
+            return;
+
+        var next = CreateAppIcon(ThemeService.IsCurrentTaskbarLight);
+        var prev = _appIcon;
+        _appIcon = next;
+        _notifyIcon.Icon = next;
+        prev.Dispose();
+    }
+
+    private static Icon CreateAppIcon(bool isTaskbarLight)
     {
         using var bmp = new Bitmap(32, 32);
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Color.Transparent);
 
-        using var bgBrush = new LinearGradientBrush(
-            new Rectangle(0, 0, 32, 32),
-            Color.FromArgb(37, 99, 235),
-            Color.FromArgb(14, 165, 233),
-            45f);
-        g.FillRectangle(bgBrush, 2, 2, 28, 28);
+        var fg = isTaskbarLight
+            ? Color.FromArgb(230, 24, 24, 24)
+            : Color.FromArgb(242, 255, 255, 255);
+        var muted = isTaskbarLight
+            ? Color.FromArgb(145, 24, 24, 24)
+            : Color.FromArgb(155, 255, 255, 255);
 
-        using var cellBrush = new SolidBrush(Color.FromArgb(230, 255, 255, 255));
-        g.FillRectangle(cellBrush, 6, 6, 9, 9);
-        g.FillRectangle(cellBrush, 17, 6, 9, 9);
-        g.FillRectangle(cellBrush, 6, 17, 9, 9);
-        g.FillRectangle(cellBrush, 17, 17, 9, 9);
+        using var cellBrush = new SolidBrush(fg);
+        using var mutedBrush = new SolidBrush(muted);
+
+        FillRoundedRect(g, cellBrush, new RectangleF(4, 4, 10.5f, 10.5f), 2.5f);
+        FillRoundedRect(g, cellBrush, new RectangleF(17.5f, 4, 10.5f, 10.5f), 2.5f);
+        FillRoundedRect(g, cellBrush, new RectangleF(4, 17.5f, 10.5f, 10.5f), 2.5f);
+        FillRoundedRect(g, mutedBrush, new RectangleF(17.5f, 17.5f, 10.5f, 10.5f), 2.5f);
 
         var hIcon = bmp.GetHicon();
         try
@@ -161,6 +177,18 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
         }
     }
 
+    private static void FillRoundedRect(Graphics g, Brush brush, RectangleF rect, float radius)
+    {
+        using var path = new GraphicsPath();
+        var d = radius * 2;
+        path.AddArc(rect.X, rect.Y, d, d, 180, 90);
+        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
+        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        g.FillPath(brush, path);
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -168,6 +196,8 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
         _disposed = true;
 
         _messenger.UnregisterAll(this);
+        if (ThemeService.Current is not null)
+            ThemeService.Current.ThemeChanged -= OnThemeChanged;
         _manager.StateUpdated -= OnManagerStateUpdated;
         _notifyIcon.MouseUp -= OnNotifyIconMouseUp;
 

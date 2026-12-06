@@ -121,6 +121,20 @@ public sealed class ConfigService
             config.Version = 5;
         }
 
+        if (config.Version < 6)
+        {
+            var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
+            foreach (var fence in config.Fences)
+            {
+                fence.BackgroundHex = bg;
+                fence.HeaderHex = header;
+                fence.TextHex = text;
+                fence.BorderHex = border;
+            }
+
+            config.Version = 6;
+        }
+
         if (config.Rules.Count == 0 && !config.CustomRulesConfigured)
             config.Rules = CreateDefaultRules();
 
@@ -160,9 +174,9 @@ public sealed class ConfigService
         foreach (var fence in config.Fences)
         {
             if (string.IsNullOrWhiteSpace(fence.TextHex))
-                fence.TextHex = "#F1F5F9";
+                fence.TextHex = ThemeService.DefaultDarkTextHex;
             if (string.IsNullOrWhiteSpace(fence.BorderHex))
-                fence.BorderHex = "#40FFFFFF";
+                fence.BorderHex = ThemeService.DefaultDarkBorderHex;
             if (!Enum.IsDefined(fence.ViewMode))
                 fence.ViewMode = FenceViewMode.Icon;
             if (!Enum.IsDefined(fence.CornerStyle))
@@ -245,9 +259,10 @@ public sealed class ConfigService
 
     public static AppConfig CreateDefaultConfig()
     {
+        var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
         return new AppConfig
         {
-            Version = 5,
+            Version = 6,
             IsLocked = false,
             AutoOrganizeEnabled = false,
             HideFencedNativeIcons = true,
@@ -274,10 +289,10 @@ public sealed class ConfigService
                     Width = 336,
                     Height = 252,
                     ExpandedHeight = 252,
-                    BackgroundHex = "#1B2028",
-                    HeaderHex = "#252C38",
-                    TextHex = "#F1F5F9",
-                    BorderHex = "#40FFFFFF",
+                    BackgroundHex = bg,
+                    HeaderHex = header,
+                    TextHex = text,
+                    BorderHex = border,
                     Opacity = 0.78,
                     EnableBlur = true
                 },
@@ -290,10 +305,10 @@ public sealed class ConfigService
                     Width = 336,
                     Height = 252,
                     ExpandedHeight = 252,
-                    BackgroundHex = "#162033",
-                    HeaderHex = "#1E2D47",
-                    TextHex = "#F1F5F9",
-                    BorderHex = "#4560A5FA",
+                    BackgroundHex = bg,
+                    HeaderHex = header,
+                    TextHex = text,
+                    BorderHex = border,
                     Opacity = 0.78,
                     EnableBlur = true
                 }

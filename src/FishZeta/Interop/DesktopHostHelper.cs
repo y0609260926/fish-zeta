@@ -4,6 +4,7 @@ using System.Windows.Interop;
 using CommunityToolkit.Mvvm.Messaging;
 using FishZeta.Messages;
 using FishZeta.Models;
+using FishZeta.Services;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Dwm;
@@ -136,7 +137,7 @@ public static unsafe class DesktopHostHelper
             return;
 
         var hwnd = new HWND(rawHwnd);
-        var darkMode = 1;
+        var darkMode = ThemeService.IsCurrentLightTheme ? 0 : 1;
         PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(int));
 
         ApplyBackdrop(window, enableBlur: true, FenceCornerStyle.Round);
@@ -149,14 +150,35 @@ public static unsafe class DesktopHostHelper
             return;
 
         var hwnd = new HWND(rawHwnd);
-        var darkMode = 1;
+        var darkMode = ThemeService.IsCurrentLightTheme ? 0 : 1;
         PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(int));
 
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
         {
+            var source = HwndSource.FromHwnd(rawHwnd);
+            if (source?.CompositionTarget is not null)
+                source.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
+
+            window.Background = System.Windows.Media.Brushes.Transparent;
+
             var backdrop = DWM_SYSTEMBACKDROP_TYPE.DWMSBT_MAINWINDOW;
             PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(DWM_SYSTEMBACKDROP_TYPE));
         }
+        else
+        {
+            window.SetResourceReference(Window.BackgroundProperty, "SurfaceWindowBrush");
+        }
+    }
+
+    public static void RefreshWindowTheme(Window window, bool isLight)
+    {
+        var rawHwnd = new WindowInteropHelper(window).Handle;
+        if (rawHwnd == IntPtr.Zero)
+            return;
+
+        var hwnd = new HWND(rawHwnd);
+        var darkMode = isLight ? 0 : 1;
+        PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(int));
     }
 
     public static void ApplyDragBackdrop(Window window, bool enableBlur, bool isDragging)

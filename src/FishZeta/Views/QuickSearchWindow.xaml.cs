@@ -33,7 +33,7 @@ public partial class QuickSearchWindow : Window
     }
 
     private void Window_SourceInitialized(object? sender, EventArgs e)
-        => DesktopHostHelper.ApplyFluentDialogBackdrop(this);
+        => DesktopHostHelper.ApplyFlyoutBackdrop(this);
 
     private void Window_Deactivated(object? sender, EventArgs e)
     {

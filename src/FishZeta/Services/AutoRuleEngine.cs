@@ -414,6 +414,7 @@ public static class AutoRuleEngine
         if (y + height > workAreaHeight)
             y = margin + (index % 4) * 48;
 
+        var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
         return new FenceModel
         {
             Title = title,
@@ -423,10 +424,10 @@ public static class AutoRuleEngine
             Width = width,
             Height = height,
             ExpandedHeight = height,
-            BackgroundHex = "#1B2028",
-            HeaderHex = "#252C38",
-            TextHex = "#F1F5F9",
-            BorderHex = "#40FFFFFF",
+            BackgroundHex = bg,
+            HeaderHex = header,
+            TextHex = text,
+            BorderHex = border,
             Opacity = 0.78,
             EnableBlur = true
         };

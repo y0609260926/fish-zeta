@@ -55,16 +55,16 @@
                             <Style TargetType="Border" BasedOn="{StaticResource IconTileBorderStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Item.IsSelected}" Value="True">
-                                        <Setter Property="Background" Value="#3D7CC8FF" />
-                                        <Setter Property="BorderBrush" Value="#A899D1FF" />
+                                        <Setter Property="Background" Value="{DynamicResource AccentSubtleFillBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentSubtleBorderBrush}" />
                                     </DataTrigger>
                                     <MultiDataTrigger>
                                         <MultiDataTrigger.Conditions>
                                             <Condition Binding="{Binding Item.IsSelected}" Value="True" />
                                             <Condition Binding="{Binding RelativeSource={RelativeSource Self}, Path=IsMouseOver}" Value="True" />
                                         </MultiDataTrigger.Conditions>
-                                        <Setter Property="Background" Value="#527CC8FF" />
-                                        <Setter Property="BorderBrush" Value="#CC99D1FF" />
+                                        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverFillBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                                     </MultiDataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -138,8 +138,8 @@
         <Canvas IsHitTestVisible="False">
             <Border x:Name="MarqueeRect"
                     Visibility="Collapsed"
-                    Background="#3060A5FA"
-                    BorderBrush="#CC60A5FA"
+                    Background="{DynamicResource AccentSubtleFillBrush}"
+                    BorderBrush="{DynamicResource AccentBrush}"
                     BorderThickness="1"
                     CornerRadius="2" />
         </Canvas>

@@ -8,8 +8,8 @@
         MinWidth="740"
         MinHeight="600"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource SurfaceWindowBrush}"
-        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{DynamicResource SurfaceWindowBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
         SourceInitialized="Window_SourceInitialized">
 
     <Grid Margin="20,18">
@@ -27,8 +27,8 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{x:Static res:Strings.Rules_HeaderTitle}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                <TextBlock Text="{x:Static res:Strings.Rules_HeaderSubtitle}" FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0" />
+                <TextBlock Text="{x:Static res:Strings.Rules_HeaderTitle}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                <TextBlock Text="{x:Static res:Strings.Rules_HeaderSubtitle}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                 <Button Content="{x:Static res:Strings.Rules_AddRule}" Style="{StaticResource FluentPrimaryButtonStyle}" Margin="0,0,8,0" Command="{Binding AddRuleCommand}" />
@@ -41,15 +41,15 @@
         <!-- Rules DataGrid inside Fluent Card -->
         <Border Grid.Row="1"
                 CornerRadius="8"
-                Background="{StaticResource SurfaceCardBrush}"
-                BorderBrush="{StaticResource CardBorderBrush}"
+                Background="{DynamicResource SurfaceCardBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}"
                 BorderThickness="1"
                 Padding="1"
                 ClipToBounds="True">
             <DataGrid x:Name="RulesGrid"
                       ItemsSource="{Binding Rules}"
                       SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
-                      Style="{StaticResource DarkDataGridStyle}">
+                      Style="{StaticResource FluentDataGridStyle}">
                 <DataGrid.Columns>
                     <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColEnabled}" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="52" />
                     <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColPriority}" Binding="{Binding Priority, UpdateSourceTrigger=PropertyChanged}" Width="64" />
@@ -69,7 +69,7 @@
                 Style="{StaticResource FluentCardStyle}"
                 Margin="0,14,0,0">
             <StackPanel>
-                <TextBlock Text="{x:Static res:Strings.Rules_SectionGlobal}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,10" />
+                <TextBlock Text="{x:Static res:Strings.Rules_SectionGlobal}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -91,60 +91,60 @@
                     <CheckBox Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
                               IsChecked="{Binding HideFencedNativeIcons, Mode=TwoWay}"
                               Content="{x:Static res:Strings.Rules_CheckHideFencedNative}"
-                              Foreground="#93C5FD"
+                              Foreground="{DynamicResource AccentTextBrush}"
                               Margin="0,0,0,8" />
 
                     <CheckBox Grid.Row="1" Grid.Column="0"
                               IsChecked="{Binding TakeOverDesktopIcons, Mode=TwoWay}"
                               Content="{x:Static res:Strings.Rules_CheckTakeOverDesktop}"
-                              Foreground="{StaticResource TextSecondaryBrush}"
+                              Foreground="{DynamicResource TextSecondaryBrush}"
                               Margin="0,0,0,8" />
 
                     <CheckBox Grid.Row="1" Grid.Column="1"
                               IsChecked="{Binding ShowSystemDesktopIcons, Mode=TwoWay}"
                               Content="{x:Static res:Strings.Rules_CheckShowSystemIcons}"
-                              Foreground="#E2E8F0"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
                               Margin="0,0,0,8" />
 
                     <CheckBox Grid.Row="2" Grid.Column="0"
                               IsChecked="{Binding AutoOrganizeEnabled, Mode=TwoWay}"
                               Content="{x:Static res:Strings.Rules_CheckAutoOrganize}"
-                              Foreground="#E2E8F0"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
                               Margin="0,0,0,8" />
 
                     <CheckBox Grid.Row="2" Grid.Column="1"
                               IsChecked="{Binding DoubleClickDesktopToHide, Mode=TwoWay}"
                               Content="{x:Static res:Strings.Rules_CheckDoubleClickHide}"
-                              Foreground="#E2E8F0"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
                               Margin="0,0,0,8" />
 
                     <CheckBox Grid.Row="3" Grid.Column="0"
                               IsChecked="{Binding RunAtStartup, Mode=TwoWay}"
                               Content="{x:Static res:Strings.Rules_CheckRunAtStartup}"
-                              Foreground="#E2E8F0"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
                               Margin="0,0,0,8" />
 
                     <CheckBox Grid.Row="3" Grid.Column="1"
                               IsChecked="{Binding IncludePublicDesktop, Mode=TwoWay}"
                               Content="{x:Static res:Strings.Rules_CheckIncludePublicDesktop}"
-                              Foreground="#E2E8F0"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
                               Margin="0,0,0,8" />
 
                     <CheckBox Grid.Row="4" Grid.Column="0"
                               IsChecked="{Binding PauseInFullScreen, Mode=TwoWay}"
                               Content="{x:Static res:Strings.Rules_CheckPauseInFullScreen}"
-                              Foreground="#E2E8F0"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
                               Margin="0,0,0,10" />
 
                     <CheckBox Grid.Row="4" Grid.Column="1"
                               IsChecked="{Binding EnableDiskThumbnailCache, Mode=TwoWay}"
                               Content="{x:Static res:Strings.Rules_CheckEnableDiskCache}"
-                              Foreground="#E2E8F0"
+                              Foreground="{DynamicResource TextPrimaryBrush}"
                               Margin="0,0,0,10" />
 
                     <!-- Right-Click Behavior Selector -->
                     <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelRightClickMode}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Text="{x:Static res:Strings.Rules_LabelRightClickMode}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
                         <ComboBox Width="360" Padding="8,4" FontSize="12.5" SelectedIndex="{Binding DesktopRightClickModeIndex, Mode=TwoWay}">
                             <ComboBoxItem Content="{x:Static res:Strings.Rules_RightClickModeFishZeta}" />
                             <ComboBoxItem Content="{x:Static res:Strings.Rules_RightClickModeNative}" />
@@ -152,45 +152,45 @@
                     </StackPanel>
 
                     <StackPanel Grid.Row="6" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelGridSnap}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{x:Static res:Strings.Rules_LabelGridSnap}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <TextBox Width="64" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" Text="{Binding GridSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelEdgeSnap}" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{x:Static res:Strings.Rules_LabelEdgeSnap}" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         <TextBox Width="64" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" Text="{Binding EdgeSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                     </StackPanel>
 
                     <!-- Global Hotkeys (Click and press combo to record) -->
                     <StackPanel Grid.Row="7" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyToggleFences}" Foreground="{StaticResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyToggleFences}" Foreground="{DynamicResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
                         <TextBox Width="150" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleFencesHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyQuickSearch}" Foreground="{StaticResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyQuickSearch}" Foreground="{DynamicResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
                         <TextBox Width="150" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding QuickSearchHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="8" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyRollUpAll}" Foreground="{StaticResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyRollUpAll}" Foreground="{DynamicResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
                         <TextBox Width="150" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleRollUpAllHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                     </StackPanel>
 
                     <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyToggleLock}" Foreground="{StaticResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Static res:Strings.Rules_LabelHotkeyToggleLock}" Foreground="{DynamicResource TextMutedBrush}" Width="128" VerticalAlignment="Center" />
                         <TextBox Width="150" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleLockHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                     </StackPanel>
 
                     <CheckBox Grid.Row="9" Grid.Column="0"
                               IsChecked="{Binding EnableMonitorProfiles, Mode=TwoWay}"
                               Content="{x:Static res:Strings.Rules_CheckMonitorProfiles}"
-                              Foreground="#E2E8F0" />
+                              Foreground="{DynamicResource TextPrimaryBrush}" />
 
                     <CheckBox Grid.Row="9" Grid.Column="1"
                               IsChecked="{Binding AutoHideOnFocusApp, Mode=TwoWay}"
                               Content="{x:Static res:Strings.Rules_CheckAutoHideOnFocusApp}"
-                              Foreground="#E2E8F0" />
+                              Foreground="{DynamicResource TextPrimaryBrush}" />
                 </Grid>
             </StackPanel>
         </Border>
@@ -208,7 +208,7 @@
                     Command="{Binding ResetDefaultsCommand}" />
             <TextBlock Grid.Column="1"
                        Text="{Binding ValidationSummary}"
-                       Foreground="#FCA5A5"
+                       Foreground="{DynamicResource StatusDangerFgBrush}"
                        FontSize="11.5"
                        VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis"

@@ -114,10 +114,10 @@ public sealed class FenceModel
     public bool IsRolledUp { get; set; }
     public bool HoverPeekEnabled { get; set; } = true;
 
-    public string BackgroundHex { get; set; } = "#1B2028";
-    public string HeaderHex { get; set; } = "#252C38";
-    public string TextHex { get; set; } = "#F1F5F9";
-    public string BorderHex { get; set; } = "#40FFFFFF";
+    public string BackgroundHex { get; set; } = "#202020";
+    public string HeaderHex { get; set; } = "#272727";
+    public string TextHex { get; set; } = "#FFFFFF";
+    public string BorderHex { get; set; } = "#1FFFFFFF";
     public double Opacity { get; set; } = 0.78;
     public bool EnableBlur { get; set; } = true;
     public int IconSize { get; set; } = 48;
@@ -147,7 +147,7 @@ public sealed class AutoRuleModel
 
 public sealed class AppConfig
 {
-    public int Version { get; set; } = 5;
+    public int Version { get; set; } = 6;
     public bool IsLocked { get; set; }
     public bool AutoOrganizeEnabled { get; set; }
     public bool HideFencedNativeIcons { get; set; } = true;
