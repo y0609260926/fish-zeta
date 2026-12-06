@@ -1107,6 +1107,9 @@
   <data name="Notify_MonitorProfileAppliedFormat" xml:space="preserve">
     <value>已切换至当前显示器的布局（{0} 个栅栏）。</value>
   </data>
+  <data name="Notify_StartupToggleFailed" xml:space="preserve">
+    <value>无法更新开机自启设置，请检查系统权限或安全软件拦截。</value>
+  </data>
   <data name="Fence_DefaultTabTitle" xml:space="preserve">
     <value>未命名标签页</value>
   </data>

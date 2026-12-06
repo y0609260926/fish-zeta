@@ -50,12 +50,18 @@ jobs:
           }
 
           if ([string]::IsNullOrWhiteSpace($buildVer)) {
-            $parts = $ver.Split('.')
-            $minorIdx = if ($parts.Length -ge 2) { [int]$parts[1] } else { 0 }
-            $trainLetter = [char]([int][char]'A' + ($minorIdx % 26))
-            $yy = (Get-Date).ToUniversalTime().ToString("yy")
-            $runNum = 100 + [int]"${{ github.run_number }}"
-            $buildVer = "$yy$trainLetter$runNum"
+            [xml]$csprojXml = Get-Content -Path "src/FishZeta/FishZeta.csproj" -Raw -Encoding UTF8
+            $csprojBuild = ($csprojXml.Project.PropertyGroup | ForEach-Object { $_.AppBuildVersion } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
+            if (-not [string]::IsNullOrWhiteSpace($csprojBuild)) {
+              $buildVer = $csprojBuild.Trim()
+            } else {
+              $parts = $ver.Split('.')
+              $minorIdx = if ($parts.Length -ge 2) { [int]$parts[1] } else { 0 }
+              $trainLetter = [char]([int][char]'A' + ($minorIdx % 26))
+              $yy = (Get-Date).ToUniversalTime().ToString("yy")
+              $runNum = 100 + [int]"${{ github.run_number }}"
+              $buildVer = "$yy$trainLetter$runNum"
+            }
           }
 
           $prevTag = ""
@@ -99,7 +105,6 @@ jobs:
             foreach ($rel in $releases) {
               if ($downloadedPaths.Count -ge 3) { break }
               if ($rel.isDraft -or $rel.isPrerelease) { continue }
-              if ($rel.tagName -ieq $currentTag) { continue }
 
               $outFile = Join-Path $prevDir "files-manifest-$($rel.tagName).json"
               gh release download $rel.tagName --repo "${{ github.repository }}" --pattern "files-manifest.json" --output $outFile *> $null
@@ -151,6 +156,8 @@ jobs:
           gh release view $tag --repo "${{ github.repository }}" *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @assets --repo "${{ github.repository }}" --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release edit $tag --repo "${{ github.repository }}" --title "FishZeta $tag ($buildVer)" --notes-file $notes
           } else {
             $global:LASTEXITCODE = 0
             gh release create $tag @assets `

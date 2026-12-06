@@ -13,6 +13,7 @@ public sealed partial class RulesWindowViewModel : ObservableValidator
 {
     private readonly AppConfig _config;
     private readonly Action<IReadOnlyList<AutoRuleModel>> _onOrganizeNow;
+    private readonly bool _initialRunAtStartup;
 
     public ObservableCollection<AutoRuleModel> Rules { get; }
 
@@ -114,7 +115,8 @@ public sealed partial class RulesWindowViewModel : ObservableValidator
         _showSystemDesktopIcons = config.ShowSystemDesktopIcons;
         _autoOrganizeEnabled = config.AutoOrganizeEnabled;
         _doubleClickDesktopToHide = config.DoubleClickDesktopToHide;
-        _runAtStartup = StartupService.IsEnabled();
+        _initialRunAtStartup = StartupService.IsEnabled();
+        _runAtStartup = _initialRunAtStartup;
         _includePublicDesktop = config.IncludePublicDesktop;
         _pauseInFullScreen = config.PauseInFullScreen;
         _enableDiskThumbnailCache = config.EnableDiskThumbnailCache;
@@ -251,7 +253,8 @@ public sealed partial class RulesWindowViewModel : ObservableValidator
             ? DesktopRightClickMode.DirectNativeMenu
             : DesktopRightClickMode.FishZetaMenuWithNativeEntry;
 
-        StartupService.SetEnabled(RunAtStartup);
+        if (RunAtStartup != _initialRunAtStartup)
+            StartupService.SetEnabled(RunAtStartup);
 
         if (int.TryParse(GridSnapText, out var grid))
             _config.GridSnapSize = Math.Clamp(grid, 1, 64);

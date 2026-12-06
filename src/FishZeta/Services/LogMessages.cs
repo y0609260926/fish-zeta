@@ -202,4 +202,7 @@ internal static partial class LogMessages
 
     [LoggerMessage(EventId = 1065, Level = LogLevel.Warning, Message = "Delta patch from {FromBuild} failed ({Reason}); falling back to full package.")]
     public static partial void LogUpdateDeltaFallback(ILogger logger, string fromBuild, string reason);
+
+    [LoggerMessage(EventId = 1066, Level = LogLevel.Information, Message = "Repaired stale startup registry path from '{OldPath}' to '{NewPath}'.")]
+    public static partial void LogStartupPathRepaired(ILogger logger, string oldPath, string newPath);
 }

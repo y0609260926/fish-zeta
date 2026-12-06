@@ -103,8 +103,7 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
         AreAllFencesRolledUp = _manager.AreAllFencesRolledUp;
         IsLocked = _manager.IsLocked;
         HideFencedNativeIcons = cfg.HideFencedNativeIcons;
-        if (collapseTools)
-            IsStartupEnabled = StartupService.IsEnabled();
+        IsStartupEnabled = StartupService.IsEnabled();
         VerboseLoggingEnabled = cfg.VerboseLoggingEnabled;
         IsFishZetaRightClickMode = cfg.DesktopRightClickMode == DesktopRightClickMode.FishZetaMenuWithNativeEntry;
         IsDirectNativeRightClickMode = cfg.DesktopRightClickMode == DesktopRightClickMode.DirectNativeMenu;
@@ -252,7 +251,6 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     private void ToggleStartup()
     {
         _manager.ToggleStartup();
-        IsStartupEnabled = StartupService.IsEnabled();
         RefreshState();
     }
 

@@ -407,6 +407,14 @@ public sealed class FenceManager :
 
         _desktopCanvas?.RefreshIcons();
         SyncNativeIconsAndSave();
+        StartupService.RepairStalePathIfNeeded(_logger);
+
+        if (DesktopHostHelper.FindDesktopDefView() == IntPtr.Zero
+            || DesktopHostHelper.FindDesktopListView() == IntPtr.Zero)
+        {
+            WaitForDesktopShellReadyAsync(_updateCheckCts.Token)
+                .SafeFireAndForget(_logger, "WaitForDesktopShellReady");
+        }
 
         LogMessages.LogManagerInitialized(_logger, Config.Fences.Count, Config.TakeOverDesktopIcons, Config.HideFencedNativeIcons);
         LogMessages.LogOperationTiming(_logger, "FenceManager.Initialize", sw.Elapsed.TotalMilliseconds);
@@ -426,6 +434,35 @@ public sealed class FenceManager :
         if (_disposed)
             return;
         StateUpdated?.Invoke();
+    }
+
+    private async Task WaitForDesktopShellReadyAsync(CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
+            if (_disposed || cancellationToken.IsCancellationRequested)
+                return;
+
+            if (DesktopHostHelper.FindDesktopDefView() == IntPtr.Zero
+                || DesktopHostHelper.FindDesktopListView() == IntPtr.Zero)
+            {
+                continue;
+            }
+
+            _ = _dispatcher.BeginInvoke(() =>
+            {
+                if (_disposed)
+                    return;
+
+                ApplyDesktopTakeoverMode(syncIcons: false);
+                foreach (var w in _windows)
+                    DesktopHostHelper.AttachToDesktopLayer(w);
+
+                SyncNativeIconsAndSave();
+            });
+            return;
+        }
     }
 
     private async Task RunDelayedStartupUpdateCheckAsync(CancellationToken cancellationToken)
@@ -961,10 +998,20 @@ public sealed class FenceManager :
         StateUpdated?.Invoke();
     }
 
-    public void ToggleStartup()
+    public bool ToggleStartup()
     {
-        StartupService.SetEnabled(!StartupService.IsEnabled(_logger), _logger);
+        var target = !StartupService.IsEnabled(_logger);
+        var ok = StartupService.SetEnabled(target, _logger);
         StateUpdated?.Invoke();
+        if (!ok)
+        {
+            _messenger.Send(new TrayNotificationMessage(
+                Strings.Tray_RunAtStartup,
+                Strings.Notify_StartupToggleFailed,
+                IsWarning: true));
+        }
+
+        return ok;
     }
 
     public void OrganizeDesktopNow(IReadOnlyList<AutoRuleModel>? overrideRules = null)
