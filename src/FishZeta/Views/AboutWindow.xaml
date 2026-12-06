@@ -1,6 +1,7 @@
 <Window x:Class="FishZeta.Views.AboutWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:FishZeta.Views"
         xmlns:res="clr-namespace:FishZeta.Resources"
         Title="{x:Static res:Strings.About_WindowTitle}"
         Width="500"
@@ -268,7 +269,8 @@
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
-                                <TextBlock Text="{Binding UpdateBadgeText}"
+                                <TextBlock Text="{Binding UpdateBadgeText, NotifyOnTargetUpdated=True}"
+                                           views:FluentMotion.AnimateOnTargetUpdated="True"
                                            FontSize="11"
                                            FontWeight="Medium"
                                            VerticalAlignment="Center">
@@ -296,7 +298,8 @@
                         </Grid>
 
                         <!-- Update Status Line -->
-                        <TextBlock Text="{Binding UpdateStatusText}"
+                        <TextBlock Text="{Binding UpdateStatusText, NotifyOnTargetUpdated=True}"
+                                   views:FluentMotion.AnimateOnTargetUpdated="True"
                                    FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,8,0,0">
@@ -320,6 +323,8 @@
 
                         <!-- Release Notes Box -->
                         <Border Visibility="{Binding ShowReleaseNotes, Converter={StaticResource BoolToVis}}"
+                                views:FluentMotion.AnimateOnVisible="True"
+                                views:FluentMotion.SlideOffsetY="8"
                                 Background="{DynamicResource SurfaceCardSecondaryBrush}"
                                 BorderBrush="{DynamicResource CardBorderBrush}"
                                 BorderThickness="1"
@@ -349,6 +354,8 @@
 
                         <!-- Download / Verify Progress -->
                         <StackPanel Visibility="{Binding ShowProgressBar, Converter={StaticResource BoolToVis}}"
+                                    views:FluentMotion.AnimateOnVisible="True"
+                                    views:FluentMotion.SlideOffsetY="6"
                                     Margin="0,10,0,0">
                             <ProgressBar Style="{StaticResource AboutProgressBarStyle}"
                                          Minimum="0"
@@ -407,6 +414,9 @@
                                         Margin="8,0,0,0"
                                         Style="{StaticResource FluentPrimaryButtonStyle}"
                                         Visibility="{Binding CanDownloadUpdate, Converter={StaticResource BoolToVis}}"
+                                        views:FluentMotion.AnimateOnVisible="True"
+                                        views:FluentMotion.SlideOffsetX="8"
+                                        views:FluentMotion.SlideOffsetY="0"
                                         Command="{Binding DownloadUpdateCommand}" />
                                 <Button Content="{x:Static res:Strings.Update_CancelDownloadButton}"
                                         Padding="12,5"
@@ -415,6 +425,9 @@
                                         Margin="8,0,0,0"
                                         Style="{StaticResource FluentDangerButtonStyle}"
                                         Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}"
+                                        views:FluentMotion.AnimateOnVisible="True"
+                                        views:FluentMotion.SlideOffsetX="8"
+                                        views:FluentMotion.SlideOffsetY="0"
                                         Command="{Binding CancelDownloadCommand}" />
                                 <Button Content="{x:Static res:Strings.Update_InstallNowButton}"
                                         Padding="12,5"
@@ -423,6 +436,9 @@
                                         Margin="8,0,0,0"
                                         Style="{StaticResource FluentSuccessButtonStyle}"
                                         Visibility="{Binding IsReadyToInstall, Converter={StaticResource BoolToVis}}"
+                                        views:FluentMotion.AnimateOnVisible="True"
+                                        views:FluentMotion.SlideOffsetX="8"
+                                        views:FluentMotion.SlideOffsetY="0"
                                         Command="{Binding InstallUpdateNowCommand}" />
                             </StackPanel>
                         </Grid>

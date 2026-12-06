@@ -725,15 +725,44 @@
                                                VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2"
                                                FontFamily="{StaticResource FluentIconFont}"
+                                               Text="&#xE76C;"
                                                FontSize="10"
                                                Foreground="{DynamicResource TextMutedBrush}"
-                                               VerticalAlignment="Center">
+                                               VerticalAlignment="Center"
+                                               RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <RotateTransform x:Name="ToolsChevronRotate" Angle="0" />
+                                        </TextBlock.RenderTransform>
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="&#xE76C;" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsToolsExpanded}" Value="True">
-                                                        <Setter Property="Text" Value="&#xE70D;" />
+                                                        <DataTrigger.EnterActions>
+                                                            <BeginStoryboard>
+                                                                <Storyboard>
+                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                                     To="90"
+                                                                                     Duration="0:0:0.16">
+                                                                        <DoubleAnimation.EasingFunction>
+                                                                            <CubicEase EasingMode="EaseOut" />
+                                                                        </DoubleAnimation.EasingFunction>
+                                                                    </DoubleAnimation>
+                                                                </Storyboard>
+                                                            </BeginStoryboard>
+                                                        </DataTrigger.EnterActions>
+                                                        <DataTrigger.ExitActions>
+                                                            <BeginStoryboard>
+                                                                <Storyboard>
+                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                                     To="0"
+                                                                                     Duration="0:0:0.16">
+                                                                        <DoubleAnimation.EasingFunction>
+                                                                            <CubicEase EasingMode="EaseOut" />
+                                                                        </DoubleAnimation.EasingFunction>
+                                                                    </DoubleAnimation>
+                                                                </Storyboard>
+                                                            </BeginStoryboard>
+                                                        </DataTrigger.ExitActions>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -743,6 +772,8 @@
                             </Button>
 
                             <StackPanel Visibility="{Binding IsToolsExpanded, Converter={StaticResource BoolToVis}}"
+                                        views:FluentMotion.AnimateOnVisible="True"
+                                        views:FluentMotion.SlideOffsetY="-6"
                                         Margin="0,2,0,2">
                                 <Border Style="{StaticResource FlyoutDividerStyle}" />
 

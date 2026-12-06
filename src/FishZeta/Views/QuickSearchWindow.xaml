@@ -33,7 +33,7 @@
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
     </Window.Resources>
 
-    <Grid>
+    <Grid x:Name="SearchRootGrid">
         <Grid Background="{DynamicResource FlyoutSurfaceBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />

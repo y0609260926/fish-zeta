@@ -21,6 +21,7 @@ public partial class QuickSearchWindow : Window
             Activate();
             QueryBox.Focus();
             QueryBox.SelectAll();
+            FluentMotion.RunEntrance(SearchRootGrid, fromOpacity: 0.0, offsetX: 0.0, offsetY: -8.0, durationMs: 160);
         };
     }
 
