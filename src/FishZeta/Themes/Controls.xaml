@@ -227,6 +227,7 @@
                         <Grid>
                             <ScrollViewer x:Name="PART_ContentHost"
                                           Focusable="False"
+                                          views:SmoothScroll.IsEnabled="False"
                                           Margin="{TemplateBinding Padding}"
                                           HorizontalScrollBarVisibility="Hidden"
                                           VerticalScrollBarVisibility="Hidden"
@@ -655,6 +656,7 @@
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="RowHeight" Value="34" />
         <Setter Property="SelectionMode" Value="Single" />
+        <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
         <Setter Property="ColumnHeaderStyle" Value="{StaticResource FluentDataGridColumnHeaderStyle}" />
         <Setter Property="RowStyle" Value="{StaticResource FluentDataGridRowStyle}" />
         <Setter Property="CellStyle" Value="{StaticResource FluentDataGridCellStyle}" />
@@ -755,5 +757,10 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- Global Smooth Scrolling for ScrollViewer -->
+    <Style TargetType="ScrollViewer">
+        <Setter Property="views:SmoothScroll.IsEnabled" Value="True" />
     </Style>
 </ResourceDictionary>

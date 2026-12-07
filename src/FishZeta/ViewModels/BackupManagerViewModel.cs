@@ -18,14 +18,14 @@ public sealed partial class BackupManagerViewModel : ObservableObject
     public BatchObservableCollection<LayoutBackupMetadata> Items { get; } = [];
 
     [ObservableProperty]
-    private string _backupName = string.Format(Strings.Backup_DefaultNameFormat, DateTime.Now);
+    public partial string BackupName { get; set; } = string.Format(Strings.Backup_DefaultNameFormat, DateTime.Now);
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DeleteSelectedCommand))]
-    private LayoutBackupMetadata? _selectedBackup;
+    public partial LayoutBackupMetadata? SelectedBackup { get; set; }
 
     [ObservableProperty]
-    private string _statusText = string.Empty;
+    public partial string StatusText { get; set; } = string.Empty;
 
     public BackupManagerViewModel(
         LayoutBackupService backupService,

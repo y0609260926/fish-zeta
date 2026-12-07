@@ -18,68 +18,68 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VisibilityTileLabel))]
-    private bool _areFencesVisible;
+    public partial bool AreFencesVisible { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RollUpTileLabel))]
-    private bool _areAllFencesRolledUp;
+    public partial bool AreAllFencesRolledUp { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LockTileLabel))]
-    private bool _isLocked;
+    public partial bool IsLocked { get; set; }
 
     [ObservableProperty]
-    private bool _hideFencedNativeIcons;
+    public partial bool HideFencedNativeIcons { get; set; }
 
     [ObservableProperty]
-    private bool _isStartupEnabled;
+    public partial bool IsStartupEnabled { get; set; }
 
     [ObservableProperty]
-    private bool _verboseLoggingEnabled;
+    public partial bool VerboseLoggingEnabled { get; set; }
 
     [ObservableProperty]
-    private bool _isFishZetaRightClickMode;
+    public partial bool IsFishZetaRightClickMode { get; set; }
 
     [ObservableProperty]
-    private bool _isDirectNativeRightClickMode;
+    public partial bool IsDirectNativeRightClickMode { get; set; }
 
     [ObservableProperty]
-    private int _fenceCount;
+    public partial int FenceCount { get; set; }
 
     [ObservableProperty]
-    private string _statusSummary = string.Empty;
+    public partial string StatusSummary { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _quickSearchHotkey = string.Empty;
+    public partial string QuickSearchHotkey { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _toggleFencesHotkey = string.Empty;
+    public partial string ToggleFencesHotkey { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _toggleRollUpAllHotkey = string.Empty;
+    public partial string ToggleRollUpAllHotkey { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _toggleLockHotkey = string.Empty;
+    public partial string ToggleLockHotkey { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isToolsExpanded;
+    public partial bool IsToolsExpanded { get; set; }
 
     [ObservableProperty]
-    private string _pageSummary = "1/1";
+    public partial string PageSummary { get; set; } = "1/1";
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(UndoLayoutCommand))]
-    private bool _canUndo;
+    public partial bool CanUndo { get; set; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RedoLayoutCommand))]
-    private bool _canRedo;
+    public partial bool CanRedo { get; set; }
 
     [ObservableProperty]
-    private bool _hasAvailableUpdate;
+    public partial bool HasAvailableUpdate { get; set; }
 
     [ObservableProperty]
-    private string _updateTooltip = Strings.Tray_CheckUpdates;
+    public partial string UpdateTooltip { get; set; } = Strings.Tray_CheckUpdates;
 
     public string VisibilityTileLabel => AreFencesVisible ? Strings.Tray_TileShowFences : Strings.Tray_TileFencesHidden;
     public string RollUpTileLabel => AreAllFencesRolledUp ? Strings.Tray_TileAllRolledUp : Strings.Tray_TileRollUpAll;

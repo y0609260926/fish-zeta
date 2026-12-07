@@ -93,6 +93,7 @@
                      BorderThickness="0"
                      ItemsSource="{Binding Results}"
                      SelectedItem="{Binding SelectedResult, Mode=TwoWay}"
+                     VirtualizingPanel.ScrollUnit="Pixel"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      MouseDoubleClick="ResultsList_MouseDoubleClick">
                 <ListBox.ItemContainerStyle>

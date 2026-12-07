@@ -313,13 +313,13 @@
     <value>自绘画布</value>
   </data>
   <data name="Tray_RightClickFishZeta" xml:space="preserve">
-    <value>FishZeta</value>
+    <value>偏好 FishZeta 菜单</value>
   </data>
   <data name="Tray_RightClickFishZetaTooltip" xml:space="preserve">
     <value>偏好 FishZeta 菜单</value>
   </data>
   <data name="Tray_RightClickNative" xml:space="preserve">
-    <value>系统菜单</value>
+    <value>偏好系统菜单</value>
   </data>
   <data name="Tray_RightClickNativeTooltip" xml:space="preserve">
     <value>偏好系统菜单</value>

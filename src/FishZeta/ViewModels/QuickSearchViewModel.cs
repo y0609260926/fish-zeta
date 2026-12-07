@@ -21,14 +21,14 @@ public sealed partial class QuickSearchViewModel : ObservableObject
     public BatchObservableCollection<QuickSearchEntry> Results { get; } = [];
 
     [ObservableProperty]
-    private string _query = string.Empty;
+    public partial string Query { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenSelectedCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenSelectedLocationCommand))]
     [NotifyCanExecuteChangedFor(nameof(LocateSelectedCommand))]
     [NotifyCanExecuteChangedFor(nameof(RunSelectedAsAdminCommand))]
-    private QuickSearchEntry? _selectedResult;
+    public partial QuickSearchEntry? SelectedResult { get; set; }
 
     public bool HasResults => Results.Count > 0;
 

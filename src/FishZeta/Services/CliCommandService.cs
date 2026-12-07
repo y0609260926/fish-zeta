@@ -61,7 +61,7 @@ public static class CliCommandService
         CliParseOutcome? outcome = null;
 
         var root = new RootCommand(Strings.Cli_RootDescription);
-        var restoreOption = new Option<bool>("--restore")
+        var restoreOption = new Option<bool>(CrashRecoveryService.RestoreArg)
         {
             Description = Strings.Cli_RestoreDescription
         };

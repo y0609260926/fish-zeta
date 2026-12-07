@@ -117,7 +117,7 @@ public static class CrashRecoveryService
         var controllerLogger = logger is not null ? new TypedLoggerAdapter<NativeDesktopIconController>(logger) : null;
         var configService = new ConfigService(customConfigPath, configLogger);
         var config = configService.Load();
-        var controller = new NativeDesktopIconController(logger: controllerLogger, positionProvider: positionProvider);
+        using var controller = new NativeDesktopIconController(logger: controllerLogger, positionProvider: positionProvider);
 
         var restored = controller.RestoreAllHiddenIcons(
             config,
