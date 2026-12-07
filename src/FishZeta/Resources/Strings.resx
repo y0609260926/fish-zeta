@@ -160,19 +160,19 @@
     <value>图标与缩略图缓存</value>
   </data>
   <data name="About_CacheMetricMemoryLabel" xml:space="preserve">
-    <value>内存缓存</value>
+    <value>缓存</value>
   </data>
   <data name="About_CacheMetricEntriesFormat" xml:space="preserve">
     <value>{0} 项</value>
   </data>
   <data name="About_CacheMetricHitRateLabel" xml:space="preserve">
-    <value>命中率</value>
+    <value>缓存命中</value>
   </data>
   <data name="About_CacheMetricRatioFormat" xml:space="preserve">
     <value>{0} / {1}</value>
   </data>
   <data name="About_CacheMetricDiskLabel" xml:space="preserve">
-    <value>磁盘缩略图</value>
+    <value>缩略图</value>
   </data>
   <data name="About_CacheMetricDiskSizeFormat" xml:space="preserve">
     <value>{0:F2} MB</value>
@@ -199,37 +199,34 @@
     <value>已复制</value>
   </data>
   <data name="About_ReleaseNotesLabel" xml:space="preserve">
-    <value>更新内容</value>
+    <value>Release Note</value>
   </data>
   <data name="About_UpdateBadgeIdle" xml:space="preserve">
     <value>未检查</value>
   </data>
   <data name="About_UpdateBadgeChecking" xml:space="preserve">
-    <value>检查中</value>
+    <value>正在连接</value>
   </data>
   <data name="About_UpdateBadgeUpToDate" xml:space="preserve">
-    <value>已是最新</value>
+    <value>没有更新</value>
   </data>
   <data name="About_UpdateBadgeAvailable" xml:space="preserve">
-    <value>发现新版本</value>
+    <value>更新可用</value>
   </data>
   <data name="About_UpdateBadgeDownloading" xml:space="preserve">
-    <value>下载中</value>
+    <value>正在载入</value>
   </data>
   <data name="About_UpdateBadgeVerifying" xml:space="preserve">
-    <value>校验中</value>
+    <value>正在验证</value>
   </data>
   <data name="About_UpdateBadgeReady" xml:space="preserve">
-    <value>待安装</value>
+    <value>安装挂起</value>
   </data>
   <data name="About_UpdateBadgeError" xml:space="preserve">
-    <value>检查失败</value>
+    <value>连接失败</value>
   </data>
   <data name="About_PoweredBy" xml:space="preserve">
-    <value>使用 Gemini 4 Neon 辅助构建</value>
-  </data>
-  <data name="About_EscHint" xml:space="preserve">
-    <value>Esc 关闭</value>
+    <value>Gemini 4 Neon 辅助构建</value>
   </data>
   <data name="About_CacheWeightFormat" xml:space="preserve">
     <value>权重 {0}</value>
@@ -238,7 +235,7 @@
     <value>不可用</value>
   </data>
   <data name="About_CacheSummaryFormat" xml:space="preserve">
-    <value>内存缓存：{0} 项（{1}）· 命中率 {2:P1}（{3}/{4}）</value>
+    <value>缓存：{0} 项（{1}）· 缓存命中 {2:P1}（{3}/{4}）</value>
   </data>
   <data name="About_DiskCacheSummaryFormat" xml:space="preserve">
     <value>磁盘缩略图缓存：{0} 个文件（{1:F2} MB）</value>
@@ -1237,7 +1234,7 @@
     <value>同时清除磁盘缩略图缓存</value>
   </data>
   <data name="Update_SectionTitle" xml:space="preserve">
-    <value>在线更新</value>
+    <value>更新</value>
   </data>
   <data name="Update_AutoCheckLabel" xml:space="preserve">
     <value>启动自动检查</value>

@@ -554,7 +554,10 @@
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="{x:Static res:Strings.About_RefreshStats}"
-                                        Style="{StaticResource FluentGhostButtonStyle}"
+                                        Padding="10,4"
+                                        MinHeight="28"
+                                        FontSize="12"
+                                        Style="{StaticResource FluentSecondaryButtonStyle}"
                                         Margin="0,0,6,0"
                                         Command="{Binding RefreshStatsCommand}" />
                                 <Button Content="{x:Static res:Strings.About_ClearCache}"
@@ -718,11 +721,6 @@
                            VerticalAlignment="Center" />
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{x:Static res:Strings.About_EscHint}"
-                               FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               VerticalAlignment="Center"
-                               Margin="0,0,10,0" />
                     <Button Content="{x:Static res:Strings.Common_Close}"
                             Style="{StaticResource FluentSecondaryButtonStyle}"
                             Padding="14,5"
