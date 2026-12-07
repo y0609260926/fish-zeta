@@ -62,7 +62,7 @@ internal sealed class ThumbnailDiskSaveWorker(ThumbnailDiskCache diskCache) : ID
         {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
-            SingleWriter = true
+            SingleWriter = false
         });
     private int _started;
     private volatile bool _disposed;
@@ -267,7 +267,12 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
     private int _iconWorkerStarted;
     private volatile bool _disposed;
 
-    public bool PauseInFullScreen { get; set; }
+    private volatile bool _pauseInFullScreen;
+    public bool PauseInFullScreen
+    {
+        get => _pauseInFullScreen;
+        set => _pauseInFullScreen = value;
+    }
     public bool EnableDiskThumbnailCache { get; set; } = true;
 
     [ActivatorUtilitiesConstructor]
@@ -636,9 +641,17 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         {
             var created = new ThumbnailDiskSaveWorker(_diskCache);
             worker = Interlocked.CompareExchange(ref _diskSaveWorker, created, null) ?? created;
+            if (!ReferenceEquals(worker, created))
+                created.Dispose();
+            if (_disposed)
+            {
+                worker.Dispose();
+                return;
+            }
         }
 
-        worker.Enqueue(diskKey, bitmap);
+        if (!_disposed)
+            worker.Enqueue(diskKey, bitmap);
     }
 
     private void ThumbnailWorkerLoop()
@@ -922,6 +935,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
                     {
                         var hasAlpha = false;
                         var isPremultiplied = true;
+                        var hasNonZeroRgbWithZeroAlpha = false;
                         for (var i = 0; i < pixels.Length; i += 4)
                         {
                             var b = pixels[i];
@@ -931,22 +945,18 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
                             if (a == 0)
                             {
                                 if (b != 0 || g != 0 || r != 0)
-                                {
-                                    hasAlpha = true;
-                                    isPremultiplied = false;
-                                    break;
-                                }
+                                    hasNonZeroRgbWithZeroAlpha = true;
                             }
                             else
                             {
                                 hasAlpha = true;
                                 if (b > a || g > a || r > a)
-                                {
                                     isPremultiplied = false;
-                                    break;
-                                }
                             }
                         }
+
+                        if (hasAlpha && hasNonZeroRgbWithZeroAlpha)
+                            isPremultiplied = false;
 
                         var format = !hasAlpha
                             ? PixelFormats.Bgr32

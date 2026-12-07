@@ -21,7 +21,6 @@ public sealed partial class QuickSearchViewModel : ObservableObject
     public BatchObservableCollection<QuickSearchEntry> Results { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasResults))]
     private string _query = string.Empty;
 
     [ObservableProperty]
@@ -100,6 +99,11 @@ public sealed partial class QuickSearchViewModel : ObservableObject
 
     private bool HasSelected() => SelectedResult is not null;
 
+    private bool CanRunSelectedAsAdmin()
+        => SelectedResult is not null
+           && !SelectedResult.Item.IsShellVirtual
+           && !SelectedResult.Item.IsDirectory;
+
     [RelayCommand(CanExecute = nameof(HasSelected))]
     public void OpenSelected()
     {
@@ -130,17 +134,17 @@ public sealed partial class QuickSearchViewModel : ObservableObject
         RequestClose?.Invoke();
     }
 
-    [RelayCommand(CanExecute = nameof(HasSelected))]
+    [RelayCommand(CanExecute = nameof(CanRunSelectedAsAdmin))]
     public void RunSelectedAsAdmin()
     {
-        if (SelectedResult is null || SelectedResult.Item.IsShellVirtual || SelectedResult.Item.IsDirectory)
+        if (!CanRunSelectedAsAdmin())
             return;
 
         try
         {
-            Process.Start(new ProcessStartInfo
+            using var proc = Process.Start(new ProcessStartInfo
             {
-                FileName = SelectedResult.FullPath,
+                FileName = SelectedResult!.FullPath,
                 UseShellExecute = true,
                 Verb = "runas"
             });

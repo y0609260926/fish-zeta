@@ -381,7 +381,7 @@ public sealed partial class FenceItemViewModel : ObservableObject
     private string ResolveDisplayName(bool isShellVirtual)
     {
         if (!string.IsNullOrWhiteSpace(Model.CustomName))
-            return Model.CustomName!;
+            return Model.CustomName.Trim();
 
         if (isShellVirtual)
             return SystemShellIcons.TryGetDisplayName(FullPath) ?? FullPath;
@@ -410,6 +410,7 @@ public sealed partial class FenceItemViewModel : ObservableObject
         {
             _exists = liveExists;
             OnPropertyChanged(nameof(Exists));
+            OnPropertyChanged(nameof(IsBrokenTarget));
             OnPropertyChanged(nameof(ToolTipText));
         }
     }
@@ -421,6 +422,7 @@ public sealed partial class FenceItemViewModel : ObservableObject
         {
             _exists = liveExists;
             OnPropertyChanged(nameof(Exists));
+            OnPropertyChanged(nameof(IsBrokenTarget));
             OnPropertyChanged(nameof(ToolTipText));
         }
         return liveExists;
@@ -446,6 +448,9 @@ public sealed partial class FenceItemViewModel : ObservableObject
         _shortcutResolving = false;
         _shortcutTarget = null;
         OnPropertyChanged(nameof(Icon));
+        OnPropertyChanged(nameof(ShortcutTarget));
+        OnPropertyChanged(nameof(IsBrokenTarget));
+        OnPropertyChanged(nameof(ToolTipText));
     }
 
     public void ShowProperties(IntPtr ownerHwnd)

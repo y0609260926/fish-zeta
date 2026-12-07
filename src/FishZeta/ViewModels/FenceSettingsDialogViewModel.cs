@@ -8,7 +8,7 @@ using FishZeta.Services;
 
 namespace FishZeta.ViewModels;
 
-public sealed partial class FenceSettingsDialogViewModel : ObservableValidator
+public sealed partial class FenceSettingsDialogViewModel : ValidatableViewModelBase
 {
     public sealed record ColorPreset(string Name, string BgHex, string HeaderHex, string TextHex, string BorderHex);
 
@@ -166,7 +166,7 @@ public sealed partial class FenceSettingsDialogViewModel : ObservableValidator
         get => (int)CornerStyle;
         set
         {
-            if (Enum.IsDefined(typeof(FenceCornerStyle), value))
+            if (Enum.IsDefined((FenceCornerStyle)value))
                 CornerStyle = (FenceCornerStyle)value;
         }
     }
@@ -207,9 +207,6 @@ public sealed partial class FenceSettingsDialogViewModel : ObservableValidator
     public SolidColorBrush TextSwatchBrush => BrushHelper.CreateSolidBrush(TextHex, System.Windows.Media.Color.FromRgb(241, 245, 249));
     public SolidColorBrush BorderSwatchBrush => BrushHelper.CreateSolidBrush(BorderHex, System.Windows.Media.Color.FromArgb(64, 255, 255, 255));
 
-    public bool CanSave => !HasErrors;
-    public string ValidationSummary => string.Join(Strings.Common_ValidationSeparator, GetErrors().Select(e => e.ErrorMessage).Where(m => !string.IsNullOrWhiteSpace(m)));
-
     public FenceSettingsDialogViewModel(FenceViewModel vm)
     {
         IsPortal = vm.IsPortal;
@@ -238,12 +235,6 @@ public sealed partial class FenceSettingsDialogViewModel : ObservableValidator
         _centerIconsHorizontally = vm.CenterIconsHorizontally;
         _hoverPeekEnabled = vm.HoverPeekEnabled;
         _enableBlur = vm.EnableBlur;
-
-        ErrorsChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(CanSave));
-            OnPropertyChanged(nameof(ValidationSummary));
-        };
 
         ValidateAllProperties();
     }

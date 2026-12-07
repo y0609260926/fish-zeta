@@ -448,8 +448,8 @@
                                         Margin="0,0,4,0"
                                         Padding="8,2"
                                         FontSize="11"
-                                        Foreground="#E2E8F0"
-                                        Background="#26FFFFFF"
+                                        Foreground="{Binding DataContext.TextBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Background="{DynamicResource ControlFillDefaultBrush}"
                                         BorderThickness="0"
                                         Cursor="Hand" />
                             </DataTemplate>
@@ -474,6 +474,7 @@
                         </Grid.ColumnDefinitions>
                         <Button Grid.Column="0"
                                 Style="{StaticResource HeaderButtonStyle}"
+                                Opacity="0.88"
                                 Width="22"
                                 Height="20"
                                 ToolTip="{x:Static res:Strings.Fence_PortalBackTooltip}"
@@ -481,6 +482,7 @@
                                 Content="←" />
                         <Button Grid.Column="1"
                                 Style="{StaticResource HeaderButtonStyle}"
+                                Opacity="0.88"
                                 Width="22"
                                 Height="20"
                                 Margin="2,0,4,0"
@@ -542,8 +544,8 @@
                             <Grid>
                                 <TextBox x:Name="FilterBox"
                                          Background="Transparent"
-                                         Foreground="#FFFFFF"
-                                         CaretBrush="#FFFFFF"
+                                         Foreground="{Binding TextBrush}"
+                                         CaretBrush="{Binding TextBrush}"
                                          BorderThickness="0"
                                          FontSize="12"
                                          Padding="0"

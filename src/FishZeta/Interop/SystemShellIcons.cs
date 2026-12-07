@@ -73,7 +73,7 @@ public static class SystemShellIcons
     {
         try
         {
-            Process.Start(new ProcessStartInfo
+            using var proc = Process.Start(new ProcessStartInfo
             {
                 FileName = "explorer.exe",
                 Arguments = shellUri,
@@ -90,8 +90,9 @@ public static class SystemShellIcons
     {
         try
         {
-            PInvoke.SHEmptyRecycleBin(new HWND(ownerHwnd), null, 0);
-            ShellIconService.Current.InvalidateVirtualIcons();
+            var hr = PInvoke.SHEmptyRecycleBin(new HWND(ownerHwnd), null, 0);
+            if (hr.Succeeded)
+                ShellIconService.Current.InvalidateVirtualIcons();
         }
         catch
         {

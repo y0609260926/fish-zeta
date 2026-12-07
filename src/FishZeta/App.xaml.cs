@@ -26,6 +26,7 @@ public partial class App : System.Windows.Application
     private FileLoggerProvider? _auxiliaryLoggerProvider;
     private ILogger<App>? _logger;
     private int _crashCleanupRan;
+    private int _sessionCleanupRan;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -148,13 +149,12 @@ public partial class App : System.Windows.Application
         });
 
         services.AddSingleton<IMessenger>(WeakReferenceMessenger.Default);
-        services.AddSingleton(new MemoryCache(new MemoryCacheOptions
+        services.AddSingleton(_ => new MemoryCache(new MemoryCacheOptions
         {
             SizeLimit = 4096,
             CompactionPercentage = 0.25,
             TrackStatistics = true
         }));
-        services.AddSingleton<IMemoryCache>(sp => sp.GetRequiredService<MemoryCache>());
 
         services.AddSingleton<ConfigService>();
         services.AddSingleton<ThemeService>();
@@ -246,6 +246,9 @@ public partial class App : System.Windows.Application
 
         void RunCleanup()
         {
+            if (Interlocked.Exchange(ref _sessionCleanupRan, 1) != 0)
+                return;
+
             _fenceManager?.RestoreNativeDesktopIfHiddenByUs(waitForPositionRestore: true);
             _fenceManager?.SaveImmediate();
             _fileLoggerProvider?.Flush();
@@ -274,11 +277,15 @@ public partial class App : System.Windows.Application
         ShellIconService.BindInstance(null);
         _startupSplash?.CloseImmediately();
         _startupSplash = null;
+        _ipcService?.Dispose();
+        _ipcService = null;
         _trayService = null;
         _themeService = null;
-        _ipcService = null;
-        _fileLoggerProvider?.Flush();
         _serviceProvider?.Dispose();
+        _serviceProvider = null;
+        _fileLoggerProvider?.Flush();
+        _fileLoggerProvider?.Dispose();
+        _fileLoggerProvider = null;
         _watchdogHost?.SignalGracefulExit();
         _watchdogHost?.Dispose();
         _auxiliaryLoggerProvider?.Flush();

@@ -25,6 +25,12 @@ public partial class QuickSearchWindow : Window
         };
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        _vm.RequestClose -= SafeClose;
+        base.OnClosed(e);
+    }
+
     private void SafeClose()
     {
         if (_isClosing)

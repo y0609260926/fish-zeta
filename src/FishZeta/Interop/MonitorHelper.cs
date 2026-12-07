@@ -11,19 +11,14 @@ public static unsafe class MonitorHelper
 {
     public static List<RectBox> GetAllMonitorWorkAreasInDips()
     {
-        var (primaryScaleX, primaryScaleY) = GetPrimaryDpiScale();
         var list = new List<RectBox>();
         PInvoke.EnumDisplayMonitors(HDC.Null, (RECT*)null, (hMonitor, _, _, _) =>
         {
             var info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
             if (PInvoke.GetMonitorInfo(hMonitor, ref info))
             {
-                var wa = info.rcWork;
-                list.Add(new RectBox(
-                    wa.left / primaryScaleX,
-                    wa.top / primaryScaleY,
-                    (wa.right - wa.left) / primaryScaleX,
-                    (wa.bottom - wa.top) / primaryScaleY));
+                var (scaleX, scaleY) = GetDpiScaleForMonitor(hMonitor);
+                list.Add(ToWorkAreaDips(info.rcWork, scaleX, scaleY));
             }
             return true;
         }, default);
@@ -50,12 +45,6 @@ public static unsafe class MonitorHelper
         return entries.Count == 0 ? "default" : string.Join("|", entries);
     }
 
-    public static (double X, double Y) GetPrimaryDpiScale()
-    {
-        var primary = PInvoke.MonitorFromPoint(new Point(0, 0), MONITOR_FROM_FLAGS.MONITOR_DEFAULTTOPRIMARY);
-        return GetDpiScaleForMonitor(primary);
-    }
-
     public static (Rect PixelBounds, RectBox WorkAreaDips) GetMonitorBoundsAndWorkAreaInWindowDips(
         int screenX,
         int screenY,
@@ -64,20 +53,11 @@ public static unsafe class MonitorHelper
     {
         var safeX = windowScaleX > 0.1 ? windowScaleX : 1.0;
         var safeY = windowScaleY > 0.1 ? windowScaleY : 1.0;
-        var pt = new Point(screenX, screenY);
-        var hMonitor = PInvoke.MonitorFromPoint(pt, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
-        var info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
-        if (hMonitor != HMONITOR.Null && PInvoke.GetMonitorInfo(hMonitor, ref info))
+        if (TryGetMonitorInfoForPoint(screenX, screenY, out _, out var info))
         {
             var mb = info.rcMonitor;
-            var wa = info.rcWork;
             var pixelBounds = new Rect(mb.left, mb.top, mb.right - mb.left, mb.bottom - mb.top);
-            var workAreaDips = new RectBox(
-                wa.left / safeX,
-                wa.top / safeY,
-                (wa.right - wa.left) / safeX,
-                (wa.bottom - wa.top) / safeY);
-            return (pixelBounds, workAreaDips);
+            return (pixelBounds, ToWorkAreaDips(info.rcWork, safeX, safeY));
         }
 
         var fallback = System.Windows.SystemParameters.WorkArea;
@@ -88,47 +68,14 @@ public static unsafe class MonitorHelper
 
     public static RectBox GetWorkAreaForScreenPointInDips(int screenX, int screenY)
     {
-        var pt = new Point(screenX, screenY);
-        var hMonitor = PInvoke.MonitorFromPoint(pt, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
-        var info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
-        if (hMonitor != HMONITOR.Null && PInvoke.GetMonitorInfo(hMonitor, ref info))
+        if (TryGetMonitorInfoForPoint(screenX, screenY, out var hMonitor, out var info))
         {
-            var wa = info.rcWork;
             var (scaleX, scaleY) = GetDpiScaleForMonitor(hMonitor);
-            return new RectBox(
-                wa.left / scaleX,
-                wa.top / scaleY,
-                (wa.right - wa.left) / scaleX,
-                (wa.bottom - wa.top) / scaleY);
+            return ToWorkAreaDips(info.rcWork, scaleX, scaleY);
         }
 
         var waFallback = System.Windows.SystemParameters.WorkArea;
         return new RectBox(waFallback.Left, waFallback.Top, waFallback.Width, waFallback.Height);
-    }
-
-    public static (Rect PixelBounds, RectBox WorkAreaDips) GetMonitorBoundsAndWorkAreaForPoint(int screenX, int screenY)
-    {
-        var pt = new Point(screenX, screenY);
-        var hMonitor = PInvoke.MonitorFromPoint(pt, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
-        var info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
-        if (hMonitor != HMONITOR.Null && PInvoke.GetMonitorInfo(hMonitor, ref info))
-        {
-            var mb = info.rcMonitor;
-            var wa = info.rcWork;
-            var (scaleX, scaleY) = GetDpiScaleForMonitor(hMonitor);
-            var pixelBounds = new Rect(mb.left, mb.top, mb.right - mb.left, mb.bottom - mb.top);
-            var workAreaDips = new RectBox(
-                wa.left / scaleX,
-                wa.top / scaleY,
-                (wa.right - wa.left) / scaleX,
-                (wa.bottom - wa.top) / scaleY);
-            return (pixelBounds, workAreaDips);
-        }
-
-        var fallback = System.Windows.SystemParameters.WorkArea;
-        return (
-            new Rect((int)fallback.Left, (int)fallback.Top, (int)fallback.Width, (int)fallback.Height),
-            new RectBox(fallback.Left, fallback.Top, fallback.Width, fallback.Height));
     }
 
     public static (double X, double Y) GetDpiScaleForPoint(Point pt)
@@ -137,10 +84,23 @@ public static unsafe class MonitorHelper
         return GetDpiScaleForMonitor(hMonitor);
     }
 
+    private static bool TryGetMonitorInfoForPoint(int screenX, int screenY, out HMONITOR hMonitor, out MONITORINFO info)
+    {
+        hMonitor = PInvoke.MonitorFromPoint(new Point(screenX, screenY), MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
+        info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
+        return hMonitor != HMONITOR.Null && PInvoke.GetMonitorInfo(hMonitor, ref info);
+    }
+
+    private static RectBox ToWorkAreaDips(RECT wa, double scaleX, double scaleY)
+        => new(
+            wa.left / scaleX,
+            wa.top / scaleY,
+            (wa.right - wa.left) / scaleX,
+            (wa.bottom - wa.top) / scaleY);
+
     private static (double X, double Y) GetDpiScaleForMonitor(HMONITOR hMonitor)
     {
-        if (OperatingSystem.IsWindowsVersionAtLeast(8, 1)
-            && hMonitor != HMONITOR.Null
+        if (hMonitor != HMONITOR.Null
             && PInvoke.GetDpiForMonitor(hMonitor, MONITOR_DPI_TYPE.MDT_EFFECTIVE_DPI, out var dpiX, out var dpiY).Succeeded
             && dpiX > 0
             && dpiY > 0)

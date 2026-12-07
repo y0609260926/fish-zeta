@@ -20,8 +20,6 @@ public sealed class LayoutUndoService
 
     public bool CanUndo => _undoStack.Count > 0;
     public bool CanRedo => _redoStack.Count > 0;
-    public int UndoCount => _undoStack.Count;
-    public int RedoCount => _redoStack.Count;
 
     public LayoutUndoService(int maxDepth = DefaultMaxDepth)
     {
@@ -85,12 +83,6 @@ public sealed class LayoutUndoService
         restored = parsed;
         label = target.Label;
         return true;
-    }
-
-    public void Clear()
-    {
-        _undoStack.Clear();
-        _redoStack.Clear();
     }
 
     private static SnapshotEntry Capture(AppConfig config, string label)

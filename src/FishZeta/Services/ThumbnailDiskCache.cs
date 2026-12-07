@@ -17,7 +17,7 @@ public sealed class ThumbnailDiskCache
     private readonly ILogger<ThumbnailDiskCache> _logger;
     private int _writesSincePrune;
     private int _pruning;
-    private readonly object _statsLock = new();
+    private readonly Lock _statsLock = new();
     private bool _statsInitialized;
     private int _cachedFileCount;
     private long _cachedTotalBytes;
@@ -43,8 +43,7 @@ public sealed class ThumbnailDiskCache
         }
         else
         {
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _cacheDir = Path.Combine(localAppData, "FishZeta", "ThumbCache");
+            _cacheDir = AppPaths.ThumbCacheDirectory;
         }
     }
 
@@ -115,22 +114,12 @@ public sealed class ThumbnailDiskCache
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
 
-            var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
-            long writtenBytes;
-            try
+            long writtenBytes = 0;
+            AtomicFileWriter.WriteStream(targetPath, fs =>
             {
-                using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    encoder.Save(fs);
-                    writtenBytes = fs.Length;
-                }
-                File.Move(tempPath, targetPath, overwrite: true);
-            }
-            catch
-            {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
-                throw;
-            }
+                encoder.Save(fs);
+                writtenBytes = fs.Length;
+            });
 
             lock (_statsLock)
             {

@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel.DataAnnotations;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -9,13 +8,13 @@ using FishZeta.Services;
 
 namespace FishZeta.ViewModels;
 
-public sealed partial class RulesWindowViewModel : ObservableValidator
+public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
 {
     private readonly AppConfig _config;
     private readonly Action<IReadOnlyList<AutoRuleModel>> _onOrganizeNow;
     private readonly bool _initialRunAtStartup;
 
-    public ObservableCollection<AutoRuleModel> Rules { get; }
+    public BatchObservableCollection<AutoRuleModel> Rules { get; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DeleteRuleCommand))]
@@ -90,15 +89,13 @@ public sealed partial class RulesWindowViewModel : ObservableValidator
     [CustomValidation(typeof(RulesWindowViewModel), nameof(ValidateHotkey))]
     private string _toggleLockHotkey = "Alt+Shift+L";
 
-    public bool CanSave => !HasErrors;
-    public string ValidationSummary => string.Join(Strings.Common_ValidationSeparator, GetErrors().Select(e => e.ErrorMessage).Where(m => !string.IsNullOrWhiteSpace(m)));
-
     public RulesWindowViewModel(AppConfig config, Action<IReadOnlyList<AutoRuleModel>> onOrganizeNow)
     {
         _config = config;
         _onOrganizeNow = onOrganizeNow;
 
-        Rules = new ObservableCollection<AutoRuleModel>(
+        Rules = [];
+        Rules.AddRange(
             config.Rules.Select(r => new AutoRuleModel
             {
                 Id = r.Id,
@@ -133,12 +130,6 @@ public sealed partial class RulesWindowViewModel : ObservableValidator
         _quickSearchHotkey = config.QuickSearchHotkey;
         _toggleRollUpAllHotkey = config.ToggleRollUpAllHotkey;
         _toggleLockHotkey = config.ToggleLockHotkey;
-
-        ErrorsChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(CanSave));
-            OnPropertyChanged(nameof(ValidationSummary));
-        };
 
         ValidateAllProperties();
     }
@@ -197,9 +188,7 @@ public sealed partial class RulesWindowViewModel : ObservableValidator
     [RelayCommand]
     public void ResetDefaults()
     {
-        Rules.Clear();
-        foreach (var rule in ConfigService.CreateDefaultRules())
-            Rules.Add(rule);
+        Rules.ReplaceAll(ConfigService.CreateDefaultRules());
     }
 
     [RelayCommand]

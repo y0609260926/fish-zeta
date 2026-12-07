@@ -15,11 +15,14 @@ SetForegroundWindow
 RegisterWindowMessage
 GetWindowThreadProcessId
 SendMessage
+SendMessageTimeout
+SEND_MESSAGE_TIMEOUT_FLAGS
 SetWindowPos
 SetWindowsHookEx
-UnhookWindowsHookEx
 CallNextHookEx
 GetMessage
+PeekMessage
+PEEK_MESSAGE_REMOVE_TYPE
 TranslateMessage
 DispatchMessage
 PostThreadMessage
@@ -30,7 +33,6 @@ GET_WINDOW_CMD
 GetForegroundWindow
 WM_NULL
 WM_QUIT
-MSG
 GetDoubleClickTime
 GetSystemMetrics
 DestroyIcon
@@ -81,10 +83,6 @@ ReadProcessMemory
 CloseHandle
 
 // Shell & COM & GDI Thumbnails
-ImageList_GetIcon
-SHFileOperation
-SHFILEOPSTRUCTW
-FO_DELETE
 FILEOPERATION_FLAGS
 SHGetFileInfo
 SHGetImageList
@@ -121,7 +119,6 @@ BITMAPINFO
 BITMAPINFOHEADER
 DIB_USAGE
 IFolderView
-IShellView
 IShellBrowser
 IShellWindows
 ShellWindowTypeConstants

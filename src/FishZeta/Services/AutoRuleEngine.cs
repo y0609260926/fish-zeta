@@ -1,9 +1,9 @@
 using System.Buffers;
-using System.Collections.Concurrent;
 using System.IO;
 using System.Text.RegularExpressions;
 using CommunityToolkit.HighPerformance.Buffers;
 using FishZeta.Models;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace FishZeta.Services;
 
@@ -31,7 +31,11 @@ public sealed class FolderRuleMatcher : IRuleMatcher
 
 public sealed class PatternRuleMatcher : IRuleMatcher
 {
-    private static readonly ConcurrentDictionary<string, Regex?> RegexCache = new(StringComparer.Ordinal);
+    private static readonly MemoryCache RegexCache = new(new MemoryCacheOptions
+    {
+        SizeLimit = 256,
+        CompactionPercentage = 0.25
+    });
 
     public int Order => 15;
 
@@ -52,7 +56,13 @@ public sealed class PatternRuleMatcher : IRuleMatcher
         if (string.IsNullOrWhiteSpace(fileName) || string.IsNullOrWhiteSpace(rawPattern))
             return false;
 
-        var regex = RegexCache.GetOrAdd(rawPattern, CompilePattern);
+        if (!RegexCache.TryGetValue(rawPattern, out Regex? regex))
+        {
+            regex = CompilePattern(rawPattern);
+            using var entry = RegexCache.CreateEntry(rawPattern);
+            entry.Size = 1;
+            entry.Value = regex;
+        }
         if (regex is null)
             return false;
 
@@ -68,17 +78,6 @@ public sealed class PatternRuleMatcher : IRuleMatcher
 
     private static Regex? CompilePattern(string raw)
     {
-        if (RegexCache.Count >= 256)
-        {
-            var toRemove = RegexCache.Count / 2;
-            foreach (var k in RegexCache.Keys)
-            {
-                RegexCache.TryRemove(k, out _);
-                if (--toRemove <= 0)
-                    break;
-            }
-        }
-
         var trimmed = raw.Trim();
         try
         {
@@ -108,7 +107,11 @@ public sealed class PatternRuleMatcher : IRuleMatcher
 public sealed class ExtensionRuleMatcher : IRuleMatcher
 {
     private static readonly SearchValues<char> ExtensionDelimiters = SearchValues.Create(";, \t");
-    private static readonly ConcurrentDictionary<string, (bool MatchAny, HashSet<string> Extensions)> ParsedCache = new(StringComparer.Ordinal);
+    private static readonly MemoryCache ParsedCache = new(new MemoryCacheOptions
+    {
+        SizeLimit = 512,
+        CompactionPercentage = 0.25
+    });
 
     public int Order => 20;
 
@@ -132,7 +135,13 @@ public sealed class ExtensionRuleMatcher : IRuleMatcher
         if (fileExt.IsEmpty)
             return false;
 
-        var parsed = ParsedCache.GetOrAdd(ruleExtensions, ParseExtensions);
+        if (!ParsedCache.TryGetValue(ruleExtensions, out (bool MatchAny, HashSet<string> Extensions) parsed))
+        {
+            parsed = ParseExtensions(ruleExtensions);
+            using var entry = ParsedCache.CreateEntry(ruleExtensions);
+            entry.Size = 1;
+            entry.Value = parsed;
+        }
         if (parsed.MatchAny)
             return true;
 
@@ -141,17 +150,6 @@ public sealed class ExtensionRuleMatcher : IRuleMatcher
 
     private static (bool MatchAny, HashSet<string> Extensions) ParseExtensions(string ruleExtensions)
     {
-        if (ParsedCache.Count >= 512)
-        {
-            var toRemove = ParsedCache.Count / 2;
-            foreach (var existingKey in ParsedCache.Keys)
-            {
-                ParsedCache.TryRemove(existingKey, out _);
-                if (--toRemove <= 0)
-                    break;
-            }
-        }
-
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var span = ruleExtensions.AsSpan();
         while (!span.IsEmpty)

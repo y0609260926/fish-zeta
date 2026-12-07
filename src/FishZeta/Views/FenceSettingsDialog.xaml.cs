@@ -143,15 +143,14 @@ public partial class FenceSettingsDialog : Window
 
     private void BrowsePortal_Click(object sender, RoutedEventArgs e)
     {
-        using var dialog = new System.Windows.Forms.FolderBrowserDialog
+        var dialog = new Microsoft.Win32.OpenFolderDialog
         {
-            Description = Strings.FenceSettings_BrowsePortalDescription,
-            UseDescriptionForTitle = true,
-            SelectedPath = _vm.PortalPath
+            Title = Strings.FenceSettings_BrowsePortalDescription,
+            InitialDirectory = _vm.PortalPath
         };
 
-        if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-            _vm.PortalPath = dialog.SelectedPath;
+        if (dialog.ShowDialog(this) == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
+            _vm.PortalPath = dialog.FolderName;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)

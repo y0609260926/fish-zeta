@@ -51,8 +51,7 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope
         }
         else
         {
-            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _logDir = Path.Combine(localAppData, "FishZeta", "logs");
+            _logDir = AppPaths.LogsDirectory;
         }
 
         try
@@ -259,9 +258,7 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope
         _disposed = true;
 
         _channel.Writer.TryComplete();
-        var stopped = _writerStopped.Wait(1500);
-        if (stopped)
-            _writerStopped.Dispose();
+        _writerStopped.Wait(1500);
         _loggers.Clear();
     }
 

@@ -284,12 +284,17 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
 
     private static void ReleaseComObjects(List<object> comObjects)
     {
+        var released = new HashSet<object>(ReferenceEqualityComparer.Instance);
         for (var i = comObjects.Count - 1; i >= 0; i--)
         {
+            var obj = comObjects[i];
+            if (!released.Add(obj))
+                continue;
+
             try
             {
-                if (Marshal.IsComObject(comObjects[i]))
-                    Marshal.ReleaseComObject(comObjects[i]);
+                if (Marshal.IsComObject(obj))
+                    Marshal.ReleaseComObject(obj);
             }
             catch
             {
@@ -298,75 +303,8 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
         }
     }
 
-    private static readonly ConcurrentQueue<Action> StaWorkQueue = new();
-    private static readonly SemaphoreSlim StaSignal = new(0);
-    private static int _staWorkerStarted;
-
-    private static void EnsureStaWorkerStarted()
-    {
-        if (Volatile.Read(ref _staWorkerStarted) != 0)
-            return;
-
-        if (Interlocked.CompareExchange(ref _staWorkerStarted, 1, 0) != 0)
-            return;
-
-        var thread = new Thread(() =>
-        {
-            while (true)
-            {
-                StaSignal.Wait();
-                if (!StaWorkQueue.TryDequeue(out var work))
-                    continue;
-                try { work(); } catch { }
-            }
-        })
-        {
-            IsBackground = true,
-            Name = "FishZeta.ShellPositionStaWorker"
-        };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-    }
-
-    private sealed class StaBox<T>
-    {
-        public bool Completed;
-        public T Value = default!;
-    }
+    private static readonly StaMessagePumpWorker StaWorker = new("FishZeta.ShellPositionStaWorker");
 
     private static T RunOnSta<T>(Func<T> action)
-    {
-        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
-            return action();
-
-        EnsureStaWorkerStarted();
-        var box = new StaBox<T>();
-        StaWorkQueue.Enqueue(() =>
-        {
-            T value = default!;
-            try
-            {
-                value = action();
-            }
-            catch
-            {
-                // Ignore transient COM errors
-            }
-
-            lock (box)
-            {
-                box.Value = value;
-                box.Completed = true;
-                Monitor.PulseAll(box);
-            }
-        });
-        StaSignal.Release();
-
-        lock (box)
-        {
-            if (!box.Completed)
-                Monitor.Wait(box, 3000);
-            return box.Completed ? box.Value : default!;
-        }
-    }
+        => StaWorker.Run(action, timeoutMs: 3000)!;
 }

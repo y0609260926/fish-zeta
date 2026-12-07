@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using FishZeta.Resources;
+using FishZeta.Services;
 
 namespace FishZeta.Models;
 
@@ -115,10 +116,10 @@ public sealed class FenceModel
     public bool HoverPeekEnabled { get; set; } = true;
 
     public bool FollowSystemTheme { get; set; } = true;
-    public string BackgroundHex { get; set; } = "#202020";
-    public string HeaderHex { get; set; } = "#272727";
-    public string TextHex { get; set; } = "#FFFFFF";
-    public string BorderHex { get; set; } = "#1FFFFFFF";
+    public string BackgroundHex { get; set; } = ThemeService.DefaultDarkBgHex;
+    public string HeaderHex { get; set; } = ThemeService.DefaultDarkHeaderHex;
+    public string TextHex { get; set; } = ThemeService.DefaultDarkTextHex;
+    public string BorderHex { get; set; } = ThemeService.DefaultDarkBorderHex;
     public double Opacity { get; set; } = 0.78;
     public bool EnableBlur { get; set; } = true;
     public int IconSize { get; set; } = 48;
@@ -182,10 +183,29 @@ public sealed class AppConfig
     public List<FenceModel> Fences { get; set; } = [];
     public List<AutoRuleModel> Rules { get; set; } = [];
     public List<AppFocusRuleModel> AppFocusRules { get; set; } = [];
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<string, Dictionary<string, MonitorFenceBounds>> MonitorProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<string, DesktopIconPos> DesktopIconPositions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<string, int> NativeHiddenAttributes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<string, DesktopIconPos> NativeIconPositions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Creates a shallow copy with runtime-transient fields cleared for stable config hashing.
+    /// </summary>
+    internal AppConfig ShallowCloneWithoutTransients()
+    {
+        var clone = (AppConfig)MemberwiseClone();
+        clone.NativeHiddenAttributes = new(StringComparer.OrdinalIgnoreCase);
+        clone.NativeIconPositions = new(StringComparer.OrdinalIgnoreCase);
+        clone.LastUpdateCheckUtc = null;
+        return clone;
+    }
 }
 
 public sealed class LayoutBackupMetadata
@@ -210,6 +230,7 @@ public sealed class DesktopLayoutSnapshotPackage
 {
     public string? ContentHash { get; set; }
     public DateTime SavedAt { get; set; } = DateTime.Now;
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<string, DesktopIconPos> Positions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 

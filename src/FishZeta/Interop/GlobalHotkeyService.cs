@@ -24,15 +24,13 @@ public sealed class GlobalHotkeyService : IDisposable
     private readonly ILogger<GlobalHotkeyService> _logger;
     private readonly Dictionary<HotkeyAction, string> _registeredLabels = [];
     private readonly Dictionary<HotkeyAction, string> _failedBindings = [];
-    private HwndSource? _hwndSource;
+    private HwndMessageSink? _sink;
     private bool _disposed;
 
-    public event Action? ToggleFencesPressed;
     public event Action<HotkeyAction>? HotkeyPressed;
     public event Action<IReadOnlyDictionary<HotkeyAction, string>>? RegistrationConflictsDetected;
 
     public IReadOnlyDictionary<HotkeyAction, string> ActiveBindings => _registeredLabels;
-    public IReadOnlyDictionary<HotkeyAction, string> FailedBindings => _failedBindings;
 
     public GlobalHotkeyService(ILogger<GlobalHotkeyService>? logger = null)
     {
@@ -41,25 +39,17 @@ public sealed class GlobalHotkeyService : IDisposable
 
     public void Start(AppConfig? config = null)
     {
-        if (_disposed || _hwndSource is not null)
+        if (_disposed || _sink is not null)
             return;
 
-        var parameters = new HwndSourceParameters("FishZeta.HotkeySink")
-        {
-            Width = 0,
-            Height = 0,
-            WindowStyle = 0
-        };
-
-        _hwndSource = new HwndSource(parameters);
-        _hwndSource.AddHook(WndProc);
+        _sink = new HwndMessageSink("FishZeta.HotkeySink", WndProc);
 
         ReloadBindings(config ?? new AppConfig());
     }
 
     public void ReloadBindings(AppConfig config)
     {
-        if (_disposed || _hwndSource is null)
+        if (_disposed || _sink is null)
             return;
 
         UnregisterAll();
@@ -78,7 +68,7 @@ public sealed class GlobalHotkeyService : IDisposable
 
     private void RegisterSingle(HotkeyAction action, string? shortcut)
     {
-        if (_hwndSource is null || string.IsNullOrWhiteSpace(shortcut))
+        if (_sink is null || string.IsNullOrWhiteSpace(shortcut))
             return;
 
         if (!TryParseHotkey(shortcut, out var modifiers, out var vk))
@@ -89,7 +79,7 @@ public sealed class GlobalHotkeyService : IDisposable
         }
 
         var ok = PInvoke.RegisterHotKey(
-            new HWND(_hwndSource.Handle),
+            new HWND(_sink.Handle),
             (int)action,
             modifiers | HOT_KEY_MODIFIERS.MOD_NOREPEAT,
             vk);
@@ -108,12 +98,12 @@ public sealed class GlobalHotkeyService : IDisposable
 
     private void UnregisterAll()
     {
-        if (_hwndSource is null)
+        if (_sink is null)
             return;
 
         foreach (var action in _registeredLabels.Keys.ToList())
         {
-            try { PInvoke.UnregisterHotKey(new HWND(_hwndSource.Handle), (int)action); } catch { }
+            PInvoke.UnregisterHotKey(new HWND(_sink.Handle), (int)action);
         }
         _registeredLabels.Clear();
     }
@@ -195,12 +185,10 @@ public sealed class GlobalHotkeyService : IDisposable
         if ((uint)msg == PInvoke.WM_HOTKEY)
         {
             var id = unchecked((int)wParam.ToInt64());
-            if (Enum.IsDefined(typeof(HotkeyAction), id))
+            var action = (HotkeyAction)id;
+            if (Enum.IsDefined(action))
             {
-                var action = (HotkeyAction)id;
                 HotkeyPressed?.Invoke(action);
-                if (action == HotkeyAction.ToggleFences)
-                    ToggleFencesPressed?.Invoke();
                 handled = true;
             }
         }
@@ -213,12 +201,11 @@ public sealed class GlobalHotkeyService : IDisposable
             return;
         _disposed = true;
 
-        if (_hwndSource is not null)
+        if (_sink is not null)
         {
             UnregisterAll();
-            _hwndSource.RemoveHook(WndProc);
-            _hwndSource.Dispose();
-            _hwndSource = null;
+            _sink.Dispose();
+            _sink = null;
         }
     }
 }

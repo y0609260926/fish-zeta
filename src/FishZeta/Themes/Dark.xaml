@@ -6,13 +6,11 @@
     <!-- Windows 11 Fluent Dark Neutral Palette (High-Clarity WinUI 3 Elevation) -->
     <SolidColorBrush x:Key="SurfaceWindowBrush" Color="#202020" po:Freeze="True" />
     <SolidColorBrush x:Key="FlyoutSurfaceBrush" Color="#DC1F1F1F" po:Freeze="True" />
-    <SolidColorBrush x:Key="FlyoutHeaderBrush" Color="#18FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="FlyoutFooterBrush" Color="#33000000" po:Freeze="True" />
     <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#FA2B2B2B" po:Freeze="True" />
 
     <!-- Stepped Surface Hierarchy: Window < Card < Control -->
     <SolidColorBrush x:Key="SurfaceCardBrush" Color="#12FFFFFF" po:Freeze="True" />
-    <SolidColorBrush x:Key="SurfaceCardSolidBrush" Color="#2B2B2B" po:Freeze="True" />
     <SolidColorBrush x:Key="SurfaceCardSecondaryBrush" Color="#0CFFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="CardBorderBrush" Color="#20FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="DividerStrokeBrush" Color="#1CFFFFFF" po:Freeze="True" />
@@ -59,9 +57,6 @@
     <SolidColorBrush x:Key="StatusSuccessButtonBgBrush" Color="#2E7D32" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusSuccessButtonHoverBrush" Color="#388E3C" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusSuccessButtonPressedBrush" Color="#256628" po:Freeze="True" />
-
-    <SolidColorBrush x:Key="StatusWarningBgBrush" Color="#433519" po:Freeze="True" />
-    <SolidColorBrush x:Key="StatusWarningFgBrush" Color="#FCE100" po:Freeze="True" />
 
     <SolidColorBrush x:Key="StatusDangerBgBrush" Color="#442726" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusDangerBorderBrush" Color="#66FF99A4" po:Freeze="True" />

@@ -29,12 +29,6 @@ public sealed record TrayNotificationMessage(
     string? ActionArg = null);
 public sealed record ToastActionActivatedMessage(string ActionId, string? ActionArg);
 
-public sealed class ExecuteIpcCommandRequestMessage(string command, string? arg = null) : RequestMessage<IpcCommandResponse>
-{
-    public string Command { get; } = command;
-    public string? Arg { get; } = arg;
-}
-
 public sealed class GetConfigRequestMessage : RequestMessage<AppConfig>;
 public sealed class GetVirtualFencesRequestMessage : RequestMessage<IReadOnlyList<(string Id, string Title)>>;
 public sealed class GetSiblingBoundsRequestMessage(string excludeId) : RequestMessage<IReadOnlyList<RectBox>>

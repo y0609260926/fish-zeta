@@ -55,6 +55,7 @@ public partial class DesktopCanvasWindow : Window
 
     private bool _isMarqueeSelecting;
     private System.Windows.Point _marqueeStart;
+    private HashSet<DesktopCanvasItemViewModel>? _marqueePreSelected;
 
     private System.Windows.Point _iconDragStart;
     private DesktopCanvasItemViewModel? _iconDragCandidate;
@@ -75,6 +76,13 @@ public partial class DesktopCanvasWindow : Window
 
         IconsControl.ItemsSource = _items;
         SyncBoundsToVirtualScreen();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        var cts = Interlocked.Exchange(ref _refreshCts, null);
+        try { cts?.Cancel(); cts?.Dispose(); } catch { }
+        base.OnClosed(e);
     }
 
     private AppConfig QueryConfig()
@@ -253,7 +261,14 @@ public partial class DesktopCanvasWindow : Window
         }
 
         if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+        {
             ClearSelection();
+            _marqueePreSelected = null;
+        }
+        else
+        {
+            _marqueePreSelected = _items.Where(i => i.Item.IsSelected).ToHashSet();
+        }
 
         _isMarqueeSelecting = true;
         _marqueeStart = e.GetPosition(RootGrid);
@@ -283,9 +298,12 @@ public partial class DesktopCanvasWindow : Window
 
         var right = x + w;
         var bottom = y + h;
+        var tileW = Math.Max(76, QueryConfig().DesktopIconSize + 30);
+        var tileH = QueryConfig().DesktopIconSize + 38;
         foreach (var icon in _items)
         {
-            var isHit = icon.X <= right && icon.X + 82 >= x && icon.Y <= bottom && icon.Y + 86 >= y;
+            var isHit = (icon.X <= right && icon.X + tileW >= x && icon.Y <= bottom && icon.Y + tileH >= y)
+                        || (_marqueePreSelected?.Contains(icon) == true);
             if (icon.Item.IsSelected != isHit)
                 icon.Item.IsSelected = isHit;
         }
@@ -297,6 +315,7 @@ public partial class DesktopCanvasWindow : Window
             return;
 
         _isMarqueeSelecting = false;
+        _marqueePreSelected = null;
         MarqueeRect.Visibility = Visibility.Collapsed;
         RootGrid.ReleaseMouseCapture();
     }

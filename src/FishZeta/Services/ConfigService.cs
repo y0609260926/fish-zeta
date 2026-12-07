@@ -14,7 +14,7 @@ public sealed class ConfigService
 {
     private readonly string _configPath;
     private readonly ILogger<ConfigService> _logger;
-    private readonly object _fileLock = new();
+    private readonly Lock _fileLock = new();
     private long _nextSequence;
     private long _committedSequence;
     private ulong? _lastSavedHash;
@@ -38,8 +38,7 @@ public sealed class ConfigService
         }
         else
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _configPath = Path.Combine(appData, "FishZeta", "config.json");
+            _configPath = AppPaths.ConfigFile;
         }
     }
 
@@ -213,31 +212,9 @@ public sealed class ConfigService
                 return false;
             }
 
-            var dir = Path.GetDirectoryName(_configPath);
-            if (!string.IsNullOrEmpty(dir))
-                Directory.CreateDirectory(dir);
-
-            var tempPath = $"{_configPath}.{Guid.NewGuid():N}.tmp";
-            try
-            {
-                using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    fs.Write(utf8JsonBytes);
-                }
-                File.Move(tempPath, _configPath, overwrite: true);
-                _lastSavedHash = hash;
-                return true;
-            }
-            catch
-            {
-                try
-                {
-                    if (File.Exists(tempPath))
-                        File.Delete(tempPath);
-                }
-                catch { }
-                throw;
-            }
+            AtomicFileWriter.WriteBytes(_configPath, utf8JsonBytes);
+            _lastSavedHash = hash;
+            return true;
         }
     }
 

@@ -133,7 +133,8 @@ $downloadUrl = "$baseDownloadPrefix/$assetName"
 $patches = @()
 $seenFromBuilds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 
-foreach ($prevPath in ($PreviousManifestPaths | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 3)) {
+foreach ($prevPath in ($PreviousManifestPaths | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
+    if ($patches.Count -ge 3) { break }
     if (-not (Test-Path $prevPath)) {
         Write-Warning "Previous files-manifest not found, skipping: $prevPath"
         continue

@@ -38,8 +38,7 @@ public sealed class DesktopLayoutSnapshotService
         }
         else
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _snapshotPath = Path.Combine(appData, "FishZeta", "desktop-positions.json");
+            _snapshotPath = Path.Combine(AppPaths.DataRoot, "desktop-positions.json");
         }
     }
 
@@ -80,23 +79,8 @@ public sealed class DesktopLayoutSnapshotService
             package,
             FishZetaJsonContext.Default.DesktopLayoutSnapshotPackage);
 
-        var tempPath = $"{_snapshotPath}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            File.WriteAllBytes(tempPath, bytes);
-            File.Move(tempPath, _snapshotPath, overwrite: true);
-            _lastSavedHash = contentHash;
-        }
-        catch
-        {
-            try
-            {
-                if (File.Exists(tempPath))
-                    File.Delete(tempPath);
-            }
-            catch { }
-            throw;
-        }
+        AtomicFileWriter.WriteBytes(_snapshotPath, bytes);
+        _lastSavedHash = contentHash;
 
         LogMessages.LogDesktopLayoutSnapshotSaved(_logger, positions.Count);
         return positions.Count;

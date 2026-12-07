@@ -19,7 +19,8 @@ public sealed unsafe class AppFocusMonitorService : IDisposable
     private Action<FocusRuleMatch>? _onMatchChanged;
     private IntPtr _lastHwnd;
     private FocusRuleMatch _lastMatch = new(false, null);
-    private bool _disposed;
+    private int _inTick;
+    private volatile bool _disposed;
 
     public AppFocusMonitorService()
     {
@@ -70,10 +71,14 @@ public sealed unsafe class AppFocusMonitorService : IDisposable
         if (_disposed || _isEnabledProvider is null || _rulesProvider is null || _onMatchChanged is null)
             return;
 
+        if (Interlocked.Exchange(ref _inTick, 1) != 0)
+            return;
+
         try
         {
             if (!_isEnabledProvider())
             {
+                _lastHwnd = IntPtr.Zero;
                 if (_lastMatch.HideAllFences || _lastMatch.HighlightFenceTitle is not null)
                 {
                     _lastMatch = new FocusRuleMatch(false, null);
@@ -84,7 +89,10 @@ public sealed unsafe class AppFocusMonitorService : IDisposable
 
             var rules = _rulesProvider();
             if (rules.Count == 0)
+            {
+                _lastHwnd = IntPtr.Zero;
                 return;
+            }
 
             var fgHwnd = PInvoke.GetForegroundWindow();
             var raw = (IntPtr)fgHwnd;
@@ -118,6 +126,10 @@ public sealed unsafe class AppFocusMonitorService : IDisposable
         catch
         {
             // Never crash background timer
+        }
+        finally
+        {
+            Volatile.Write(ref _inTick, 0);
         }
     }
 

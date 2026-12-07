@@ -180,7 +180,8 @@ internal static unsafe class FileOperationHelper
             }
 
             fileOp.PerformOperations();
-            return true;
+            fileOp.GetAnyOperationsAborted(out var aborted);
+            return !aborted;
         }
         catch (Exception ex)
         {

@@ -18,13 +18,12 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
     private readonly IMessenger _messenger;
     private readonly ILogger<ShellChangeNotifyService> _logger;
     private readonly System.Threading.Timer _debounceTimer;
-    private readonly string _userDesktopDir;
-    private readonly string _publicDesktopDir;
-    private HwndSource? _hwndSource;
+    private readonly List<string> _desktopDirs;
+    private HwndMessageSink? _sink;
     private uint _registrationId;
     private int _pendingInvalidateAll;
     private int _pendingIncludeRecycleBin;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public ShellChangeNotifyService(
         IMessenger? messenger = null,
@@ -32,25 +31,16 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
     {
         _messenger = messenger ?? WeakReferenceMessenger.Default;
         _logger = logger ?? NullLogger<ShellChangeNotifyService>.Instance;
-        _userDesktopDir = NormalizeDir(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-        _publicDesktopDir = NormalizeDir(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory));
+        _desktopDirs = DesktopPathHelper.GetDesktopDirectories();
         _debounceTimer = new System.Threading.Timer(OnDebounceElapsed, null, Timeout.Infinite, Timeout.Infinite);
     }
 
     public void Start()
     {
-        if (_disposed || _hwndSource is not null)
+        if (_disposed || _sink is not null)
             return;
 
-        var parameters = new HwndSourceParameters("FishZeta.ShellNotifySink")
-        {
-            Width = 0,
-            Height = 0,
-            WindowStyle = 0
-        };
-
-        _hwndSource = new HwndSource(parameters);
-        _hwndSource.AddHook(WndProc);
+        _sink = new HwndMessageSink("FishZeta.ShellNotifySink", WndProc);
 
         var entry = new SHChangeNotifyEntry
         {
@@ -65,7 +55,7 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
             | SHCNE_ID.SHCNE_RMDIR);
 
         _registrationId = PInvoke.SHChangeNotifyRegister(
-            new HWND(_hwndSource.Handle),
+            new HWND(_sink.Handle),
             SHCNRF_SOURCE.SHCNRF_ShellLevel | SHCNRF_SOURCE.SHCNRF_NewDelivery,
             events,
             WmShellNotify,
@@ -148,17 +138,8 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
         if (SystemShellIcons.IsShellVirtualPath(path) || path.StartsWith("::", StringComparison.Ordinal))
             return true;
 
-        var dir = System.IO.Path.GetDirectoryName(path);
-        var normalizedDir = NormalizeDir(dir);
-        if (string.IsNullOrEmpty(normalizedDir))
-            return false;
-
-        return (!string.IsNullOrEmpty(_userDesktopDir) && normalizedDir.Equals(_userDesktopDir, StringComparison.OrdinalIgnoreCase))
-               || (!string.IsNullOrEmpty(_publicDesktopDir) && normalizedDir.Equals(_publicDesktopDir, StringComparison.OrdinalIgnoreCase));
+        return DesktopPathHelper.IsDirectChildOfAny(path, _desktopDirs);
     }
-
-    private static string NormalizeDir(string? dir)
-        => string.IsNullOrWhiteSpace(dir) ? string.Empty : dir.Trim().TrimEnd('\\', '/');
 
     private void OnDebounceElapsed(object? state)
     {
@@ -188,11 +169,10 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
             _registrationId = 0;
         }
 
-        if (_hwndSource is not null)
+        if (_sink is not null)
         {
-            _hwndSource.RemoveHook(WndProc);
-            _hwndSource.Dispose();
-            _hwndSource = null;
+            _sink.Dispose();
+            _sink = null;
         }
     }
 }

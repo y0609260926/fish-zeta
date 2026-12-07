@@ -1,13 +1,15 @@
-using System.Collections.Concurrent;
 using System.Windows.Media;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace FishZeta.Services;
 
 internal static class BrushHelper
 {
-    private const int MaxBrushCacheEntries = 256;
-
-    private static readonly ConcurrentDictionary<uint, SolidColorBrush> BrushCache = new();
+    private static readonly MemoryCache BrushCache = new(new MemoryCacheOptions
+    {
+        SizeLimit = 256,
+        CompactionPercentage = 0.25
+    });
 
     public static bool TryParseColor(string? hex, out System.Windows.Media.Color color)
     {
@@ -37,23 +39,15 @@ internal static class BrushHelper
     public static SolidColorBrush CreateFrozenBrush(System.Windows.Media.Color color)
     {
         var key = ((uint)color.A << 24) | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B;
-        if (BrushCache.TryGetValue(key, out var cached))
+        if (BrushCache.TryGetValue(key, out SolidColorBrush? cached) && cached is not null)
             return cached;
-
-        if (BrushCache.Count >= MaxBrushCacheEntries)
-        {
-            var toRemove = BrushCache.Count / 2;
-            foreach (var existingKey in BrushCache.Keys)
-            {
-                BrushCache.TryRemove(existingKey, out _);
-                if (--toRemove <= 0)
-                    break;
-            }
-        }
 
         var brush = new SolidColorBrush(color);
         brush.Freeze();
-        return BrushCache.GetOrAdd(key, brush);
+        using var entry = BrushCache.CreateEntry(key);
+        entry.Size = 1;
+        entry.Value = brush;
+        return brush;
     }
 
     public static SolidColorBrush CreateSolidBrush(string hex, System.Windows.Media.Color fallback)

@@ -14,12 +14,12 @@ using Windows.Win32.UI.Shell;
 namespace FishZeta.Interop;
 
 /// <summary>
-/// Event-driven, zero-polling controller that hides desktop duplicates of fenced items
+/// Event-driven controller that hides desktop duplicates of fenced items
 /// by setting FileAttributes.Hidden (or Registry HideDesktopIcons for system virtual icons)
 /// and notifying Explorer via SHChangeNotify, without moving any files on disk.
 /// Captures original desktop coordinates via IFolderView and restores them when unhidden.
 /// </summary>
-public sealed class NativeDesktopIconController
+public sealed class NativeDesktopIconController : IDisposable
 {
     private const double PositionTolerancePx = 32.0;
 
@@ -31,10 +31,11 @@ public sealed class NativeDesktopIconController
     private readonly int _maxWaitAttempts;
     private readonly Dispatcher? _dispatcherOverride;
     private readonly HashSet<string> _accessDeniedPaths = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _pendingRestoreExecLock = new();
+    private readonly Lock _pendingRestoreExecLock = new();
     private CancellationTokenSource? _pendingRestoreCts;
     private PendingPositionRestore? _pendingRestore;
     private bool _publicDesktopWarningSent;
+    private volatile bool _disposed;
 
     private sealed class PendingPositionRestore(
         Dictionary<string, DesktopIconPos> targetPositions,
@@ -600,9 +601,17 @@ public sealed class NativeDesktopIconController
 
         if ((_dispatcherOverride ?? System.Windows.Application.Current?.Dispatcher) is { } dispatcher)
         {
+            if (_disposed)
+                return;
+
             var cts = new CancellationTokenSource();
-            _pendingRestoreCts = cts;
-            _pendingRestore = pending;
+            var oldCts = Interlocked.Exchange(ref _pendingRestoreCts, cts);
+            if (oldCts is not null)
+            {
+                try { oldCts.Cancel(); } catch { }
+                try { oldCts.Dispose(); } catch { }
+            }
+            Volatile.Write(ref _pendingRestore, pending);
             var ct = cts.Token;
 
             _ = Task.Run(async () =>
@@ -870,17 +879,13 @@ public sealed class NativeDesktopIconController
     }
 
     private static string NormalizeDir(string? dir)
-    {
-        if (string.IsNullOrWhiteSpace(dir))
-            return string.Empty;
+        => DesktopPathHelper.NormalizeDir(dir);
 
-        try
-        {
-            return FileOperationHelper.TrimTrailingSeparators(Path.GetFullPath(dir.Trim()));
-        }
-        catch
-        {
-            return FileOperationHelper.TrimTrailingSeparators(dir.Trim());
-        }
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        CancelPendingTask();
     }
 }

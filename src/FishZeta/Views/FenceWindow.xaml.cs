@@ -59,6 +59,7 @@ public partial class FenceWindow : Window
     private System.Windows.Point _itemDragStart;
     private FenceItemViewModel? _itemDragCandidate;
     private bool _pendingSingleSelectOnMouseUp;
+    private HashSet<FenceItemViewModel>? _fenceMarqueePreSelected;
 
     public FenceViewModel ViewModel => _vm;
 
@@ -86,6 +87,7 @@ public partial class FenceWindow : Window
                 _vm.FilterText = FilterBox.Text;
             },
             Dispatcher);
+        _filterDebounceTimer.Stop();
 
         _hoverPeekExpandTimer = new DispatcherTimer(
             TimeSpan.FromMilliseconds(180),
@@ -97,6 +99,7 @@ public partial class FenceWindow : Window
                     _vm.IsPeekExpanded = true;
             },
             Dispatcher);
+        _hoverPeekExpandTimer.Stop();
 
         _hoverPeekCollapseTimer = new DispatcherTimer(
             TimeSpan.FromMilliseconds(320),
@@ -108,11 +111,11 @@ public partial class FenceWindow : Window
                     _vm.IsPeekExpanded = false;
             },
             Dispatcher);
+        _hoverPeekCollapseTimer.Stop();
 
         DataContext = _vm;
         _vm.PropertyChanged += OnViewModelPropertyChanged;
         _vm.BackdropChanged += OnViewModelBackdropChanged;
-        _vm.FilterCleared += OnViewModelFilterCleared;
         ContentHostGrid.SizeChanged += ContentHostGrid_SizeChanged;
         Closed += OnWindowClosed;
 
@@ -152,14 +155,6 @@ public partial class FenceWindow : Window
     private void OnViewModelBackdropChanged(bool enabled, FenceCornerStyle corner)
         => DesktopHostHelper.ApplyBackdrop(this, enabled, corner);
 
-    private void OnViewModelFilterCleared()
-    {
-        _filterDebounceTimer.Stop();
-        FilterBox.Text = string.Empty;
-        FilterBar.Visibility = Visibility.Collapsed;
-        Focus();
-    }
-
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         Closed -= OnWindowClosed;
@@ -167,28 +162,34 @@ public partial class FenceWindow : Window
         _hoverPeekExpandTimer.Stop();
         _hoverPeekCollapseTimer.Stop();
         _focusFlashTimer?.Stop();
-        EndWindowDrag(commitBounds: false);
+        _isDraggingWindow = false;
+        _isResizingWindow = false;
         _vm.CancelPendingReload();
         _vm.PropertyChanged -= OnViewModelPropertyChanged;
         _vm.BackdropChanged -= OnViewModelBackdropChanged;
-        _vm.FilterCleared -= OnViewModelFilterCleared;
         ContentHostGrid.SizeChanged -= ContentHostGrid_SizeChanged;
     }
 
     public void FlashFocusHighlight()
     {
         _vm.IsFocusHighlighted = true;
-        _focusFlashTimer?.Stop();
-        _focusFlashTimer = new DispatcherTimer(
-            TimeSpan.FromMilliseconds(1600),
-            DispatcherPriority.Background,
-            (_, _) =>
-            {
-                _focusFlashTimer?.Stop();
-                _vm.IsFocusHighlighted = false;
-            },
-            Dispatcher);
-        _focusFlashTimer.Start();
+        if (_focusFlashTimer is null)
+        {
+            _focusFlashTimer = new DispatcherTimer(
+                TimeSpan.FromMilliseconds(1600),
+                DispatcherPriority.Background,
+                (_, _) =>
+                {
+                    _focusFlashTimer?.Stop();
+                    _vm.IsFocusHighlighted = false;
+                },
+                Dispatcher);
+        }
+        else
+        {
+            _focusFlashTimer.Stop();
+            _focusFlashTimer.Start();
+        }
     }
 
     private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
@@ -470,8 +471,6 @@ public partial class FenceWindow : Window
         _vm.NotifyBoundsCommitted();
     }
 
-    private void RollUpButton_Click(object sender, RoutedEventArgs e) => _vm.ToggleRollUp();
-
     private void MenuButton_Click(object sender, RoutedEventArgs e) => ShowFenceContextMenu();
 
     private void HeaderBar_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
@@ -483,7 +482,14 @@ public partial class FenceWindow : Window
     private void Body_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+        {
             _vm.ClearSelection();
+            _fenceMarqueePreSelected = null;
+        }
+        else
+        {
+            _fenceMarqueePreSelected = _vm.Items.Where(i => i.IsSelected).ToHashSet();
+        }
         Focus();
 
         _isFenceMarqueeSelecting = true;
@@ -524,7 +530,7 @@ public partial class FenceWindow : Window
                 {
                     var topLeft = container.TransformToAncestor(BodyGrid).Transform(new System.Windows.Point(0, 0));
                     var bounds = new Rect(topLeft, new System.Windows.Size(container.ActualWidth, container.ActualHeight));
-                    var hit = bounds.IntersectsWith(marquee);
+                    var hit = bounds.IntersectsWith(marquee) || (_fenceMarqueePreSelected?.Contains(item) == true);
                     if (item.IsSelected != hit)
                         item.IsSelected = hit;
                 }
@@ -545,6 +551,7 @@ public partial class FenceWindow : Window
             return;
 
         _isFenceMarqueeSelecting = false;
+        _fenceMarqueePreSelected = null;
         FenceMarqueeRect.Visibility = Visibility.Collapsed;
         if (BodyGrid.IsMouseCaptured)
             BodyGrid.ReleaseMouseCapture();
@@ -999,8 +1006,7 @@ public partial class FenceWindow : Window
             var pathSet = new HashSet<string>(allPaths, StringComparer.OrdinalIgnoreCase);
             if (_vm.Items.Any(i => pathSet.Contains(i.FullPath)))
             {
-                PInvoke.GetCursorPos(out var pt);
-                if (DesktopHostHelper.IsPointOnDesktopSurface(pt.X, pt.Y))
+                if (PInvoke.GetCursorPos(out var pt) && DesktopHostHelper.IsPointOnDesktopSurface(pt.X, pt.Y))
                 {
                     _messenger.Send(new RemoveItemsFromFenceMessage(_vm.Id, allPaths));
                 }
@@ -1276,10 +1282,11 @@ public partial class FenceWindow : Window
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
             ResizeMode = ResizeMode.NoResize,
-            Background = (System.Windows.Media.Brush)FindResource("SurfaceWindowBrush"),
-            Foreground = (System.Windows.Media.Brush)FindResource("TextPrimaryBrush"),
-            Owner = this
+            Topmost = true
         };
+        dialog.SetResourceReference(BackgroundProperty, "SurfaceWindowBrush");
+        dialog.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
+        dialog.SourceInitialized += (_, _) => DesktopHostHelper.ApplyFluentDialogBackdrop(dialog);
 
         var resetBtn = new System.Windows.Controls.Button
         {
@@ -1317,7 +1324,9 @@ public partial class FenceWindow : Window
         buttons.Children.Add(okBtn);
 
         var root = new StackPanel { Margin = new Thickness(18) };
-        root.Children.Add(new TextBlock { Text = Strings.RenameAlias_Prompt, FontSize = 12, Foreground = BrushHelper.CreateFrozenBrush(System.Windows.Media.Color.FromRgb(148, 163, 184)) });
+        var promptBlock = new TextBlock { Text = Strings.RenameAlias_Prompt, FontSize = 12 };
+        promptBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        root.Children.Add(promptBlock);
         root.Children.Add(inputBox);
         root.Children.Add(buttons);
         dialog.Content = root;

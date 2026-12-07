@@ -68,9 +68,11 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     private string _pageSummary = "1/1";
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(UndoLayoutCommand))]
     private bool _canUndo;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RedoLayoutCommand))]
     private bool _canRedo;
 
     [ObservableProperty]
@@ -88,8 +90,7 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
         _manager = manager;
         _onExit = onExit;
 
-        var version = Assembly.GetExecutingAssembly().GetName().Version;
-        AppVersion = version is not null ? string.Format(Strings.Tray_VersionFormat, version.ToString(3)) : Strings.Tray_VersionFallback;
+        AppVersion = string.Format(Strings.Tray_VersionFormat, AppVersionInfo.FromAssembly().DisplayText);
 
         IsStartupEnabled = StartupService.IsEnabled();
         RefreshState();
@@ -160,14 +161,14 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
         RefreshState();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanUndo))]
     private void UndoLayout()
     {
         _manager.UndoLayoutAction();
         RefreshState();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanRedo))]
     private void RedoLayout()
     {
         _manager.RedoLayoutAction();

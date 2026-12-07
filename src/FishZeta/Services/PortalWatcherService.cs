@@ -9,8 +9,8 @@ public sealed class PortalWatcherService : IDisposable
 {
     private readonly ILogger<PortalWatcherService> _logger;
     private readonly ConcurrentDictionary<string, WatcherEntry> _watchers = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _syncRoot = new();
-    private bool _disposed;
+    private readonly Lock _syncRoot = new();
+    private volatile bool _disposed;
 
     public PortalWatcherService(ILogger<PortalWatcherService>? logger = null)
     {
@@ -97,10 +97,10 @@ public sealed class PortalWatcherService : IDisposable
         private readonly bool _watchLastWrite;
         private readonly ILogger _logger;
         private readonly Action<WatcherEntry, string, string, Action, int, bool> _rebuild;
-        private readonly object _gate = new();
+        private readonly Lock _gate = new();
         private readonly System.Threading.Timer _timer;
         private int _rebuildScheduled;
-        private bool _disposed;
+        private volatile bool _disposed;
 
         public WatcherEntry(
             string key,
@@ -155,14 +155,15 @@ public sealed class PortalWatcherService : IDisposable
             LogMessages.LogPortalWatcherError(_logger, e.GetException(), _key, _path);
             if (Directory.Exists(_path))
             {
-                _ = Task.Delay(500).ContinueWith(
-                    _ =>
-                    {
-                        if (!_disposed)
-                            _rebuild(this, _key, _path, _callback, _debounceMs, _watchLastWrite);
-                    },
-                    TaskScheduler.Default);
+                RebuildAfterDelayAsync().SafeFireAndForget(_logger, "PortalWatcherRebuild");
             }
+        }
+
+        private async Task RebuildAfterDelayAsync()
+        {
+            await Task.Delay(500).ConfigureAwait(false);
+            if (!_disposed)
+                _rebuild(this, _key, _path, _callback, _debounceMs, _watchLastWrite);
         }
 
         private void Schedule()

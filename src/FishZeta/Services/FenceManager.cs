@@ -799,17 +799,16 @@ public sealed class FenceManager :
 
     public FenceWindow? CreateFolderPortalFence()
     {
-        using var dialog = new System.Windows.Forms.FolderBrowserDialog
+        var dialog = new Microsoft.Win32.OpenFolderDialog
         {
-            Description = Strings.Dialog_CreatePortalDescription,
-            UseDescriptionForTitle = true
+            Title = Strings.Dialog_CreatePortalDescription
         };
 
-        if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath))
+        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FolderName))
             return null;
 
-        var path = dialog.SelectedPath;
-        var name = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        var path = dialog.FolderName;
+        var name = Path.GetFileName(FileOperationHelper.TrimTrailingSeparators(path));
         if (string.IsNullOrEmpty(name))
             name = path;
 
@@ -1117,7 +1116,7 @@ public sealed class FenceManager :
         }
         catch (Exception ex)
         {
-            LogMessages.LogImmediateSaveFailed(_logger, ex);
+            LogMessages.LogBackgroundTaskFailed(_logger, ex, "ExportDiagnosticsZip");
             _messenger.Send(new TrayNotificationMessage(Strings.Notify_DiagnosticsTitle, Strings.Notify_DiagnosticsExportFailed, IsWarning: true));
         }
     }
@@ -1502,7 +1501,7 @@ public sealed class FenceManager :
 
         try
         {
-            var started = Process.Start(new ProcessStartInfo
+            using var started = Process.Start(new ProcessStartInfo
             {
                 FileName = exePath,
                 Arguments = $"--wait-pid {Environment.ProcessId}",
@@ -1522,6 +1521,9 @@ public sealed class FenceManager :
     public void SaveImmediate()
     {
         _saveTimer.Stop();
+        if (Config.EnableMonitorProfiles && !string.IsNullOrWhiteSpace(_currentTopologySignature))
+            MonitorProfileService.SaveCurrentTopologyLayout(Config, _currentTopologySignature);
+
         var seq = _configService.AllocateSaveSequence();
         try
         {
@@ -1732,19 +1734,12 @@ public sealed class FenceManager :
         _updateCheckCts.Dispose();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
 
-        _nativeIconController.FlushPendingPositionRestore();
         RestoreNativeDesktopIfHiddenByUs(waitForPositionRestore: true);
         SaveImmediate();
 
-        _shellChangeNotifyService.Dispose();
-        _toastService.Dispose();
-        _appFocusMonitor.Dispose();
         _hotkeyService.HotkeyPressed -= OnHotkeyPressed;
         _hotkeyService.RegistrationConflictsDetected -= OnHotkeyConflictsDetected;
-        _hotkeyService.Dispose();
         _doubleClickHook.DesktopDoubleClicked -= OnDesktopDoubleClicked;
-        _doubleClickHook.Dispose();
-        _watcherService.Dispose();
 
         foreach (var win in _windows.ToList())
             win.Close();

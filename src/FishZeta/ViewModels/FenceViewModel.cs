@@ -97,9 +97,7 @@ public sealed partial class FenceViewModel : ObservableObject
         }
     }
 
-    public event Action<bool>? BlurChanged;
     public event Action<bool, FenceCornerStyle>? BackdropChanged;
-    public event Action? FilterCleared;
 
     partial void OnFilterTextChanged(string value)
     {
@@ -260,7 +258,6 @@ public sealed partial class FenceViewModel : ObservableObject
         {
             if (SetProperty(Model.EnableBlur, value, Model, static (m, v) => m.EnableBlur = v))
             {
-                BlurChanged?.Invoke(value);
                 BackdropChanged?.Invoke(value, CornerStyle);
                 NotifyConfigChanged();
             }
@@ -339,10 +336,11 @@ public sealed partial class FenceViewModel : ObservableObject
             if (Math.Abs(Model.Opacity - clamped) > 0.005)
             {
                 Model.Opacity = clamped;
-                RebuildTintBrushes();
+                RebuildBrushes();
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BackgroundBrush));
                 OnPropertyChanged(nameof(HeaderBrush));
+                OnPropertyChanged(nameof(UseIconTextShadow));
                 NotifyConfigChanged();
             }
         }
@@ -420,12 +418,7 @@ public sealed partial class FenceViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(PortalPath) && !FileOperationHelper.IsSameOrSubPath(PortalPath, directoryPath))
             return false;
 
-        _activePortalPath = directoryPath;
-        OnPropertyChanged(nameof(ActivePortalPath));
-        OnPropertyChanged(nameof(CanNavigatePortalUp));
-        OnPropertyChanged(nameof(PortalBreadcrumbText));
-        _messenger.Send(new PortalPathNavigatedMessage(Id, _activePortalPath));
-        ReloadItemsAsync().SafeFireAndForget(_logger, $"PortalNav({Title})");
+        SetActivePortalPath(directoryPath, $"PortalNav({Title})");
         return true;
     }
 
@@ -439,12 +432,7 @@ public sealed partial class FenceViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(parent) || !FileOperationHelper.IsSameOrSubPath(PortalPath, parent))
             parent = PortalPath;
 
-        _activePortalPath = parent;
-        OnPropertyChanged(nameof(ActivePortalPath));
-        OnPropertyChanged(nameof(CanNavigatePortalUp));
-        OnPropertyChanged(nameof(PortalBreadcrumbText));
-        _messenger.Send(new PortalPathNavigatedMessage(Id, _activePortalPath));
-        ReloadItemsAsync().SafeFireAndForget(_logger, $"PortalNavUp({Title})");
+        SetActivePortalPath(parent, $"PortalNavUp({Title})");
     }
 
     [RelayCommand]
@@ -453,12 +441,17 @@ public sealed partial class FenceViewModel : ObservableObject
         if (!CanNavigatePortalUp)
             return;
 
-        _activePortalPath = PortalPath;
+        SetActivePortalPath(PortalPath, $"PortalNavRoot({Title})");
+    }
+
+    private void SetActivePortalPath(string nextPath, string reloadReason)
+    {
+        _activePortalPath = nextPath;
         OnPropertyChanged(nameof(ActivePortalPath));
         OnPropertyChanged(nameof(CanNavigatePortalUp));
         OnPropertyChanged(nameof(PortalBreadcrumbText));
         _messenger.Send(new PortalPathNavigatedMessage(Id, _activePortalPath));
-        ReloadItemsAsync().SafeFireAndForget(_logger, $"PortalNavRoot({Title})");
+        ReloadItemsAsync().SafeFireAndForget(_logger, reloadReason);
     }
 
     public void SelectTab(int index)
@@ -534,6 +527,7 @@ public sealed partial class FenceViewModel : ObservableObject
             Width = Model.Width,
             Height = Model.ExpandedHeight,
             ExpandedHeight = Model.ExpandedHeight,
+            FollowSystemTheme = Model.FollowSystemTheme,
             BackgroundHex = Model.BackgroundHex,
             HeaderHex = Model.HeaderHex,
             TextHex = Model.TextHex,
@@ -541,6 +535,7 @@ public sealed partial class FenceViewModel : ObservableObject
             Opacity = Model.Opacity,
             EnableBlur = Model.EnableBlur,
             IconSize = Model.IconSize,
+            SortMode = Model.SortMode,
             ViewMode = Model.ViewMode,
             CornerStyle = Model.CornerStyle,
             CenterIconsHorizontally = Model.CenterIconsHorizontally,
@@ -879,12 +874,6 @@ public sealed partial class FenceViewModel : ObservableObject
         }
     }
 
-    public void RefreshItemsExistence()
-    {
-        foreach (var item in Items)
-            item.CheckExistsOnDisk();
-    }
-
     public void InvalidateItemIcons(bool onlyRecycleBin = false)
     {
         foreach (var item in Items)
@@ -1099,14 +1088,16 @@ public sealed partial class FenceViewModel : ObservableObject
         if (orderChanged)
             Items.ReplaceAll(sorted);
 
-        if (!IsPortal)
+        if (!IsPortal && !IsSmartQuery)
             Model.Items = sorted.Select(vm => vm.Model).ToList();
     }
 
     public bool ReorderItem(FenceItemViewModel source, FenceItemViewModel target)
     {
-        if (IsPortal || ReferenceEquals(source, target))
+        if (IsPortal || IsSmartQuery || ReferenceEquals(source, target))
             return false;
+
+        CancelPendingReload();
 
         var oldIndex = Items.IndexOf(source);
         var newIndex = Items.IndexOf(target);
@@ -1132,7 +1123,7 @@ public sealed partial class FenceViewModel : ObservableObject
 
     public void RenameItemDisplayName(FenceItemViewModel item, string? customName)
     {
-        if (IsPortal)
+        if (IsPortal || IsSmartQuery)
             return;
 
         item.SetCustomName(customName);
@@ -1141,13 +1132,6 @@ public sealed partial class FenceViewModel : ObservableObject
         if (HasFilter)
             ItemsView.Refresh();
         NotifyConfigChanged();
-    }
-
-    [RelayCommand]
-    public void ClearFilter()
-    {
-        FilterText = string.Empty;
-        FilterCleared?.Invoke();
     }
 
     public void SelectSingle(FenceItemViewModel item)
@@ -1182,14 +1166,12 @@ public sealed partial class FenceViewModel : ObservableObject
             Items[i].IsSelected = i >= start && i <= end;
     }
 
-    [RelayCommand]
     public void SelectAll()
     {
         foreach (var i in Items)
             i.IsSelected = true;
     }
 
-    [RelayCommand]
     public void ClearSelection()
     {
         foreach (var i in Items)
@@ -1280,101 +1262,58 @@ public sealed partial class FenceViewModel : ObservableObject
 
     public int AddPaths(IEnumerable<string> paths)
     {
-        var added = 0;
+        if (IsSmartQuery)
+            return 0;
 
-        if (IsPortal)
+        if (!IsPortal)
         {
-            if (string.IsNullOrWhiteSpace(PortalPath) || !Directory.Exists(PortalPath))
-                return 0;
-
-            var normalizedPortal = FileOperationHelper.TrimTrailingSeparators(PortalPath);
-
-            foreach (var src in paths)
-            {
-                if (string.IsNullOrWhiteSpace(src) || SystemShellIcons.IsShellVirtualPath(src) || AutoRuleEngine.ShouldIgnore(src))
-                    continue;
-
-                var trimmedSrc = FileOperationHelper.TrimTrailingSeparators(src);
-                var parent = Path.GetDirectoryName(trimmedSrc);
-                if (string.Equals(parent, normalizedPortal, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                try
-                {
-                    var name = Path.GetFileName(trimmedSrc);
-                    var isDir = Directory.Exists(src);
-                    if (isDir && FileOperationHelper.IsSameOrSubPath(src, PortalPath))
-                        continue;
-
-                    var dest = FileOperationHelper.GetUniquePath(PortalPath, name, isDir);
-                    if (isDir)
-                    {
-                        FileOperationHelper.CopyDirectoryRecursive(src, dest);
-                        added++;
-                    }
-                    else if (File.Exists(src))
-                    {
-                        File.Copy(src, dest, overwrite: false);
-                        added++;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    LogMessages.LogFileOperationFailed(_logger, ex, "AddPaths", src);
-                }
-            }
-
-            if (added > 0)
-                ReloadItems();
-
-            return added;
+            CancelPendingReload();
+            return AddPathsAndReturnSucceeded(paths).Count;
         }
 
-        var existing = new HashSet<string>(
-            Model.Items.Select(i => DesktopCanvasService.NormalizeKey(i.Path)),
-            StringComparer.OrdinalIgnoreCase);
+        var added = 0;
+        if (string.IsNullOrWhiteSpace(PortalPath) || !Directory.Exists(PortalPath))
+            return 0;
 
-        var preferJumbo = IconSize > 48;
-        var newVms = new List<FenceItemViewModel>();
+        var normalizedPortal = FileOperationHelper.TrimTrailingSeparators(PortalPath);
 
-        foreach (var rawPath in paths)
+        foreach (var src in paths)
         {
-            if (string.IsNullOrWhiteSpace(rawPath))
+            if (string.IsNullOrWhiteSpace(src) || SystemShellIcons.IsShellVirtualPath(src) || AutoRuleEngine.ShouldIgnore(src))
                 continue;
 
-            var isVirtual = SystemShellIcons.IsShellVirtualPath(rawPath);
-            if (!isVirtual && AutoRuleEngine.ShouldIgnore(rawPath))
+            var trimmedSrc = FileOperationHelper.TrimTrailingSeparators(src);
+            var parent = Path.GetDirectoryName(trimmedSrc);
+            if (string.Equals(parent, normalizedPortal, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            var key = DesktopCanvasService.NormalizeKey(rawPath);
-            if (!existing.Add(key))
-                continue;
+            try
+            {
+                var name = Path.GetFileName(trimmedSrc);
+                var isDir = Directory.Exists(src);
+                if (isDir && FileOperationHelper.IsSameOrSubPath(src, PortalPath))
+                    continue;
 
-            var model = new FenceItemModel { Path = rawPath };
-            Model.Items.Add(model);
-            newVms.Add(new FenceItemViewModel(model, preferJumbo));
-            added++;
+                var dest = FileOperationHelper.GetUniquePath(PortalPath, name, isDir);
+                if (isDir)
+                {
+                    FileOperationHelper.CopyDirectoryRecursive(src, dest);
+                    added++;
+                }
+                else if (File.Exists(src))
+                {
+                    File.Copy(src, dest, overwrite: false);
+                    added++;
+                }
+            }
+            catch (Exception ex)
+            {
+                LogMessages.LogFileOperationFailed(_logger, ex, "AddPaths", src);
+            }
         }
 
         if (added > 0)
-        {
-            if (Model.SortMode != FenceSortMode.Manual)
-            {
-                var combined = new List<FenceItemViewModel>(Items.Count + newVms.Count);
-                combined.AddRange(Items);
-                combined.AddRange(newVms);
-                var sorted = SortList(combined, Model.SortMode);
-                Model.Items = sorted.Select(vm => vm.Model).ToList();
-                Items.ReplaceAll(sorted);
-            }
-            else
-            {
-                Items.AddRange(newVms);
-            }
-
-            NotifyConfigChanged();
-            _messenger.Send(new FenceMembershipChangedMessage());
-        }
+            ReloadItems();
 
         return added;
     }
@@ -1388,7 +1327,7 @@ public sealed partial class FenceViewModel : ObservableObject
         if (list.Count == 0)
             return;
 
-        if (IsPortal)
+        if (IsPortal || IsSmartQuery)
         {
             if (!sendToRecycleBin)
                 return;
@@ -1399,6 +1338,8 @@ public sealed partial class FenceViewModel : ObservableObject
             ReloadItems();
             return;
         }
+
+        CancelPendingReload();
 
         if (sendToRecycleBin)
         {
@@ -1424,7 +1365,7 @@ public sealed partial class FenceViewModel : ObservableObject
             return;
         }
 
-        var pathsToDelete = (IsPortal
+        var pathsToDelete = (IsPortal || IsSmartQuery
                 ? list.Select(i => i.FullPath)
                 : list.Where(i => !i.IsShellVirtual).Select(i => i.FullPath))
             .ToList();
@@ -1432,12 +1373,13 @@ public sealed partial class FenceViewModel : ObservableObject
         if (pathsToDelete.Count > 0)
             await FileOperationHelper.DeleteToRecycleBinAsync(pathsToDelete, _logger);
 
-        if (IsPortal)
+        if (IsPortal || IsSmartQuery)
         {
             await ReloadItemsAsync();
             return;
         }
 
+        CancelPendingReload();
         RemoveVirtualItemsFromCollections(list);
     }
 
@@ -1453,14 +1395,12 @@ public sealed partial class FenceViewModel : ObservableObject
         _messenger.Send(new FenceMembershipChangedMessage());
     }
 
-    [RelayCommand]
-    public void PruneBroken() => _ = PruneBrokenItems();
-
     public int PruneBrokenItems()
     {
-        if (IsPortal)
+        if (IsPortal || IsSmartQuery)
             return 0;
 
+        CancelPendingReload();
         var broken = Items.Where(i => !i.CheckExistsOnDisk()).ToList();
         if (broken.Count == 0)
             return 0;
@@ -1526,8 +1466,6 @@ public sealed partial class FenceViewModel : ObservableObject
         OnPropertyChanged(nameof(FenceBorderBrush));
         OnPropertyChanged(nameof(UseIconTextShadow));
 
-        if (blurChanged)
-            BlurChanged?.Invoke(enableBlur);
         if (blurChanged || cornerChanged)
             BackdropChanged?.Invoke(enableBlur, resolvedCorner);
 
@@ -1620,5 +1558,8 @@ public sealed partial class FenceViewModel : ObservableObject
             : (Model.BackgroundHex, Model.HeaderHex, Model.TextHex, Model.BorderHex);
 
     private void NotifyConfigChanged()
-        => _messenger.Send(new ConfigSaveRequestedMessage());
+    {
+        SyncCurrentToActiveTab();
+        _messenger.Send(new ConfigSaveRequestedMessage());
+    }
 }

@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -16,14 +15,13 @@ public sealed partial class BackupManagerViewModel : ObservableObject
     private readonly Action<AppConfig> _applyRestoredConfig;
     private readonly IMessenger _messenger;
 
-    public ObservableCollection<LayoutBackupMetadata> Items { get; } = [];
+    public BatchObservableCollection<LayoutBackupMetadata> Items { get; } = [];
 
     [ObservableProperty]
     private string _backupName = string.Format(Strings.Backup_DefaultNameFormat, DateTime.Now);
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DeleteSelectedCommand))]
-    [NotifyCanExecuteChangedFor(nameof(RestoreSelectedCommand))]
     private LayoutBackupMetadata? _selectedBackup;
 
     [ObservableProperty]
@@ -44,12 +42,9 @@ public sealed partial class BackupManagerViewModel : ObservableObject
 
     private bool HasSelection() => SelectedBackup is not null;
 
-    [RelayCommand]
     public void Refresh()
     {
-        Items.Clear();
-        foreach (var entry in _backupService.ListBackups())
-            Items.Add(entry);
+        Items.ReplaceAll(_backupService.ListBackups());
         StatusText = string.Format(Strings.Backup_StatusCountFormat, Items.Count);
     }
 
@@ -71,15 +66,6 @@ public sealed partial class BackupManagerViewModel : ObservableObject
             StatusText = ex.Message;
             _messenger.Send(new TrayNotificationMessage(Strings.Backup_NotifyTitle, ex.Message, IsWarning: true));
         }
-    }
-
-    [RelayCommand(CanExecute = nameof(HasSelection))]
-    public void RestoreSelected()
-    {
-        if (SelectedBackup is null)
-            return;
-
-        RestoreBackup(SelectedBackup);
     }
 
     public bool RestoreBackup(LayoutBackupMetadata selected)
@@ -144,7 +130,15 @@ public sealed partial class BackupManagerViewModel : ObservableObject
         if (imported is null)
             return false;
 
-        _backupService.CreateBackupIfChanged(_getCurrentConfig(), string.Format(Strings.Backup_AutoBackupBeforeImportFormat, DateTime.Now));
+        try
+        {
+            _backupService.CreateBackupIfChanged(_getCurrentConfig(), string.Format(Strings.Backup_AutoBackupBeforeImportFormat, DateTime.Now));
+        }
+        catch
+        {
+            // Best-effort pre-import safety snapshot
+        }
+
         _applyRestoredConfig(imported);
         Refresh();
         _messenger.Send(new TrayNotificationMessage(Strings.Backup_NotifyTitle, Strings.Backup_NotifyImported));

@@ -3,14 +3,12 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using FishZeta.Interop;
 using FishZeta.Services;
 using FishZeta.ViewModels;
 using Windows.Win32;
 using Windows.Win32.Foundation;
-using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace FishZeta.Views;
 
@@ -64,9 +62,8 @@ public partial class TrayFlyoutWindow : Window
         if (!IsVisible)
             Show();
 
-        DesktopHostHelper.ApplyFlyoutBackdrop(this);
         UpdateContentClip();
-        PlayEntranceAnimation();
+        FluentMotion.RunEntrance(ContentHostGrid, fromOpacity: 0.0, offsetX: 0.0, offsetY: 0.0, durationMs: 120);
 
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)
@@ -126,15 +123,6 @@ public partial class TrayFlyoutWindow : Window
         }
     }
 
-    private void PlayEntranceAnimation()
-    {
-        var duration = TimeSpan.FromMilliseconds(120);
-        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-
-        var fadeAnim = new DoubleAnimation(0.0, 1.0, duration) { EasingFunction = easing };
-        ContentHostGrid.BeginAnimation(OpacityProperty, fadeAnim);
-    }
-
     private void ContentHostGrid_SizeChanged(object sender, SizeChangedEventArgs e)
         => UpdateContentClip();
 
@@ -155,22 +143,13 @@ public partial class TrayFlyoutWindow : Window
 
     private void Window_SourceInitialized(object? sender, EventArgs e)
     {
-        var rawHwnd = new WindowInteropHelper(this).Handle;
-        if (rawHwnd == IntPtr.Zero)
-            return;
-
-        var hwnd = new HWND(rawHwnd);
-        var exStyle = PInvoke.GetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
-        exStyle |= (nint)WINDOW_EX_STYLE.WS_EX_TOOLWINDOW;
-        PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, exStyle);
-
+        DesktopHostHelper.SetToolWindowStyle(this);
         DesktopHostHelper.ApplyFlyoutBackdrop(this);
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         UpdateContentClip();
-        DesktopHostHelper.ApplyFlyoutBackdrop(this);
     }
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e)

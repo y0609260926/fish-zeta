@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -23,16 +22,11 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
     private readonly Action<string> _copyToClipboard;
     private CancellationTokenSource? _downloadCts;
     private CancellationTokenSource? _copiedBadgeCts;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EnvironmentSummary))]
     private string _appVersion = AppVersionInfo.FromAssembly().FullDisplayText;
-
-    [ObservableProperty]
-    private string _cacheSummary = string.Empty;
-
-    [ObservableProperty]
-    private string _diskCacheSummary = string.Empty;
 
     [ObservableProperty]
     private string _memoryCacheEntriesText = string.Empty;
@@ -162,16 +156,7 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
             : Strings.About_CacheWeightUnavailable;
         var totalLookups = stats.Hits + stats.Misses;
 
-        CacheSummary = string.Format(
-            Strings.About_CacheSummaryFormat,
-            stats.EntryCount,
-            sizeStr,
-            stats.HitRate,
-            stats.Hits,
-            totalLookups);
         var mb = stats.DiskThumbBytes / (1024.0 * 1024.0);
-        DiskCacheSummary = string.Format(Strings.About_DiskCacheSummaryFormat, stats.DiskThumbCount, mb);
-
         MemoryCacheEntriesText = string.Format(Strings.About_CacheMetricEntriesFormat, stats.EntryCount);
         MemoryCacheWeightText = sizeStr;
         CacheHitRateText = $"{stats.HitRate:P1}";
@@ -233,8 +218,11 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
             && !string.IsNullOrWhiteSpace(err))
         {
             IsUpdateError = true;
+            IsReadyToInstall = false;
             UpdateBadgeText = Strings.About_UpdateBadgeError;
             UpdateStatusText = err;
+            OnPropertyChanged(nameof(CanCheckForUpdates));
+            OnPropertyChanged(nameof(CanDownloadUpdate));
         }
     }
 

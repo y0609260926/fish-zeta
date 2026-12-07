@@ -40,16 +40,26 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nuget-
 
+      - name: Run unit tests
+        shell: pwsh
+        run: dotnet test FishZeta.sln --configuration Release --verbosity minimal
+
       - name: Determine release version and notes
         id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUILD_VERSION: ${{ inputs.build_version }}
+          GITHUB_EVENT: ${{ github.event_name }}
+          GITHUB_REF_NAME_VAL: ${{ github.ref_name }}
+          GITHUB_RUN_NUM: ${{ github.run_number }}
         shell: pwsh
         run: |
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $ver = "${{ inputs.version }}".Trim().TrimStart('v', 'V')
-            $buildVer = "${{ inputs.build_version }}".Trim()
+          if ($env:GITHUB_EVENT -eq "workflow_dispatch") {
+            $ver = "$($env:INPUT_VERSION)".Trim().TrimStart('v', 'V')
+            $buildVer = "$($env:INPUT_BUILD_VERSION)".Trim()
             $tag = if (-not [string]::IsNullOrWhiteSpace($buildVer)) { "v$ver-$buildVer" } else { "v$ver" }
           } else {
-            $tag = "${{ github.ref_name }}"
+            $tag = "$($env:GITHUB_REF_NAME_VAL)"
             if ($tag -match '^v(\d+\.\d+\.\d+)-(\d+[A-Za-z]+\d+[A-Za-z]?)$') {
               $ver = $Matches[1]
               $buildVer = $Matches[2]
@@ -69,14 +79,18 @@ jobs:
               $minorIdx = if ($parts.Length -ge 2) { [int]$parts[1] } else { 0 }
               $trainLetter = [char]([int][char]'A' + ($minorIdx % 26))
               $yy = (Get-Date).ToUniversalTime().ToString("yy")
-              $runNum = 100 + [int]"${{ github.run_number }}"
+              $runNum = 100 + [int]$env:GITHUB_RUN_NUM
               $buildVer = "$yy$trainLetter$runNum"
             }
           }
 
           $prevTag = ""
           try {
-            $prevTag = (git describe --tags --abbrev=0 "$tag^" 2>$null)
+            if ($env:GITHUB_EVENT -eq "workflow_dispatch") {
+              $prevTag = (git describe --tags --abbrev=0 HEAD 2>$null)
+            } else {
+              $prevTag = (git describe --tags --abbrev=0 "$tag^" 2>$null)
+            }
           } catch {}
 
           if (-not [string]::IsNullOrWhiteSpace($prevTag)) {
@@ -114,7 +128,7 @@ jobs:
             $releases = $releasesJson | ConvertFrom-Json
             foreach ($rel in $releases) {
               if ($downloadedPaths.Count -ge 3) { break }
-              if ($rel.isDraft -or $rel.isPrerelease) { continue }
+              if ($rel.isDraft -or $rel.isPrerelease -or $rel.tagName -eq $currentTag) { continue }
 
               $outFile = Join-Path $prevDir "files-manifest-$($rel.tagName).json"
               gh release download $rel.tagName --repo "${{ github.repository }}" --pattern "files-manifest.json" --output $outFile *> $null

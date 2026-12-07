@@ -118,11 +118,17 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
 
     private void ShowBalloon(TrayNotificationMessage msg)
     {
-        void Show() => _notifyIcon.ShowBalloonTip(
-            2500,
-            msg.Title,
-            msg.Message,
-            msg.IsWarning ? ToolTipIcon.Warning : ToolTipIcon.Info);
+        void Show()
+        {
+            if (_disposed)
+                return;
+
+            _notifyIcon.ShowBalloonTip(
+                2500,
+                msg.Title,
+                msg.Message,
+                msg.IsWarning ? ToolTipIcon.Warning : ToolTipIcon.Info);
+        }
 
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is not null && !dispatcher.CheckAccess())

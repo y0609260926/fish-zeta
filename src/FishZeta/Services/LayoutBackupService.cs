@@ -1,6 +1,7 @@
 using System.IO;
 using System.IO.Hashing;
 using System.Text.Json;
+using CommunityToolkit.HighPerformance.Buffers;
 using FishZeta.Models;
 using FishZeta.Resources;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,43 +32,23 @@ public sealed class LayoutBackupService
         }
         else
         {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            _backupDir = Path.Combine(appData, "FishZeta", "Backups");
+            _backupDir = AppPaths.BackupsDirectory;
         }
     }
 
     public static string ComputeConfigHash(AppConfig config)
     {
-        var stable = new AppConfig
-        {
-            Version = config.Version,
-            IsLocked = config.IsLocked,
-            AutoOrganizeEnabled = config.AutoOrganizeEnabled,
-            HideFencedNativeIcons = config.HideFencedNativeIcons,
-            TakeOverDesktopIcons = config.TakeOverDesktopIcons,
-            ShowDesktopCanvasIcons = config.ShowDesktopCanvasIcons,
-            ShowSystemDesktopIcons = config.ShowSystemDesktopIcons,
-            DesktopRightClickMode = config.DesktopRightClickMode,
-            DoubleClickDesktopToHide = config.DoubleClickDesktopToHide,
-            IncludePublicDesktop = config.IncludePublicDesktop,
-            GridSnapSize = config.GridSnapSize,
-            EdgeSnapDistance = config.EdgeSnapDistance,
-            DesktopIconSize = config.DesktopIconSize,
-            PauseInFullScreen = config.PauseInFullScreen,
-            EnableDiskThumbnailCache = config.EnableDiskThumbnailCache,
-            VerboseLoggingEnabled = config.VerboseLoggingEnabled,
-            ToggleFencesHotkey = config.ToggleFencesHotkey,
-            QuickSearchHotkey = config.QuickSearchHotkey,
-            ToggleRollUpAllHotkey = config.ToggleRollUpAllHotkey,
-            ToggleLockHotkey = config.ToggleLockHotkey,
-            Fences = config.Fences,
-            Rules = config.Rules,
-            DesktopIconPositions = config.DesktopIconPositions
-        };
+        // Serialize a shallow copy with only runtime-transient properties cleared so any newly
+        // added persistent AppConfig property is automatically covered by backup deduplication & integrity checks.
+        var stable = config.ShallowCloneWithoutTransients();
 
-        using var hashStream = new XxHash64Stream();
-        JsonSerializer.Serialize(hashStream, stable, FishZetaJsonContext.Default.AppConfig);
-        return hashStream.GetCurrentHashUInt64().ToString("X16");
+        using var buffer = new ArrayPoolBufferWriter<byte>(4096);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            JsonSerializer.Serialize(writer, stable, FishZetaJsonContext.Default.AppConfig);
+        }
+
+        return XxHash64.HashToUInt64(buffer.WrittenSpan).ToString("X16");
     }
 
     public bool VerifyBackupIntegrity(string fullPath)
@@ -140,10 +121,8 @@ public sealed class LayoutBackupService
             Config = config
         };
 
-        using (var fs = File.Create(fullPath))
-        {
-            JsonSerializer.Serialize(fs, package, FishZetaJsonContext.Default.LayoutBackupPackage);
-        }
+        AtomicFileWriter.WriteStream(fullPath, fs =>
+            JsonSerializer.Serialize(fs, package, FishZetaJsonContext.Default.LayoutBackupPackage));
 
         PruneOldBackups(maxRetention);
 
@@ -268,8 +247,8 @@ public sealed class LayoutBackupService
             Config = config
         };
 
-        using var fs = File.Create(destinationFilePath);
-        JsonSerializer.Serialize(fs, package, FishZetaJsonContext.Default.LayoutBackupPackage);
+        AtomicFileWriter.WriteStream(destinationFilePath, fs =>
+            JsonSerializer.Serialize(fs, package, FishZetaJsonContext.Default.LayoutBackupPackage));
     }
 
     public AppConfig? ImportFromFile(string sourceFilePath) => LoadBackupConfig(sourceFilePath);
@@ -287,28 +266,5 @@ public sealed class LayoutBackupService
         {
             try { old.Delete(); } catch { }
         }
-    }
-
-    private sealed class XxHash64Stream : Stream
-    {
-        private readonly XxHash64 _hasher = new();
-
-        public override bool CanRead => false;
-        public override bool CanSeek => false;
-        public override bool CanWrite => true;
-        public override long Length => 0;
-        public override long Position { get => 0; set => throw new NotSupportedException(); }
-        public override void Flush() { }
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count)
-            => _hasher.Append(buffer.AsSpan(offset, count));
-
-        public override void Write(ReadOnlySpan<byte> buffer)
-            => _hasher.Append(buffer);
-
-        public ulong GetCurrentHashUInt64() => _hasher.GetCurrentHashAsUInt64();
     }
 }

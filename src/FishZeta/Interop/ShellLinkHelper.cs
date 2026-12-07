@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.InteropServices;
 using FishZeta.Services;
@@ -19,9 +18,7 @@ public static unsafe class ShellLinkHelper
 
     private static readonly Guid ClsidShellLink = new("00021401-0000-0000-C000-000000000046");
     private static readonly MemoryCache TargetCache = new(new MemoryCacheOptions { SizeLimit = 1024 });
-    private static readonly ConcurrentQueue<Action> StaWorkQueue = new();
-    private static readonly SemaphoreSlim StaSignal = new(0);
-    private static int _staWorkerStarted;
+    private static readonly StaMessagePumpWorker StaWorker = new("FishZeta.ShellLinkStaWorker");
 
     public static bool TryGetCachedShortcutTarget(
         string lnkPath,
@@ -60,8 +57,7 @@ public static unsafe class ShellLinkHelper
             return;
         }
 
-        EnsureStaWorkerStarted();
-        StaWorkQueue.Enqueue(() =>
+        StaWorker.Post(() =>
         {
             if (shouldProcess is not null && !shouldProcess())
                 return;
@@ -85,7 +81,6 @@ public static unsafe class ShellLinkHelper
                 // Ignore callback failures
             }
         });
-        StaSignal.Release();
     }
 
     public static ShortcutTargetInfo? ResolveShortcutTarget(string lnkPath)
@@ -195,81 +190,6 @@ public static unsafe class ShellLinkHelper
         }
     }
 
-    private static void EnsureStaWorkerStarted()
-    {
-        if (Volatile.Read(ref _staWorkerStarted) != 0)
-            return;
-
-        if (Interlocked.CompareExchange(ref _staWorkerStarted, 1, 0) != 0)
-            return;
-
-        var thread = new Thread(StaWorkerLoop)
-        {
-            IsBackground = true,
-            Name = "FishZeta.ShellLinkStaWorker"
-        };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-    }
-
-    private static void StaWorkerLoop()
-    {
-        while (true)
-        {
-            StaSignal.Wait();
-            if (!StaWorkQueue.TryDequeue(out var work))
-                continue;
-
-            try
-            {
-                work();
-            }
-            catch
-            {
-                // Keep dedicated STA worker alive
-            }
-        }
-    }
-
-    private sealed class StaResultBox<T> where T : class
-    {
-        public bool Completed;
-        public T? Value;
-    }
-
     private static T? RunOnSta<T>(Func<T?> action) where T : class
-    {
-        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
-            return action();
-
-        EnsureStaWorkerStarted();
-        var box = new StaResultBox<T>();
-        StaWorkQueue.Enqueue(() =>
-        {
-            T? value = null;
-            try
-            {
-                value = action();
-            }
-            catch
-            {
-                value = null;
-            }
-
-            lock (box)
-            {
-                box.Value = value;
-                box.Completed = true;
-                Monitor.PulseAll(box);
-            }
-        });
-        StaSignal.Release();
-
-        lock (box)
-        {
-            if (!box.Completed)
-                Monitor.Wait(box, 2000);
-            return box.Completed ? box.Value : null;
-        }
-    }
+        => StaWorker.Run(action, timeoutMs: 2000);
 }

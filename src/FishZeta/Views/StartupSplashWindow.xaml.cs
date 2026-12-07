@@ -3,6 +3,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using FishZeta.Interop;
 using FishZeta.Models;
 using FishZeta.Resources;
 using FishZeta.Services;
@@ -168,7 +169,7 @@ public partial class StartupSplashWindow : Window
     private bool _minDisplayElapsed;
     private bool _startupReady;
     private bool _lingerScheduled;
-    private bool _isClosing;
+    private volatile bool _isClosing;
 
     public StartupSplashWindow()
         : this(palette: null)
@@ -226,14 +227,9 @@ public partial class StartupSplashWindow : Window
 
     private void Window_SourceInitialized(object? sender, EventArgs e)
     {
-        var rawHwnd = new WindowInteropHelper(this).Handle;
-        if (rawHwnd == IntPtr.Zero)
-            return;
-
-        var hwnd = new HWND(rawHwnd);
-        var exStyle = PInvoke.GetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
-        exStyle |= (nint)(WINDOW_EX_STYLE.WS_EX_TOOLWINDOW | WINDOW_EX_STYLE.WS_EX_NOACTIVATE | WINDOW_EX_STYLE.WS_EX_TRANSPARENT);
-        PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, exStyle);
+        DesktopHostHelper.SetToolWindowStyle(
+            this,
+            WINDOW_EX_STYLE.WS_EX_NOACTIVATE | WINDOW_EX_STYLE.WS_EX_TRANSPARENT);
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)

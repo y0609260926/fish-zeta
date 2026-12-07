@@ -7,12 +7,24 @@ namespace FishZeta.Models;
 /// Apple-style firmware build identifier, e.g. "26A102" or "26A102a":
 /// &lt;MajorTrain:int&gt;&lt;MinorTrain:A-Z+&gt;&lt;BuildNumber:int&gt;[HotfixSuffix:a-z].
 /// </summary>
-public readonly partial record struct AppleBuildVersion(
-    int MajorTrain,
-    string MinorTrain,
-    int BuildNumber,
-    string Suffix = "") : IComparable<AppleBuildVersion>
+public readonly partial record struct AppleBuildVersion : IComparable<AppleBuildVersion>
 {
+    public int MajorTrain { get; }
+    public string MinorTrain { get; }
+    public int BuildNumber { get; }
+    public string Suffix { get; }
+
+    public AppleBuildVersion(
+        int majorTrain,
+        string minorTrain,
+        int buildNumber,
+        string suffix = "")
+    {
+        MajorTrain = majorTrain;
+        MinorTrain = (minorTrain ?? string.Empty).ToUpperInvariant();
+        BuildNumber = buildNumber;
+        Suffix = (suffix ?? string.Empty).ToLowerInvariant();
+    }
     [GeneratedRegex(@"^(\d+)([A-Za-z]+)(\d+)([A-Za-z]?)$", RegexOptions.CultureInvariant)]
     private static partial Regex BuildPattern();
 
@@ -44,7 +56,7 @@ public readonly partial record struct AppleBuildVersion(
         if (cmp != 0)
             return cmp;
 
-        cmp = CompareTrainLetters(MinorTrain, other.MinorTrain);
+        cmp = CompareTrainLetters(MinorTrain ?? string.Empty, other.MinorTrain ?? string.Empty);
         if (cmp != 0)
             return cmp;
 
@@ -52,7 +64,7 @@ public readonly partial record struct AppleBuildVersion(
         if (cmp != 0)
             return cmp;
 
-        return string.Compare(Suffix, other.Suffix, StringComparison.Ordinal);
+        return string.Compare(Suffix ?? string.Empty, other.Suffix ?? string.Empty, StringComparison.Ordinal);
     }
 
     private static int CompareTrainLetters(string left, string right)

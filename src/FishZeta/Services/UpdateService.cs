@@ -65,10 +65,10 @@ public sealed class UpdateService : IUpdateService, IDisposable
     private readonly string _updatesRootDir;
     private readonly string _appBaseDir;
     private readonly SemaphoreSlim _operationGate = new(1, 1);
-    private readonly object _stateLock = new();
+    private readonly Lock _stateLock = new();
 
     private UpdateStateSnapshot _currentState;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public Version CurrentVersion { get; }
     public AppVersionInfo CurrentVersionInfo { get; }
@@ -130,19 +130,13 @@ public sealed class UpdateService : IUpdateService, IDisposable
 
         _updatesRootDir = !string.IsNullOrWhiteSpace(updatesRootDir)
             ? updatesRootDir
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FishZeta", "Updates");
+            : AppPaths.UpdatesDirectory;
 
         _appBaseDir = !string.IsNullOrWhiteSpace(appBaseDir)
             ? appBaseDir
             : AppContext.BaseDirectory;
 
         _currentState = new UpdateStateSnapshot(UpdateStage.Idle, CurrentVersion);
-    }
-
-    public static Version GetEntryAssemblyVersion()
-    {
-        var ver = Assembly.GetExecutingAssembly().GetName().Version;
-        return NormalizeVersion(ver ?? new Version(1, 0, 0, 0));
     }
 
     public static Version NormalizeVersion(Version version)
@@ -275,10 +269,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
 
         foreach (var ch in trimmed)
         {
-            var isHex = (ch is >= '0' and <= '9')
-                || (ch is >= 'a' and <= 'f')
-                || (ch is >= 'A' and <= 'F');
-            if (!isHex)
+            if (!char.IsAsciiHexDigit(ch))
                 return false;
         }
 
@@ -415,7 +406,6 @@ public sealed class UpdateService : IUpdateService, IDisposable
         }
 
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        string? tempDownloadPath = null;
         string? zipPath = null;
         string? stagingDir = null;
         string? runnerDir = null;
@@ -492,6 +482,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 catch (Exception ex)
                 {
                     LogMessages.LogUpdateDeltaFallback(_logger, matchedPatch.FromBuildVersion, ex.Message);
+                    TryDeleteFile(zipPath);
                     TryDeleteFile(deleteListPath);
                     TryDeleteDirectory(stagingDir);
                     TryDeleteDirectory(runnerDir);
@@ -544,7 +535,6 @@ public sealed class UpdateService : IUpdateService, IDisposable
         }
         catch (OperationCanceledException)
         {
-            TryDeleteFile(tempDownloadPath);
             TryDeleteFile(deleteListPath);
             TryDeleteDirectory(stagingDir);
             TryDeleteDirectory(runnerDir);
@@ -553,7 +543,6 @@ public sealed class UpdateService : IUpdateService, IDisposable
         }
         catch (HashMismatchException)
         {
-            TryDeleteFile(tempDownloadPath);
             TryDeleteFile(deleteListPath);
             TryDeleteDirectory(stagingDir);
             TryDeleteDirectory(runnerDir);
@@ -563,7 +552,6 @@ public sealed class UpdateService : IUpdateService, IDisposable
         }
         catch (Exception ex)
         {
-            TryDeleteFile(tempDownloadPath);
             TryDeleteFile(deleteListPath);
             TryDeleteDirectory(stagingDir);
             TryDeleteDirectory(runnerDir);
@@ -757,7 +745,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
 
         try
         {
-            var process = Process.Start(startInfo);
+            using var process = Process.Start(startInfo);
             if (process is null)
             {
                 errorMessage = Strings.Update_ErrorLaunchUpdaterFailed;
@@ -817,6 +805,9 @@ public sealed class UpdateService : IUpdateService, IDisposable
         }
     }
 
+    private const int MaxZipEntries = 4096;
+    private const long MaxZipUncompressedBytes = 512L * 1024 * 1024;
+
     internal static void ExtractZipSafely(string zipPath, string destinationDirectory)
     {
         Directory.CreateDirectory(destinationDirectory);
@@ -825,6 +816,10 @@ public sealed class UpdateService : IUpdateService, IDisposable
             fullDestRoot += Path.DirectorySeparatorChar;
 
         using var archive = ZipFile.OpenRead(zipPath);
+        if (archive.Entries.Count > MaxZipEntries)
+            throw new InvalidDataException($"Archive exceeds maximum entry count ({MaxZipEntries}).");
+
+        long totalUncompressed = 0;
         foreach (var entry in archive.Entries)
         {
             if (string.IsNullOrEmpty(entry.FullName))
@@ -840,6 +835,10 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 continue;
             }
 
+            totalUncompressed += entry.Length;
+            if (totalUncompressed > MaxZipUncompressedBytes)
+                throw new InvalidDataException($"Archive uncompressed size exceeds limit ({MaxZipUncompressedBytes} bytes).");
+
             var entryDir = Path.GetDirectoryName(destinationPath);
             if (!string.IsNullOrEmpty(entryDir))
                 Directory.CreateDirectory(entryDir);
@@ -852,7 +851,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
     {
         await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
         var hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
-        return Convert.ToHexString(hash).ToLowerInvariant();
+        return Convert.ToHexStringLower(hash);
     }
 
     internal static bool CanWriteToDirectory(string directoryPath)
@@ -905,10 +904,11 @@ public sealed class UpdateService : IUpdateService, IDisposable
 
     private static HttpClient CreateDefaultHttpClient(Version currentVersion)
     {
-        var handler = new HttpClientHandler
+        var handler = new SocketsHttpHandler
         {
             AllowAutoRedirect = true,
-            AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate
+            AutomaticDecompression = System.Net.DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2)
         };
         var client = new HttpClient(handler, disposeHandler: true);
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("FishZeta", currentVersion.ToString(3)));
@@ -963,7 +963,6 @@ public sealed class UpdateService : IUpdateService, IDisposable
         if (_disposed)
             return;
         _disposed = true;
-        _operationGate.Dispose();
         if (_ownsHttpClient)
             _httpClient.Dispose();
     }

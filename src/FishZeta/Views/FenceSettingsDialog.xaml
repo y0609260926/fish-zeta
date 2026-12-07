@@ -263,7 +263,6 @@
                                              Grid.Column="0"
                                              Style="{StaticResource FluentSegmentedRadioStyle}"
                                              GroupName="FenceViewModeGroup"
-                                             IsChecked="{Binding IsListView, Converter={x:Null}, Mode=OneWay}"
                                              Checked="IconViewRadio_Checked">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Path Data="M 0,0 H 5 V 5 H 0 Z M 7,0 H 12 V 5 H 7 Z M 0,7 H 5 V 12 H 0 Z M 7,7 H 12 V 12 H 7 Z"

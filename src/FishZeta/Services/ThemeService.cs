@@ -36,7 +36,6 @@ public sealed class ThemeService : IDisposable
 
     public bool IsLightTheme => _initialized ? _isLightTheme : ReadSystemAppsUseLightTheme();
     public bool IsTaskbarLight => _initialized ? _isTaskbarLight : ReadSystemTaskbarUsesLightTheme();
-    public MediaColor AccentColor => _initialized ? _accentColor : ReadSystemAccentColor();
 
     public event EventHandler? ThemeChanged;
 
@@ -139,8 +138,8 @@ public sealed class ThemeService : IDisposable
         // In Dark mode, WinUI 3 uses a lightened accent (AccentLight2) for high contrast on #202020;
         // in Light mode, WinUI 3 uses a slightly darkened accent (AccentDark1) for contrast on #F3F3F3.
         var primary = isLight ? AdjustLuminance(baseAccent, -0.10) : AdjustLuminance(baseAccent, 0.24);
-        var hover = isLight ? AdjustLuminance(primary, 0.08) : AdjustLuminance(primary, 0.08);
-        var pressed = isLight ? AdjustLuminance(primary, -0.10) : AdjustLuminance(primary, -0.10);
+        var hover = isLight ? AdjustLuminance(primary, -0.06) : AdjustLuminance(primary, 0.08);
+        var pressed = isLight ? AdjustLuminance(primary, -0.14) : AdjustLuminance(primary, -0.10);
         var textAccent = isLight ? AdjustLuminance(baseAccent, -0.22) : AdjustLuminance(baseAccent, 0.36);
         var onAccent = GetRelativeLuminance(primary) > 0.42
             ? MediaColor.FromRgb(0, 0, 0)

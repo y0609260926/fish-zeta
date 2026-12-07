@@ -33,6 +33,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
     private System.Windows.Size _extent;
     private System.Windows.Size _viewport;
     private System.Windows.Point _offset;
+    private int _lastItemsPerRow = 1;
 
     public double ItemWidth
     {
@@ -81,6 +82,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
             : availableSize.Height;
 
         var itemsPerRow = Math.Max(1, (int)Math.Floor(availWidth / cellWidth));
+        _lastItemsPerRow = itemsPerRow;
         var totalRows = itemCount == 0 ? 0 : (itemCount + itemsPerRow - 1) / itemsPerRow;
         var extentHeight = totalRows * cellHeight;
         var extentWidth = itemsPerRow * cellWidth;
@@ -145,7 +147,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 
         var cellWidth = Math.Max(1.0, ItemWidth);
         var cellHeight = Math.Max(1.0, ItemHeight);
-        var itemsPerRow = Math.Max(1, (int)Math.Floor(Math.Max(cellWidth, finalSize.Width) / cellWidth));
+        var itemsPerRow = Math.Max(1, _lastItemsPerRow);
         var horizontalOffset = CenterHorizontally
             ? Math.Max(0.0, (finalSize.Width - itemsPerRow * cellWidth) / 2.0)
             : 0.0;
@@ -159,7 +161,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 
             var row = itemIndex / itemsPerRow;
             var col = itemIndex % itemsPerRow;
-            var x = horizontalOffset + col * cellWidth;
+            var x = horizontalOffset + col * cellWidth - _offset.X;
             var y = row * cellHeight - _offset.Y;
             child.Arrange(new Rect(x, y, cellWidth, cellHeight));
         }
@@ -179,7 +181,9 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
                 MoveRange(args.OldPosition, args.Position, args.ItemUICount);
                 break;
             case NotifyCollectionChangedAction.Reset:
+                _offset.X = 0;
                 _offset.Y = 0;
+                ScrollOwner?.InvalidateScrollInfo();
                 break;
         }
 
@@ -267,6 +271,13 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         _extent = extent;
         _viewport = viewport;
 
+        var maxX = Math.Max(0, _extent.Width - _viewport.Width);
+        if (_offset.X > maxX)
+        {
+            _offset.X = maxX;
+            changed = true;
+        }
+
         var maxY = Math.Max(0, _extent.Height - _viewport.Height);
         if (_offset.Y > maxY)
         {
@@ -280,17 +291,28 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 
     public void LineUp() => SetVerticalOffset(_offset.Y - 24);
     public void LineDown() => SetVerticalOffset(_offset.Y + 24);
-    public void LineLeft() { }
-    public void LineRight() { }
+    public void LineLeft() => SetHorizontalOffset(_offset.X - 24);
+    public void LineRight() => SetHorizontalOffset(_offset.X + 24);
     public void PageUp() => SetVerticalOffset(_offset.Y - Math.Max(1, _viewport.Height));
     public void PageDown() => SetVerticalOffset(_offset.Y + Math.Max(1, _viewport.Height));
-    public void PageLeft() { }
-    public void PageRight() { }
+    public void PageLeft() => SetHorizontalOffset(_offset.X - Math.Max(1, _viewport.Width));
+    public void PageRight() => SetHorizontalOffset(_offset.X + Math.Max(1, _viewport.Width));
     public void MouseWheelUp() => SetVerticalOffset(_offset.Y - 48);
     public void MouseWheelDown() => SetVerticalOffset(_offset.Y + 48);
-    public void MouseWheelLeft() { }
-    public void MouseWheelRight() { }
-    public void SetHorizontalOffset(double offset) { }
+    public void MouseWheelLeft() => SetHorizontalOffset(_offset.X - 48);
+    public void MouseWheelRight() => SetHorizontalOffset(_offset.X + 48);
+
+    public void SetHorizontalOffset(double offset)
+    {
+        var maxOffset = Math.Max(0, _extent.Width - _viewport.Width);
+        var clamped = Math.Clamp(offset, 0, maxOffset);
+        if (Math.Abs(clamped - _offset.X) < 0.01)
+            return;
+
+        _offset.X = clamped;
+        InvalidateArrange();
+        ScrollOwner?.InvalidateScrollInfo();
+    }
 
     public void SetVerticalOffset(double offset)
     {
@@ -304,28 +326,42 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         ScrollOwner?.InvalidateScrollInfo();
     }
 
+    protected override void BringIndexIntoView(int index)
+    {
+        if (index < 0)
+            return;
+
+        ScrollItemIndexIntoView(index);
+    }
+
+    private void ScrollItemIndexIntoView(int itemIndex)
+    {
+        var cellHeight = Math.Max(1.0, ItemHeight);
+        var itemsPerRow = Math.Max(1, _lastItemsPerRow);
+        var row = itemIndex / itemsPerRow;
+        var top = row * cellHeight;
+        var bottom = top + cellHeight;
+
+        if (top < _offset.Y)
+            SetVerticalOffset(top);
+        else if (bottom > _offset.Y + _viewport.Height)
+            SetVerticalOffset(bottom - _viewport.Height);
+    }
+
     public Rect MakeVisible(Visual visual, Rect rectangle)
     {
-        if (visual is UIElement element)
+        DependencyObject? current = visual;
+        while (current is not null && !ReferenceEquals(VisualTreeHelper.GetParent(current), this))
+            current = VisualTreeHelper.GetParent(current);
+
+        if (current is UIElement element)
         {
             var index = InternalChildren.IndexOf(element);
             if (index >= 0 && ItemContainerGenerator is { } gen)
             {
                 var itemIndex = gen.IndexFromGeneratorPosition(new GeneratorPosition(index, 0));
                 if (itemIndex >= 0)
-                {
-                    var cellWidth = Math.Max(1.0, ItemWidth);
-                    var cellHeight = Math.Max(1.0, ItemHeight);
-                    var itemsPerRow = Math.Max(1, (int)Math.Floor(Math.Max(cellWidth, _viewport.Width) / cellWidth));
-                    var row = itemIndex / itemsPerRow;
-                    var top = row * cellHeight;
-                    var bottom = top + cellHeight;
-
-                    if (top < _offset.Y)
-                        SetVerticalOffset(top);
-                    else if (bottom > _offset.Y + _viewport.Height)
-                        SetVerticalOffset(bottom - _viewport.Height);
-                }
+                    ScrollItemIndexIntoView(itemIndex);
             }
         }
 

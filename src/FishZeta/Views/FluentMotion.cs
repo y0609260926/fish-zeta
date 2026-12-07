@@ -89,24 +89,55 @@ public static class FluentMotion
         RunEntrance(fe, fromOpacity: 0.25, offsetX: 0.0, offsetY: 3.0, durationMs: 160);
     }
 
+    private static readonly CubicEase SharedEaseOut = CreateFrozenEase();
+
+    private static CubicEase CreateFrozenEase()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
+    }
+
     public static void RunEntrance(FrameworkElement fe, double fromOpacity, double offsetX, double offsetY, int durationMs)
     {
         if (!SystemParameters.ClientAreaAnimation)
             return;
 
         var duration = TimeSpan.FromMilliseconds(durationMs);
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
 
         var fade = new DoubleAnimation(fromOpacity, 1.0, duration)
         {
-            EasingFunction = ease,
+            EasingFunction = SharedEaseOut,
             FillBehavior = FillBehavior.Stop
         };
         fe.BeginAnimation(UIElement.OpacityProperty, fade);
 
         if (Math.Abs(offsetX) > 0.01 || Math.Abs(offsetY) > 0.01)
         {
-            if (fe.RenderTransform is not TranslateTransform tt || tt.IsFrozen)
+            TranslateTransform tt;
+            if (fe.RenderTransform is TranslateTransform existing && !existing.IsFrozen)
+            {
+                tt = existing;
+            }
+            else if (fe.RenderTransform is TransformGroup group && !group.IsFrozen)
+            {
+                var found = group.Children.OfType<TranslateTransform>().FirstOrDefault(t => !t.IsFrozen);
+                if (found is null)
+                {
+                    found = new TranslateTransform();
+                    group.Children.Add(found);
+                }
+                tt = found;
+            }
+            else if (fe.RenderTransform is not null && !ReferenceEquals(fe.RenderTransform, Transform.Identity))
+            {
+                tt = new TranslateTransform();
+                var newGroup = new TransformGroup();
+                newGroup.Children.Add(fe.RenderTransform);
+                newGroup.Children.Add(tt);
+                fe.RenderTransform = newGroup;
+            }
+            else
             {
                 tt = new TranslateTransform();
                 fe.RenderTransform = tt;
@@ -116,7 +147,7 @@ public static class FluentMotion
             {
                 var slideX = new DoubleAnimation(offsetX, 0.0, duration)
                 {
-                    EasingFunction = ease,
+                    EasingFunction = SharedEaseOut,
                     FillBehavior = FillBehavior.Stop
                 };
                 tt.BeginAnimation(TranslateTransform.XProperty, slideX);
@@ -126,7 +157,7 @@ public static class FluentMotion
             {
                 var slideY = new DoubleAnimation(offsetY, 0.0, duration)
                 {
-                    EasingFunction = ease,
+                    EasingFunction = SharedEaseOut,
                     FillBehavior = FillBehavior.Stop
                 };
                 tt.BeginAnimation(TranslateTransform.YProperty, slideY);

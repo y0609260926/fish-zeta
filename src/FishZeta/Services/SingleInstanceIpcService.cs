@@ -39,7 +39,9 @@ public sealed class SingleInstanceIpcService : IDisposable
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
         LogMessages.LogIpcServerStarted(_logger, _pipeName);
-        using var ready = new ManualResetEventSlim(false);
+        // ManualResetEventSlim without WaitHandle allocates no OS kernel handle, so leaving it
+        // GC-managed avoids ObjectDisposedException on subsequent server loop iterations.
+        var ready = new ManualResetEventSlim(false);
         Task.Run(() => ServerLoopAsync(handler, ready, ct), CancellationToken.None)
             .SafeFireAndForget(_logger, "SingleInstanceIpcServer");
         ready.Wait(TimeSpan.FromSeconds(1));
@@ -50,6 +52,7 @@ public sealed class SingleInstanceIpcService : IDisposable
         ManualResetEventSlim ready,
         CancellationToken ct)
     {
+        var readySignaled = false;
         while (!ct.IsCancellationRequested)
         {
             try
@@ -61,8 +64,11 @@ public sealed class SingleInstanceIpcService : IDisposable
                     PipeTransmissionMode.Byte,
                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
-                if (!ready.IsSet)
+                if (!readySignaled)
+                {
+                    readySignaled = true;
                     ready.Set();
+                }
 
                 await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
 
@@ -109,8 +115,10 @@ public sealed class SingleInstanceIpcService : IDisposable
             }
         }
 
-        if (!ready.IsSet)
+        if (!readySignaled)
+        {
             ready.Set();
+        }
     }
 
     public static IpcCommandResponse? TrySendCommand(

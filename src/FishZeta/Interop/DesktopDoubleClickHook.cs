@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.WindowsAndMessaging;
@@ -8,22 +7,22 @@ namespace FishZeta.Interop;
 public sealed unsafe class DesktopDoubleClickHook : IDisposable
 {
     private readonly HOOKPROC _hookProc;
-    private readonly object _lifecycleLock = new();
+    private readonly Lock _lifecycleLock = new();
     private UnhookWindowsHookExSafeHandle? _hookHandle;
     private Thread? _hookThread;
-    private uint _hookThreadId;
-    private bool _enabled = true;
+    private volatile uint _hookThreadId;
+    private volatile bool _enabled = true;
     private bool _started;
     private uint _doubleClickTime = 500;
     private int _maxDx = 4;
     private int _maxDy = 4;
     private int _dragDx = 4;
     private int _dragDy = 4;
-    private bool _hasLastClick;
+    private volatile bool _hasLastClick;
     private uint _lastClickTime;
     private int _lastClickX;
     private int _lastClickY;
-    private bool _hasPendingPress;
+    private volatile bool _hasPendingPress;
     private int _pressX;
     private int _pressY;
     private bool _disposed;
@@ -88,7 +87,9 @@ public sealed unsafe class DesktopDoubleClickHook : IDisposable
         _dragDx = Math.Max(4, PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXDRAG));
         _dragDy = Math.Max(4, PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CYDRAG));
 
-        using var ready = new ManualResetEventSlim(false);
+        // ManualResetEventSlim without WaitHandle allocates no OS kernel handle, so leaving it
+        // GC-managed avoids ObjectDisposedException if the hook thread signals after a wait timeout.
+        var ready = new ManualResetEventSlim(false);
         var thread = new Thread(() => RunHookMessageLoop(ready))
         {
             IsBackground = true,
@@ -105,9 +106,10 @@ public sealed unsafe class DesktopDoubleClickHook : IDisposable
         try
         {
             _hookThreadId = PInvoke.GetCurrentThreadId();
-            using var process = Process.GetCurrentProcess();
-            using var module = process.MainModule;
-            using var modHandle = PInvoke.GetModuleHandle(module?.ModuleName);
+            // Force creation of this thread's message queue before signaling ready so
+            // PostThreadMessage(WM_QUIT) from UninstallHookLocked never fails with ERROR_INVALID_THREAD_ID.
+            PInvoke.PeekMessage(out _, HWND.Null, 0, 0, PEEK_MESSAGE_REMOVE_TYPE.PM_NOREMOVE);
+            using var modHandle = PInvoke.GetModuleHandle((string?)null);
             _hookHandle = PInvoke.SetWindowsHookEx(WINDOWS_HOOK_ID.WH_MOUSE_LL, _hookProc, modHandle, 0);
         }
         finally

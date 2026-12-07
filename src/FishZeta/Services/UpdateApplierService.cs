@@ -22,13 +22,6 @@ public static class UpdateApplierService
         string[] args,
         out int parentPid,
         out string sourceDir,
-        out string targetDir)
-        => TryParseApplyUpdateArgs(args, out parentPid, out sourceDir, out targetDir, out _, out _);
-
-    public static bool TryParseApplyUpdateArgs(
-        string[] args,
-        out int parentPid,
-        out string sourceDir,
         out string targetDir,
         out bool isDeltaPatch,
         out string? deleteListPath)
@@ -202,7 +195,7 @@ public static class UpdateApplierService
                 var targetExe = Path.Combine(fullTarget, "FishZeta.exe");
                 if (File.Exists(targetExe))
                 {
-                    Process.Start(new ProcessStartInfo
+                    using var relaunched = Process.Start(new ProcessStartInfo
                     {
                         FileName = targetExe,
                         Arguments = $"--wait-pid {Environment.ProcessId}",
@@ -290,6 +283,8 @@ public static class UpdateApplierService
             }
             catch (Exception ex) when (attempt < attempts && (ex is IOException || ex is UnauthorizedAccessException))
             {
+                if (ex is UnauthorizedAccessException)
+                    TryClearReadOnly(destFile);
                 Thread.Sleep(Math.Max(20, retryDelayMs));
             }
         }
@@ -308,8 +303,26 @@ public static class UpdateApplierService
             }
             catch (Exception ex) when (attempt < attempts && (ex is IOException || ex is UnauthorizedAccessException))
             {
+                if (ex is UnauthorizedAccessException)
+                    TryClearReadOnly(filePath);
                 Thread.Sleep(Math.Max(20, retryDelayMs));
             }
+        }
+    }
+
+    private static void TryClearReadOnly(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                return;
+            var attrs = File.GetAttributes(path);
+            if ((attrs & FileAttributes.ReadOnly) != 0)
+                File.SetAttributes(path, attrs & ~FileAttributes.ReadOnly);
+        }
+        catch
+        {
+            // Ignore attribute clear failures
         }
     }
 

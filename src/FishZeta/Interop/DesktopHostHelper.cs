@@ -31,8 +31,8 @@ public static unsafe class DesktopHostHelper
         if (hwnd == IntPtr.Zero)
             return;
 
-        var isFirstAttach = _desktopCanvasHwnd != hwnd;
-        _desktopCanvasHwnd = hwnd;
+        var isFirstAttach = Volatile.Read(ref _desktopCanvasHwnd) != hwnd;
+        Volatile.Write(ref _desktopCanvasHwnd, hwnd);
 
         ConfigureDesktopOwnership(hwnd);
 
@@ -42,8 +42,7 @@ public static unsafe class DesktopHostHelper
             source?.AddHook(CanvasZOrderHook);
             window.Closed += (_, _) =>
             {
-                if (_desktopCanvasHwnd == hwnd)
-                    _desktopCanvasHwnd = IntPtr.Zero;
+                Interlocked.CompareExchange(ref _desktopCanvasHwnd, IntPtr.Zero, hwnd);
                 source?.RemoveHook(CanvasZOrderHook);
             };
         }
@@ -75,18 +74,54 @@ public static unsafe class DesktopHostHelper
         SendToFenceLayer(hwnd);
     }
 
-    private static void ConfigureDesktopOwnership(IntPtr rawHwnd)
+    internal static void SetToolWindowStyle(Window window, WINDOW_EX_STYLE extraFlags = 0)
+    {
+        var rawHwnd = new WindowInteropHelper(window).Handle;
+        if (rawHwnd == IntPtr.Zero)
+            return;
+
+        SetToolWindowStyle(rawHwnd, extraFlags);
+    }
+
+    private static void SetToolWindowStyle(IntPtr rawHwnd, WINDOW_EX_STYLE extraFlags = 0)
     {
         var hwnd = new HWND(rawHwnd);
         var exStyle = PInvoke.GetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
-        exStyle |= (nint)WINDOW_EX_STYLE.WS_EX_TOOLWINDOW;
+        exStyle |= (nint)(WINDOW_EX_STYLE.WS_EX_TOOLWINDOW | extraFlags);
         PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, exStyle);
+    }
+
+    private static void ConfigureDesktopOwnership(IntPtr rawHwnd)
+    {
+        SetToolWindowStyle(rawHwnd);
 
         var desktopOwner = FindDesktopHostWindow();
         if (desktopOwner != IntPtr.Zero)
         {
-            PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWLP_HWNDPARENT, desktopOwner);
+            PInvoke.SetWindowLongPtr(new HWND(rawHwnd), WINDOW_LONG_PTR_INDEX.GWLP_HWNDPARENT, desktopOwner);
         }
+    }
+
+    private static void ExtendFullGlassFrame(IntPtr rawHwnd)
+    {
+        var source = HwndSource.FromHwnd(rawHwnd);
+        if (source?.CompositionTarget is not null)
+            source.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
+
+        var margins = new Windows.Win32.UI.Controls.MARGINS
+        {
+            cxLeftWidth = -1,
+            cxRightWidth = -1,
+            cyTopHeight = -1,
+            cyBottomHeight = -1
+        };
+        PInvoke.DwmExtendFrameIntoClientArea(new HWND(rawHwnd), &margins);
+    }
+
+    private static void SetImmersiveDarkMode(HWND hwnd, bool isLight)
+    {
+        var darkMode = isLight ? 0 : 1;
+        PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(int));
     }
 
     private const uint DwmwaColorNone = 0xFFFFFFFE;
@@ -98,22 +133,9 @@ public static unsafe class DesktopHostHelper
             return;
 
         var hwnd = new HWND(rawHwnd);
-        var source = HwndSource.FromHwnd(rawHwnd);
-        if (source?.CompositionTarget is not null)
-        {
-            source.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
-        }
-
         // Extend glass across the full client area so non-layered windows preserve per-pixel
         // transparency (both with and without acrylic blur) while allowing DWM corner clipping.
-        var margins = new Windows.Win32.UI.Controls.MARGINS
-        {
-            cxLeftWidth = -1,
-            cxRightWidth = -1,
-            cyTopHeight = -1,
-            cyBottomHeight = -1
-        };
-        PInvoke.DwmExtendFrameIntoClientArea(hwnd, &margins);
+        ExtendFullGlassFrame(rawHwnd);
 
         var cornerPref = cornerStyle switch
         {
@@ -136,10 +158,7 @@ public static unsafe class DesktopHostHelper
         if (rawHwnd == IntPtr.Zero)
             return;
 
-        var hwnd = new HWND(rawHwnd);
-        var darkMode = ThemeService.IsCurrentLightTheme ? 0 : 1;
-        PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(int));
-
+        SetImmersiveDarkMode(new HWND(rawHwnd), ThemeService.IsCurrentLightTheme);
         ApplyBackdrop(window, enableBlur: true, FenceCornerStyle.Round);
     }
 
@@ -150,28 +169,15 @@ public static unsafe class DesktopHostHelper
             return;
 
         var hwnd = new HWND(rawHwnd);
-        var darkMode = ThemeService.IsCurrentLightTheme ? 0 : 1;
-        PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(int));
+        SetImmersiveDarkMode(hwnd, ThemeService.IsCurrentLightTheme);
 
         var cornerPref = DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_ROUND;
         PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPref, sizeof(DWM_WINDOW_CORNER_PREFERENCE));
 
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
         {
-            var source = HwndSource.FromHwnd(rawHwnd);
-            if (source?.CompositionTarget is not null)
-                source.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
-
             window.Background = System.Windows.Media.Brushes.Transparent;
-
-            var margins = new Windows.Win32.UI.Controls.MARGINS
-            {
-                cxLeftWidth = -1,
-                cxRightWidth = -1,
-                cyTopHeight = -1,
-                cyBottomHeight = -1
-            };
-            PInvoke.DwmExtendFrameIntoClientArea(hwnd, &margins);
+            ExtendFullGlassFrame(rawHwnd);
 
             var backdrop = DWM_SYSTEMBACKDROP_TYPE.DWMSBT_MAINWINDOW;
             PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(DWM_SYSTEMBACKDROP_TYPE));
@@ -188,9 +194,7 @@ public static unsafe class DesktopHostHelper
         if (rawHwnd == IntPtr.Zero)
             return;
 
-        var hwnd = new HWND(rawHwnd);
-        var darkMode = isLight ? 0 : 1;
-        PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(int));
+        SetImmersiveDarkMode(new HWND(rawHwnd), isLight);
     }
 
     public static void ApplyDragBackdrop(Window window, bool enableBlur, bool isDragging)
@@ -219,7 +223,7 @@ public static unsafe class DesktopHostHelper
         var data = new Win32Supplemental.WINDOWCOMPOSITIONATTRIBDATA
         {
             Attribute = Win32Supplemental.WCA_ACCENT_POLICY,
-            SizeOfData = sizeof(Win32Supplemental.ACCENT_POLICY),
+            SizeOfData = (nuint)sizeof(Win32Supplemental.ACCENT_POLICY),
             Data = (IntPtr)(&accent)
         };
         Win32Supplemental.SetWindowCompositionAttribute(hwnd, ref data);
@@ -259,23 +263,32 @@ public static unsafe class DesktopHostHelper
             _inSendToFenceLayer = false;
         }
 
-        if (_desktopCanvasHwnd != IntPtr.Zero)
-            SendToAbsoluteBottom(_desktopCanvasHwnd);
+        var canvasHwnd = Volatile.Read(ref _desktopCanvasHwnd);
+        if (canvasHwnd != IntPtr.Zero)
+            SendToAbsoluteBottom(canvasHwnd);
     }
 
-    private static IntPtr CanvasZOrderHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    private static bool HandleCommonDesktopLayerMessage(int msg, IntPtr wParam, ref bool handled)
     {
         if (WmTaskbarCreated != 0 && (uint)msg == WmTaskbarCreated)
         {
             NotifyExplorerRestartedDebounced();
-            return IntPtr.Zero;
+            return true;
         }
 
         if ((uint)msg == PInvoke.WM_SYSCOMMAND && ((unchecked((int)wParam.ToInt64()) & 0xFFF0) == (int)PInvoke.SC_MINIMIZE))
         {
             handled = true;
-            return IntPtr.Zero;
+            return true;
         }
+
+        return false;
+    }
+
+    private static IntPtr CanvasZOrderHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (HandleCommonDesktopLayerMessage(msg, wParam, ref handled))
+            return IntPtr.Zero;
 
         if ((uint)msg == PInvoke.WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
         {
@@ -291,17 +304,8 @@ public static unsafe class DesktopHostHelper
 
     private static IntPtr FenceZOrderHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (WmTaskbarCreated != 0 && (uint)msg == WmTaskbarCreated)
-        {
-            NotifyExplorerRestartedDebounced();
+        if (HandleCommonDesktopLayerMessage(msg, wParam, ref handled))
             return IntPtr.Zero;
-        }
-
-        if ((uint)msg == PInvoke.WM_SYSCOMMAND && ((unchecked((int)wParam.ToInt64()) & 0xFFF0) == (int)PInvoke.SC_MINIMIZE))
-        {
-            handled = true;
-            return IntPtr.Zero;
-        }
 
         if (!_inSendToFenceLayer && (uint)msg == PInvoke.WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
         {
@@ -489,7 +493,7 @@ public static unsafe class DesktopHostHelper
     {
         var hwnd = PInvoke.WindowFromPoint(new System.Drawing.Point(screenX, screenY));
         var raw = (IntPtr)hwnd;
-        if (raw == IntPtr.Zero || raw == _desktopCanvasHwnd || RegisteredFenceHwnds.ContainsKey(raw))
+        if (raw == IntPtr.Zero || raw == Volatile.Read(ref _desktopCanvasHwnd) || RegisteredFenceHwnds.ContainsKey(raw))
             return false;
 
         Span<char> buf = stackalloc char[64];
@@ -560,7 +564,19 @@ public static unsafe class DesktopHostHelper
             if (!PInvoke.WriteProcessMemory(hProcess, remoteMem, &hitInfo, structSize, null))
                 return false;
 
-            var hitIndex = (int)PInvoke.SendMessage(listViewHwnd, PInvoke.LVM_HITTEST, default, new LPARAM((nint)remoteMem)).Value;
+            nuint hitResult = 0;
+            var sendOk = PInvoke.SendMessageTimeout(
+                listViewHwnd,
+                PInvoke.LVM_HITTEST,
+                default,
+                new LPARAM((nint)remoteMem),
+                SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_ABORTIFHUNG | SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_NORMAL,
+                250,
+                &hitResult);
+            if (sendOk == 0)
+                return false;
+
+            var hitIndex = unchecked((int)(nint)hitResult);
             if (hitIndex >= 0)
                 return true;
 
