@@ -39,11 +39,11 @@ public partial class BackupManagerWindow : Window
     {
         if (_vm.SelectedBackup is not { } selected)
         {
-            System.Windows.MessageBox.Show(this, Strings.Backup_SelectToRestorePrompt, Strings.App_Name, MessageBoxButton.OK, MessageBoxImage.Information);
+            FluentMessageBox.Show(this, Strings.Backup_SelectToRestorePrompt, Strings.App_Name, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        var confirm = System.Windows.MessageBox.Show(
+        var confirm = FluentMessageBox.Show(
             this,
             string.Format(Strings.Backup_ConfirmRestoreFormat, selected.Name),
             Strings.App_Name,
@@ -55,7 +55,7 @@ public partial class BackupManagerWindow : Window
 
         if (!_vm.RestoreBackup(selected))
         {
-            System.Windows.MessageBox.Show(this, Strings.Backup_ReadFailedError, Strings.App_Name, MessageBoxButton.OK, MessageBoxImage.Error);
+            FluentMessageBox.Show(this, Strings.Backup_ReadFailedError, Strings.App_Name, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -64,7 +64,7 @@ public partial class BackupManagerWindow : Window
         if (_vm.SelectedBackup is not { } selected)
             return;
 
-        var confirm = System.Windows.MessageBox.Show(
+        var confirm = FluentMessageBox.Show(
             this,
             string.Format(Strings.Backup_ConfirmDeleteFormat, selected.Name),
             Strings.App_Name,
@@ -101,7 +101,7 @@ public partial class BackupManagerWindow : Window
 
         if (!_vm.ImportFromFile(dialog.FileName))
         {
-            System.Windows.MessageBox.Show(this, Strings.Backup_InvalidFileError, Strings.App_Name, MessageBoxButton.OK, MessageBoxImage.Error);
+            FluentMessageBox.Show(this, Strings.Backup_InvalidFileError, Strings.App_Name, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }

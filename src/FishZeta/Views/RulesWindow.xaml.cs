@@ -35,7 +35,7 @@ public partial class RulesWindow : Window
     {
         RulesGrid.CommitEdit();
         var summary = _vm.BuildOrganizePreviewText();
-        System.Windows.MessageBox.Show(this, summary, Strings.Rules_PreviewDialogTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+        FluentMessageBox.Show(this, summary, Strings.Rules_PreviewDialogTitle, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OrganizeNow_Click(object sender, RoutedEventArgs e)

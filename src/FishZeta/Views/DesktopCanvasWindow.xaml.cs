@@ -626,7 +626,7 @@ public partial class DesktopCanvasWindow : Window
             ? string.Format(Strings.ItemMenu_ConfirmRecycleSingleFormat, targets[0].Item.DisplayName)
             : string.Format(Strings.Canvas_ConfirmRecycleMultiFormat, targets.Count);
 
-        if (System.Windows.MessageBox.Show(prompt, Strings.App_Name, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (FluentMessageBox.Show(prompt, Strings.App_Name, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return;
 
         await FileOperationHelper.DeleteToRecycleBinAsync(targets.Select(t => t.Item.FullPath).ToList(), _logger);

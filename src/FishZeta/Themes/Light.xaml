@@ -58,6 +58,10 @@
     <SolidColorBrush x:Key="StatusSuccessButtonHoverBrush" Color="#148A14" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusSuccessButtonPressedBrush" Color="#0B610B" po:Freeze="True" />
 
+    <SolidColorBrush x:Key="StatusWarningBgBrush" Color="#FFF4CE" po:Freeze="True" />
+    <SolidColorBrush x:Key="StatusWarningBorderBrush" Color="#559D5D00" po:Freeze="True" />
+    <SolidColorBrush x:Key="StatusWarningFgBrush" Color="#9D5D00" po:Freeze="True" />
+
     <SolidColorBrush x:Key="StatusDangerBgBrush" Color="#FDE7E9" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusDangerBorderBrush" Color="#55C42B1C" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusDangerFgBrush" Color="#C42B1C" po:Freeze="True" />

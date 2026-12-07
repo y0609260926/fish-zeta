@@ -1137,7 +1137,7 @@ public partial class FenceWindow : Window
                 ? string.Format(Strings.ItemMenu_ConfirmRecycleSingleFormat, selected[0].DisplayName)
                 : string.Format(Strings.ItemMenu_ConfirmRecycleMultiFormat, selected.Count);
 
-            var confirm = System.Windows.MessageBox.Show(prompt, Strings.App_Name, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            var confirm = FluentMessageBox.Show(prompt, Strings.App_Name, MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes)
                 return;
         }

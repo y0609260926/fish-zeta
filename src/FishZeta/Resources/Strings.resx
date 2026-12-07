@@ -310,19 +310,19 @@
     <value>登录时自动启动</value>
   </data>
   <data name="Tray_DesktopRightClick" xml:space="preserve">
-    <value>桌面右键</value>
+    <value>自绘画布</value>
   </data>
   <data name="Tray_RightClickFishZeta" xml:space="preserve">
     <value>FishZeta</value>
   </data>
   <data name="Tray_RightClickFishZetaTooltip" xml:space="preserve">
-    <value>优先显示 FishZeta 菜单</value>
+    <value>偏好 FishZeta 菜单</value>
   </data>
   <data name="Tray_RightClickNative" xml:space="preserve">
     <value>系统菜单</value>
   </data>
   <data name="Tray_RightClickNativeTooltip" xml:space="preserve">
-    <value>优先显示系统原生菜单</value>
+    <value>偏好系统菜单</value>
   </data>
   <data name="Tray_MaintenanceTools" xml:space="preserve">
     <value>实用工具</value>
@@ -783,13 +783,13 @@
     <value>启用磁盘缩略图缓存</value>
   </data>
   <data name="Rules_LabelRightClickMode" xml:space="preserve">
-    <value>画布右键菜单：</value>
+    <value>自绘画布偏好</value>
   </data>
   <data name="Rules_RightClickModeFishZeta" xml:space="preserve">
-    <value>优先显示 FishZeta 菜单</value>
+    <value>偏好 FishZeta 菜单</value>
   </data>
   <data name="Rules_RightClickModeNative" xml:space="preserve">
-    <value>优先显示系统原生菜单</value>
+    <value>偏好系统菜单</value>
   </data>
   <data name="Rules_LabelGridSnap" xml:space="preserve">
     <value>网格对齐间距（1–64 px）：</value>
@@ -1349,5 +1349,11 @@
   </data>
   <data name="Rules_SectionSystem" xml:space="preserve">
     <value>系统与性能</value>
+  </data>
+  <data name="Common_Yes" xml:space="preserve">
+    <value>是</value>
+  </data>
+  <data name="Common_No" xml:space="preserve">
+    <value>否</value>
   </data>
 </root>

@@ -1422,7 +1422,7 @@ public sealed class FenceManager :
             ? string.Format(Strings.Dialog_ConfirmDeletePortalFormat, window.ViewModel.Title)
             : string.Format(Strings.Dialog_ConfirmDeleteFenceFormat, window.ViewModel.Title);
 
-        var confirm = System.Windows.MessageBox.Show(msg, Strings.App_Name, MessageBoxButton.YesNo, MessageBoxImage.Question);
+        var confirm = FluentMessageBox.Show(msg, Strings.App_Name, MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (confirm != MessageBoxResult.Yes)
             return;
 
