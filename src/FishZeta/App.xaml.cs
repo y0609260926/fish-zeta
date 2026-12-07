@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using FishZeta.Interop;
 using FishZeta.Resources;
 using FishZeta.Services;
+using FishZeta.Views;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -21,6 +22,7 @@ public partial class App : System.Windows.Application
     private ThemeService? _themeService;
     private SingleInstanceIpcService? _ipcService;
     private WatchdogHost? _watchdogHost;
+    private StartupSplashHost? _startupSplash;
     private FileLoggerProvider? _auxiliaryLoggerProvider;
     private ILogger<App>? _logger;
     private int _crashCleanupRan;
@@ -104,6 +106,7 @@ public partial class App : System.Windows.Application
         _logger = _serviceProvider.GetRequiredService<ILogger<App>>();
         _themeService = _serviceProvider.GetRequiredService<ThemeService>();
         _themeService.Initialize();
+        _startupSplash = StartupSplashHost.Start(Resources);
         _fenceManager = _serviceProvider.GetRequiredService<FenceManager>();
 
         ShellIconService.BindInstance(_serviceProvider.GetRequiredService<IShellIconService>());
@@ -127,6 +130,8 @@ public partial class App : System.Windows.Application
 
         _ipcService = _serviceProvider.GetRequiredService<SingleInstanceIpcService>();
         _ipcService.StartServer(req => Dispatcher.Invoke(() => _fenceManager.ExecuteIpcCommand(req)));
+
+        _startupSplash?.SignalStartupReady();
     }
 
     private ServiceProvider ConfigureServices()
@@ -267,6 +272,8 @@ public partial class App : System.Windows.Application
             LogMessages.LogShuttingDown(_logger);
 
         ShellIconService.BindInstance(null);
+        _startupSplash?.CloseImmediately();
+        _startupSplash = null;
         _trayService = null;
         _themeService = null;
         _ipcService = null;
