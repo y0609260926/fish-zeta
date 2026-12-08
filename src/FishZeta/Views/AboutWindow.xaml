@@ -452,7 +452,7 @@
                                         views:FluentMotion.AnimateOnVisible="True"
                                         views:FluentMotion.SlideOffsetX="8"
                                         views:FluentMotion.SlideOffsetY="0"
-                                        Command="{Binding InstallUpdateNowCommand}" />
+                                        Click="InstallUpdateNow_Click" />
                             </StackPanel>
                         </Grid>
 

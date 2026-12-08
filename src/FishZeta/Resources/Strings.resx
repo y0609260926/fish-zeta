@@ -1356,4 +1356,32 @@
   <data name="Common_No" xml:space="preserve">
     <value>否</value>
   </data>
+  <data name="MessageBox_TypeInfo" xml:space="preserve">
+    <value>提示</value>
+  </data>
+  <data name="MessageBox_TypeQuestion" xml:space="preserve">
+    <value>确认</value>
+  </data>
+  <data name="MessageBox_TypeWarning" xml:space="preserve">
+    <value>警告</value>
+  </data>
+  <data name="MessageBox_TypeError" xml:space="preserve">
+    <value>错误</value>
+  </data>
+  <data name="Dialog_ConfirmRestartAdminTitle" xml:space="preserve">
+    <value>以管理员身份重新启动</value>
+  </data>
+  <data name="Dialog_ConfirmRestartAdminMessage" xml:space="preserve">
+    <value>即将以管理员权限重新启动 FishZeta。
+
+当前实例会先关闭并弹出系统 UAC 授权提示，是否继续？</value>
+  </data>
+  <data name="Update_ConfirmInstallTitle" xml:space="preserve">
+    <value>安装更新</value>
+  </data>
+  <data name="Update_ConfirmInstallFormat" xml:space="preserve">
+    <value>即将安装 FishZeta v{0}。
+
+即将请求提升并重新启动程序。</value>
+  </data>
 </root>

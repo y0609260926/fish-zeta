@@ -1499,6 +1499,14 @@ public sealed class FenceManager :
         if (string.IsNullOrWhiteSpace(exePath))
             return;
 
+        var confirm = FluentMessageBox.Show(
+            Strings.Dialog_ConfirmRestartAdminMessage,
+            Strings.Dialog_ConfirmRestartAdminTitle,
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
         try
         {
             using var started = Process.Start(new ProcessStartInfo

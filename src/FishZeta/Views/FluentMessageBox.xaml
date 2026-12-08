@@ -4,7 +4,7 @@
         xmlns:res="clr-namespace:FishZeta.Resources"
         Width="430"
         SizeToContent="Height"
-        MaxHeight="560"
+        MaxHeight="580"
         WindowStyle="None"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -20,7 +20,7 @@
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="34"
+        <WindowChrome CaptionHeight="64"
                       CornerRadius="0"
                       GlassFrameThickness="-1"
                       ResizeBorderThickness="0"
@@ -29,80 +29,111 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="34" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Custom Seamless Title Bar -->
-        <Grid Grid.Row="0">
-            <TextBlock x:Name="CaptionTextBlock"
-                       FontSize="12"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
-                       VerticalAlignment="Center"
-                       Margin="18,0,50,0"
-                       TextTrimming="CharacterEllipsis" />
-            <Button Style="{StaticResource FluentCaptionCloseButtonStyle}"
-                    Content="&#xE8BB;"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
-                    ToolTip="{x:Static res:Strings.Common_Close}"
-                    Click="CloseButton_Click" />
-        </Grid>
+        <!-- Layer 0: Top Semantic Accent Stripe -->
+        <Border x:Name="TopAccentBar"
+                Grid.Row="0"
+                Height="3"
+                VerticalAlignment="Top"
+                SnapsToDevicePixels="True" />
 
-        <!-- Message Body -->
-        <Grid x:Name="ContentRoot" Grid.Row="1" Margin="20,8,20,18">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <!-- Layer 1: Elevated Header Band (Draggable) -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource SurfaceCardSecondaryBrush}"
+                BorderBrush="{DynamicResource DividerStrokeBrush}"
+                BorderThickness="0,0,0,1"
+                SnapsToDevicePixels="True">
+            <Grid>
+                <Button Style="{StaticResource FluentCaptionCloseButtonStyle}"
+                        Content="&#xE8BB;"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Panel.ZIndex="10"
+                        ToolTip="{x:Static res:Strings.Common_Close}"
+                        Click="CloseButton_Click" />
 
-            <Border x:Name="IconBadge"
-                    Grid.Column="0"
-                    Width="36"
-                    Height="36"
-                    CornerRadius="8"
-                    BorderThickness="1"
-                    VerticalAlignment="Top"
-                    Margin="0,1,14,0"
-                    SnapsToDevicePixels="True">
-                <TextBlock x:Name="IconGlyph"
-                           FontFamily="{StaticResource FluentIconFont}"
-                           FontSize="17"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center" />
-            </Border>
+                <Grid Margin="22,16,52,15">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-            <ScrollViewer Grid.Column="1"
-                          MaxHeight="340"
+                    <Border x:Name="IconBadge"
+                            Grid.Column="0"
+                            Width="42"
+                            Height="42"
+                            CornerRadius="10"
+                            BorderThickness="1"
+                            VerticalAlignment="Center"
+                            Margin="0,0,14,0"
+                            SnapsToDevicePixels="True">
+                        <TextBlock x:Name="IconGlyph"
+                                   FontFamily="{StaticResource FluentIconFont}"
+                                   FontSize="20"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <Border x:Name="TypePill"
+                                HorizontalAlignment="Left"
+                                CornerRadius="4"
+                                BorderThickness="1"
+                                Padding="7,1.5"
+                                Margin="0,0,0,4"
+                                SnapsToDevicePixels="True">
+                            <TextBlock x:Name="TypePillText"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                        </Border>
+
+                        <TextBlock x:Name="CaptionTextBlock"
+                                   FontSize="18"
+                                   FontWeight="SemiBold"
+                                   LineHeight="24"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Layer 2: Primary Message Body (Non-selectable) -->
+        <Grid x:Name="ContentRoot"
+              Grid.Row="2"
+              Margin="22,16,22,20">
+            <ScrollViewer MaxHeight="340"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
-                          VerticalAlignment="Center"
                           Focusable="False">
                 <ScrollViewer.Resources>
                     <Style TargetType="ScrollBar" BasedOn="{StaticResource FenceSlimScrollBar}" />
                 </ScrollViewer.Resources>
                 <TextBlock x:Name="MessageTextBlock"
-                           FontSize="13"
-                           LineHeight="20"
-                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           FontSize="13.5"
+                           LineHeight="22"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
                            TextWrapping="Wrap" />
             </ScrollViewer>
         </Grid>
 
-        <!-- Pinned Action Footer -->
-        <Border Grid.Row="2"
+        <!-- Layer 3: Pinned Equal-Width Action Footer -->
+        <Border Grid.Row="3"
                 Background="{DynamicResource FlyoutFooterBrush}"
                 BorderBrush="{DynamicResource DividerStrokeBrush}"
                 BorderThickness="0,1,0,0"
-                Padding="18,12">
-            <StackPanel x:Name="ButtonsPanel"
-                        Orientation="Horizontal"
-                        HorizontalAlignment="Right" />
+                Padding="20,14">
+            <UniformGrid x:Name="ButtonsGrid" Rows="1" />
         </Border>
 
         <!-- 1px Outer Rim (Windows 10 compatibility & crisp Mica edge) -->
-        <Border Grid.RowSpan="3"
+        <Border Grid.RowSpan="4"
                 BorderBrush="{DynamicResource OuterRimBorderBrush}"
                 BorderThickness="1"
                 Background="Transparent"

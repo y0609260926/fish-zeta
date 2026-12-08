@@ -9,16 +9,21 @@ namespace FishZeta.Views;
 
 public partial class FluentMessageBox : Window
 {
+    internal const double CompactWidth = 380.0;
+    internal const double StandardWidth = 430.0;
+    internal const double WideWidth = 520.0;
+
     private readonly MessageBoxImage _icon;
     private readonly MessageBoxResult _dismissResult;
-    private readonly string _caption;
-    private readonly string _message;
+    private WpfButton? _initialFocusButton;
 
     public MessageBoxResult Result { get; private set; } = MessageBoxResult.None;
 
     internal readonly record struct IconVisualSpec(
         bool Visible,
         string Glyph,
+        string BadgeText,
+        string AccentResourceKey,
         string BackgroundResourceKey,
         string BorderResourceKey,
         string ForegroundResourceKey);
@@ -34,16 +39,15 @@ public partial class FluentMessageBox : Window
     {
         InitializeComponent();
 
-        _caption = caption;
-        _message = messageBoxText;
         _icon = icon;
         _dismissResult = ResolveDismissResult(button);
 
+        Width = ResolveDialogWidth(messageBoxText);
         Title = caption;
         CaptionTextBlock.Text = caption;
         MessageTextBlock.Text = messageBoxText;
 
-        ApplyIcon(icon);
+        ApplySemanticChrome(icon);
         BuildButtons(button, icon);
     }
 
@@ -68,6 +72,7 @@ public partial class FluentMessageBox : Window
         {
             dialog.Owner = owner;
             dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            dialog.Topmost = owner.Topmost;
         }
         else
         {
@@ -79,11 +84,34 @@ public partial class FluentMessageBox : Window
         return dialog.Result == MessageBoxResult.None ? dialog._dismissResult : dialog.Result;
     }
 
+    internal static double ResolveDialogWidth(string? messageBoxText)
+    {
+        if (string.IsNullOrEmpty(messageBoxText))
+            return CompactWidth;
+
+        var lineCount = 1;
+        for (var i = 0; i < messageBoxText.Length; i++)
+        {
+            if (messageBoxText[i] == '\n')
+                lineCount++;
+        }
+
+        if (lineCount > 5 || messageBoxText.Length > 140)
+            return WideWidth;
+
+        if (lineCount <= 2 && messageBoxText.Length <= 48)
+            return CompactWidth;
+
+        return StandardWidth;
+    }
+
     internal static IconVisualSpec ResolveIconSpec(MessageBoxImage icon) => icon switch
     {
         MessageBoxImage.Information => new IconVisualSpec(
             Visible: true,
             Glyph: "\uE946",
+            BadgeText: Strings.MessageBox_TypeInfo,
+            AccentResourceKey: "AccentBrush",
             BackgroundResourceKey: "AccentSubtleFillBrush",
             BorderResourceKey: "AccentSubtleBorderBrush",
             ForegroundResourceKey: "AccentTextBrush"),
@@ -91,13 +119,17 @@ public partial class FluentMessageBox : Window
         MessageBoxImage.Question => new IconVisualSpec(
             Visible: true,
             Glyph: "\uE897",
-            BackgroundResourceKey: "AccentSubtleFillBrush",
-            BorderResourceKey: "AccentSubtleBorderBrush",
-            ForegroundResourceKey: "AccentTextBrush"),
+            BadgeText: Strings.MessageBox_TypeQuestion,
+            AccentResourceKey: "StatusQuestionAccentBrush",
+            BackgroundResourceKey: "StatusQuestionBgBrush",
+            BorderResourceKey: "StatusQuestionBorderBrush",
+            ForegroundResourceKey: "StatusQuestionFgBrush"),
 
         MessageBoxImage.Warning => new IconVisualSpec(
             Visible: true,
             Glyph: "\uE7BA",
+            BadgeText: Strings.MessageBox_TypeWarning,
+            AccentResourceKey: "StatusWarningAccentBrush",
             BackgroundResourceKey: "StatusWarningBgBrush",
             BorderResourceKey: "StatusWarningBorderBrush",
             ForegroundResourceKey: "StatusWarningFgBrush"),
@@ -105,6 +137,8 @@ public partial class FluentMessageBox : Window
         MessageBoxImage.Error => new IconVisualSpec(
             Visible: true,
             Glyph: "\uEA39",
+            BadgeText: Strings.MessageBox_TypeError,
+            AccentResourceKey: "StatusDangerAccentBrush",
             BackgroundResourceKey: "StatusDangerBgBrush",
             BorderResourceKey: "StatusDangerBorderBrush",
             ForegroundResourceKey: "StatusDangerFgBrush"),
@@ -112,6 +146,8 @@ public partial class FluentMessageBox : Window
         _ => new IconVisualSpec(
             Visible: false,
             Glyph: string.Empty,
+            BadgeText: string.Empty,
+            AccentResourceKey: string.Empty,
             BackgroundResourceKey: string.Empty,
             BorderResourceKey: string.Empty,
             ForegroundResourceKey: string.Empty)
@@ -119,27 +155,26 @@ public partial class FluentMessageBox : Window
 
     internal static IReadOnlyList<ButtonVisualSpec> ResolveButtonSpecs(MessageBoxButton button, MessageBoxImage icon)
     {
-        var confirmStyle = icon is MessageBoxImage.Warning or MessageBoxImage.Error
-            ? "FluentDangerButtonStyle"
-            : "FluentPrimaryButtonStyle";
+        var isDestructive = icon is MessageBoxImage.Warning or MessageBoxImage.Error;
+        var confirmStyle = isDestructive ? "FluentDangerButtonStyle" : "FluentPrimaryButtonStyle";
 
         return button switch
         {
             MessageBoxButton.OKCancel =>
             [
-                new ButtonVisualSpec(Strings.Common_Cancel, MessageBoxResult.Cancel, "FluentSecondaryButtonStyle", IsDefault: false, IsCancel: true),
-                new ButtonVisualSpec(Strings.Common_Ok, MessageBoxResult.OK, confirmStyle, IsDefault: true, IsCancel: false)
+                new ButtonVisualSpec(Strings.Common_Cancel, MessageBoxResult.Cancel, "FluentSecondaryButtonStyle", IsDefault: isDestructive, IsCancel: true),
+                new ButtonVisualSpec(Strings.Common_Ok, MessageBoxResult.OK, confirmStyle, IsDefault: !isDestructive, IsCancel: false)
             ],
             MessageBoxButton.YesNo =>
             [
-                new ButtonVisualSpec(Strings.Common_No, MessageBoxResult.No, "FluentSecondaryButtonStyle", IsDefault: false, IsCancel: true),
-                new ButtonVisualSpec(Strings.Common_Yes, MessageBoxResult.Yes, confirmStyle, IsDefault: true, IsCancel: false)
+                new ButtonVisualSpec(Strings.Common_No, MessageBoxResult.No, "FluentSecondaryButtonStyle", IsDefault: isDestructive, IsCancel: true),
+                new ButtonVisualSpec(Strings.Common_Yes, MessageBoxResult.Yes, confirmStyle, IsDefault: !isDestructive, IsCancel: false)
             ],
             MessageBoxButton.YesNoCancel =>
             [
-                new ButtonVisualSpec(Strings.Common_Cancel, MessageBoxResult.Cancel, "FluentSecondaryButtonStyle", IsDefault: false, IsCancel: true),
+                new ButtonVisualSpec(Strings.Common_Cancel, MessageBoxResult.Cancel, "FluentSecondaryButtonStyle", IsDefault: isDestructive, IsCancel: true),
                 new ButtonVisualSpec(Strings.Common_No, MessageBoxResult.No, "FluentSecondaryButtonStyle", IsDefault: false, IsCancel: false),
-                new ButtonVisualSpec(Strings.Common_Yes, MessageBoxResult.Yes, confirmStyle, IsDefault: true, IsCancel: false)
+                new ButtonVisualSpec(Strings.Common_Yes, MessageBoxResult.Yes, confirmStyle, IsDefault: !isDestructive, IsCancel: false)
             ],
             _ =>
             [
@@ -156,26 +191,49 @@ public partial class FluentMessageBox : Window
         _ => MessageBoxResult.OK
     };
 
-    private void ApplyIcon(MessageBoxImage icon)
+    private void ApplySemanticChrome(MessageBoxImage icon)
     {
         var spec = ResolveIconSpec(icon);
         if (!spec.Visible)
         {
+            TopAccentBar.Visibility = Visibility.Collapsed;
             IconBadge.Visibility = Visibility.Collapsed;
+            TypePill.Visibility = Visibility.Collapsed;
             return;
         }
+
+        TopAccentBar.Visibility = Visibility.Visible;
+        TopAccentBar.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, spec.AccentResourceKey);
 
         IconBadge.Visibility = Visibility.Visible;
         IconGlyph.Text = spec.Glyph;
         IconBadge.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, spec.BackgroundResourceKey);
         IconBadge.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, spec.BorderResourceKey);
         IconGlyph.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, spec.ForegroundResourceKey);
+
+        TypePill.Visibility = Visibility.Visible;
+        TypePillText.Text = spec.BadgeText;
+        TypePill.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, spec.BackgroundResourceKey);
+        TypePill.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, spec.BorderResourceKey);
+        TypePillText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, spec.ForegroundResourceKey);
     }
 
     private void BuildButtons(MessageBoxButton button, MessageBoxImage icon)
     {
-        ButtonsPanel.Children.Clear();
+        ButtonsGrid.Children.Clear();
+        _initialFocusButton = null;
+
         var specs = ResolveButtonSpecs(button, icon);
+        if (specs.Count == 1)
+        {
+            ButtonsGrid.Columns = 1;
+            ButtonsGrid.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+        }
+        else
+        {
+            ButtonsGrid.Columns = specs.Count;
+            ButtonsGrid.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
+        }
 
         for (var i = 0; i < specs.Count; i++)
         {
@@ -183,10 +241,11 @@ public partial class FluentMessageBox : Window
             var btn = new WpfButton
             {
                 Content = spec.Text,
-                MinWidth = 82,
+                MinWidth = specs.Count == 1 ? 116 : 0,
+                MinHeight = 34,
                 IsDefault = spec.IsDefault,
                 IsCancel = spec.IsCancel,
-                Margin = i == 0 ? new Thickness(0) : new Thickness(8, 0, 0, 0)
+                Margin = i == 0 ? new Thickness(0) : new Thickness(10, 0, 0, 0)
             };
 
             btn.SetResourceReference(StyleProperty, spec.StyleResourceKey);
@@ -196,7 +255,10 @@ public partial class FluentMessageBox : Window
                 Close();
             };
 
-            ButtonsPanel.Children.Add(btn);
+            if (spec.IsDefault)
+                _initialFocusButton = btn;
+
+            ButtonsGrid.Children.Add(btn);
         }
     }
 
@@ -205,7 +267,9 @@ public partial class FluentMessageBox : Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        FluentMotion.RunEntranceDeferred(ContentRoot, fromOpacity: 0.0, offsetX: 0, offsetY: 6, durationMs: 160);
+        FluentMotion.RunEntrance(ContentRoot, fromOpacity: 0.0, offsetX: 0, offsetY: 6, durationMs: 160);
+        Activate();
+        _initialFocusButton?.Focus();
         PlaySystemSound(_icon);
     }
 
@@ -222,23 +286,6 @@ public partial class FluentMessageBox : Window
             Result = _dismissResult;
             Close();
             e.Handled = true;
-            return;
-        }
-
-        if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
-        {
-            try
-            {
-                var copyText = string.IsNullOrEmpty(_caption)
-                    ? _message
-                    : $"{_caption}{Environment.NewLine}{Environment.NewLine}{_message}";
-                System.Windows.Clipboard.SetText(copyText);
-                e.Handled = true;
-            }
-            catch
-            {
-                // Ignore transient clipboard lock contention
-            }
         }
     }
 

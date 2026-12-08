@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using FishZeta.Interop;
+using FishZeta.Resources;
 using FishZeta.ViewModels;
 
 namespace FishZeta.Views;
@@ -15,6 +16,23 @@ public partial class AboutWindow : Window
 
     private void Window_SourceInitialized(object? sender, EventArgs e)
         => DesktopHostHelper.ApplyFluentDialogBackdrop(this);
+
+    private void InstallUpdateNow_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not AboutWindowViewModel vm || !vm.IsReadyToInstall)
+            return;
+
+        var version = vm.PendingInstallVersionLabel ?? vm.AppVersion;
+        var confirm = FluentMessageBox.Show(
+            this,
+            string.Format(Strings.Update_ConfirmInstallFormat, version),
+            Strings.Update_ConfirmInstallTitle,
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirm == MessageBoxResult.Yes)
+            vm.InstallUpdateNow();
+    }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)
         => Close();

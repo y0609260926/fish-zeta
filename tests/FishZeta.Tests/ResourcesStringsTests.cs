@@ -32,7 +32,9 @@ public sealed class ResourcesStringsTests
         {
             Strings.FenceItem_TooltipTargetFormat,
             Strings.FenceItem_TooltipBrokenTargetFormat,
-            Strings.Backup_ConfirmRestoreFormat
+            Strings.Backup_ConfirmRestoreFormat,
+            Strings.Update_ConfirmInstallFormat,
+            Strings.Dialog_ConfirmRestartAdminMessage
         };
 
         foreach (var value in multiLineValues)
@@ -115,6 +117,7 @@ public sealed class ResourcesStringsTests
         Assert.NotEmpty(string.Format(Strings.Update_StatusAvailableFormat, "1.1.0"));
         Assert.NotEmpty(string.Format(Strings.Update_StatusDownloadingFormat, "1.1.0", 42.5));
         Assert.NotEmpty(string.Format(Strings.Update_StatusReadyFormat, "1.1.0"));
+        Assert.NotEmpty(string.Format(Strings.Update_ConfirmInstallFormat, "1.1.0"));
         Assert.NotEmpty(string.Format(Strings.Update_ProgressBytesFormat, 12.5, 65.0));
         Assert.NotEmpty(string.Format(Strings.Update_ProgressUnknownFormat, 12.5));
         Assert.NotEmpty(string.Format(Strings.Update_ToastBodyFormat, "1.1.0"));

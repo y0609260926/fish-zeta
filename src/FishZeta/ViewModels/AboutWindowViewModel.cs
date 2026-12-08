@@ -204,6 +204,9 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
         _downloadCts?.Cancel();
     }
 
+    public string? PendingInstallVersionLabel
+        => _updateService?.CurrentState.PreparedUpdate?.Manifest.DisplayVersionWithBuild;
+
     [RelayCommand]
     public void InstallUpdateNow()
     {
