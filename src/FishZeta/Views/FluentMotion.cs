@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
@@ -90,12 +91,139 @@ public static class FluentMotion
     }
 
     private static readonly CubicEase SharedEaseOut = CreateFrozenEase();
+    private static readonly ConditionalWeakTable<FrameworkElement, PendingDeferredEntrance> PendingEntrances = new();
+
+    private sealed class PendingDeferredEntrance
+    {
+        public EventHandler? Handler;
+        public RoutedEventHandler? UnloadedHandler;
+        public int Generation;
+
+        public void Cancel(FrameworkElement fe)
+        {
+            if (Handler is not null)
+            {
+                CompositionTarget.Rendering -= Handler;
+                Handler = null;
+            }
+            if (UnloadedHandler is not null)
+            {
+                fe.Unloaded -= UnloadedHandler;
+                UnloadedHandler = null;
+            }
+        }
+    }
 
     private static CubicEase CreateFrozenEase()
     {
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         ease.Freeze();
         return ease;
+    }
+
+    /// <summary>
+    /// Prepares the element in its initial entrance pose and defers starting the animation
+    /// until after the first layout/backdrop frame has rendered, preventing first-frame work
+    /// from swallowing the opening frames of the transition.
+    /// </summary>
+    public static void RunEntranceDeferred(FrameworkElement fe, double fromOpacity, double offsetX, double offsetY, int durationMs)
+    {
+        var pending = PendingEntrances.GetOrCreateValue(fe);
+        pending.Cancel(fe);
+        var generation = ++pending.Generation;
+
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            fe.BeginAnimation(UIElement.OpacityProperty, null);
+            fe.Opacity = 1.0;
+            return;
+        }
+
+        // Hold the element in its starting pose until the first frame has laid out.
+        fe.BeginAnimation(UIElement.OpacityProperty, null);
+        fe.Opacity = fromOpacity;
+
+        if (Math.Abs(offsetX) > 0.01 || Math.Abs(offsetY) > 0.01)
+        {
+            var tt = EnsureMutableTranslateTransform(fe);
+            tt.BeginAnimation(TranslateTransform.XProperty, null);
+            tt.BeginAnimation(TranslateTransform.YProperty, null);
+            if (Math.Abs(offsetX) > 0.01)
+                tt.X = offsetX;
+            if (Math.Abs(offsetY) > 0.01)
+                tt.Y = offsetY;
+        }
+
+        RoutedEventHandler? onUnloaded = null;
+        EventHandler? onRender = null;
+
+        onUnloaded = (_, _) =>
+        {
+            if (pending.Generation == generation)
+                pending.Cancel(fe);
+        };
+
+        onRender = (_, _) =>
+        {
+            if (pending.Generation != generation)
+                return;
+
+            pending.Cancel(fe);
+            if (!fe.IsLoaded)
+            {
+                fe.Opacity = 1.0;
+                return;
+            }
+
+            // Reset local static values before FillBehavior.Stop animation takes over cleanly.
+            fe.Opacity = 1.0;
+            if (Math.Abs(offsetX) > 0.01 || Math.Abs(offsetY) > 0.01)
+            {
+                var tt = EnsureMutableTranslateTransform(fe);
+                if (Math.Abs(offsetX) > 0.01)
+                    tt.X = 0.0;
+                if (Math.Abs(offsetY) > 0.01)
+                    tt.Y = 0.0;
+            }
+
+            RunEntrance(fe, fromOpacity, offsetX, offsetY, durationMs);
+        };
+
+        pending.Handler = onRender;
+        pending.UnloadedHandler = onUnloaded;
+        fe.Unloaded += onUnloaded;
+        CompositionTarget.Rendering += onRender;
+    }
+
+    internal static TranslateTransform EnsureMutableTranslateTransform(FrameworkElement fe)
+    {
+        if (fe.RenderTransform is TranslateTransform existing && !existing.IsFrozen)
+            return existing;
+
+        if (fe.RenderTransform is TransformGroup group && !group.IsFrozen)
+        {
+            var found = group.Children.OfType<TranslateTransform>().FirstOrDefault(t => !t.IsFrozen);
+            if (found is null)
+            {
+                found = new TranslateTransform();
+                group.Children.Add(found);
+            }
+            return found;
+        }
+
+        if (fe.RenderTransform is not null && !ReferenceEquals(fe.RenderTransform, Transform.Identity))
+        {
+            var tt = new TranslateTransform();
+            var newGroup = new TransformGroup();
+            newGroup.Children.Add(fe.RenderTransform);
+            newGroup.Children.Add(tt);
+            fe.RenderTransform = newGroup;
+            return tt;
+        }
+
+        var created = new TranslateTransform();
+        fe.RenderTransform = created;
+        return created;
     }
 
     public static void RunEntrance(FrameworkElement fe, double fromOpacity, double offsetX, double offsetY, int durationMs)
@@ -114,34 +242,7 @@ public static class FluentMotion
 
         if (Math.Abs(offsetX) > 0.01 || Math.Abs(offsetY) > 0.01)
         {
-            TranslateTransform tt;
-            if (fe.RenderTransform is TranslateTransform existing && !existing.IsFrozen)
-            {
-                tt = existing;
-            }
-            else if (fe.RenderTransform is TransformGroup group && !group.IsFrozen)
-            {
-                var found = group.Children.OfType<TranslateTransform>().FirstOrDefault(t => !t.IsFrozen);
-                if (found is null)
-                {
-                    found = new TranslateTransform();
-                    group.Children.Add(found);
-                }
-                tt = found;
-            }
-            else if (fe.RenderTransform is not null && !ReferenceEquals(fe.RenderTransform, Transform.Identity))
-            {
-                tt = new TranslateTransform();
-                var newGroup = new TransformGroup();
-                newGroup.Children.Add(fe.RenderTransform);
-                newGroup.Children.Add(tt);
-                fe.RenderTransform = newGroup;
-            }
-            else
-            {
-                tt = new TranslateTransform();
-                fe.RenderTransform = tt;
-            }
+            var tt = EnsureMutableTranslateTransform(fe);
 
             if (Math.Abs(offsetX) > 0.01)
             {

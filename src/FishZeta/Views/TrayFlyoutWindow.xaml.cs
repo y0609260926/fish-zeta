@@ -63,7 +63,7 @@ public partial class TrayFlyoutWindow : Window
             Show();
 
         UpdateContentClip();
-        FluentMotion.RunEntrance(ContentHostGrid, fromOpacity: 0.0, offsetX: 0.0, offsetY: 0.0, durationMs: 120);
+        FluentMotion.RunEntranceDeferred(ContentHostGrid, fromOpacity: 0.0, offsetX: 0.0, offsetY: 6.0, durationMs: 140);
 
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)

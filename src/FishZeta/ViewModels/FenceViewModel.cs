@@ -10,6 +10,7 @@ using FishZeta.Messages;
 using FishZeta.Models;
 using FishZeta.Resources;
 using FishZeta.Services;
+using FishZeta.Views;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -30,6 +31,9 @@ public sealed partial class FenceViewModel : ObservableObject
     private readonly ILogger _logger;
     private readonly object _reloadGate = new();
     private CancellationTokenSource? _reloadCts;
+    private int _motionHoldCount;
+    private bool _deferredReloadPending;
+    private bool _deferredExistenceRefreshPending;
     private int _selectionAnchorIndex = -1;
     private string _trimmedFilter = string.Empty;
     private bool _portalDirectoryExists;
@@ -69,6 +73,7 @@ public sealed partial class FenceViewModel : ObservableObject
     public ICollectionView ItemsView { get; }
     public bool HasFilter => !string.IsNullOrWhiteSpace(FilterText);
     public bool IsBodyVisible => !IsRolledUp || IsPeekExpanded;
+    public bool IsMotionHeld => _motionHoldCount > 0;
     public bool HasTabs => Model.Tabs.Count > 1;
     public IReadOnlyList<FenceTabModel> Tabs => Model.Tabs;
     public int ActiveTabIndex => Model.ActiveTabIndex;
@@ -851,6 +856,88 @@ public sealed partial class FenceViewModel : ObservableObject
             var next = CancellationTokenSource.CreateLinkedTokenSource(externalCt);
             _reloadCts = next;
             return next;
+        }
+    }
+
+    /// <summary>
+    /// Marks this fence as undergoing interactive motion (drag, resize, spring roll-up).
+    /// Background reloads and existence refreshes are coalesced and deferred until all holds release.
+    /// </summary>
+    public IDisposable BeginMotionHold()
+    {
+        _motionHoldCount++;
+        var globalHold = MotionHoldCoordinator.BeginHold();
+        return new FenceMotionHoldToken(this, globalHold);
+    }
+
+    private void EndMotionHold()
+    {
+        if (_motionHoldCount <= 0)
+            return;
+
+        _motionHoldCount--;
+        if (_motionHoldCount > 0)
+            return;
+
+        if (_deferredReloadPending)
+        {
+            _deferredReloadPending = false;
+            _deferredExistenceRefreshPending = false;
+            ReloadItemsAsync().SafeFireAndForget(_logger, $"DeferredReload({Title})");
+        }
+        else if (_deferredExistenceRefreshPending)
+        {
+            _deferredExistenceRefreshPending = false;
+            RefreshItemsExistenceAsync().SafeFireAndForget(_logger, $"DeferredExistence({Title})");
+        }
+    }
+
+    /// <summary>
+    /// Requests a background reload, deferring while interactive motion is underway
+    /// (unless the fence has no visible content yet).
+    /// </summary>
+    public void RequestBackgroundReload()
+    {
+        if (IsMotionHeld && Items.Count > 0)
+        {
+            _deferredReloadPending = true;
+            return;
+        }
+
+        ReloadItemsAsync().SafeFireAndForget(_logger, $"BackgroundReload({Title})");
+    }
+
+    /// <summary>
+    /// Requests a background existence check, deferring while interactive motion is underway.
+    /// </summary>
+    public void RequestBackgroundExistenceRefresh()
+    {
+        if (IsMotionHeld)
+        {
+            _deferredExistenceRefreshPending = true;
+            return;
+        }
+
+        RefreshItemsExistenceAsync().SafeFireAndForget(_logger, $"RefreshExistence({Title})");
+    }
+
+    private sealed class FenceMotionHoldToken(FenceViewModel owner, IDisposable globalHold) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                try
+                {
+                    owner.EndMotionHold();
+                }
+                finally
+                {
+                    globalHold.Dispose();
+                }
+            }
         }
     }
 

@@ -205,7 +205,7 @@ public partial class FluentMessageBox : Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        FluentMotion.RunEntrance(ContentRoot, fromOpacity: 0.0, offsetX: 0, offsetY: 6, durationMs: 160);
+        FluentMotion.RunEntranceDeferred(ContentRoot, fromOpacity: 0.0, offsetX: 0, offsetY: 6, durationMs: 160);
         PlaySystemSound(_icon);
     }
 

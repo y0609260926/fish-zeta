@@ -1319,7 +1319,7 @@ public sealed class FenceManager :
         _watcherService.Watch(
             vm.Id,
             path,
-            () => _ = _dispatcher.BeginInvoke(() => vm.ReloadItemsAsync().SafeFireAndForget(_logger, $"PortalWatchReload({vm.Title})")),
+            () => _ = _dispatcher.BeginInvoke(() => vm.RequestBackgroundReload()),
             debounceMs: 400,
             watchLastWrite: false);
     }
@@ -1336,7 +1336,7 @@ public sealed class FenceManager :
                 if (Config.AutoOrganizeEnabled)
                     OrganizeDesktopNow();
                 foreach (var win in _windows.Where(w => !w.ViewModel.IsPortal))
-                    win.ViewModel.RefreshItemsExistenceAsync().SafeFireAndForget(_logger, $"RefreshExistence({win.ViewModel.Title})");
+                    win.ViewModel.RequestBackgroundExistenceRefresh();
                 _desktopCanvas?.RefreshIcons();
                 SyncNativeIconsAndSave();
             });

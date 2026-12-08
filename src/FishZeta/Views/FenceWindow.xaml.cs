@@ -5,6 +5,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Messaging;
 using FishZeta.Interop;
@@ -40,6 +42,7 @@ public partial class FenceWindow : Window
     private System.Windows.Point _fenceMarqueeStart;
 
     private bool _isDraggingWindow;
+    private IDisposable? _dragMotionHold;
     private System.Windows.Point _dragStartScreen;
     private double _dragStartLeft;
     private double _dragStartTop;
@@ -51,10 +54,20 @@ public partial class FenceWindow : Window
     private System.Windows.Point _cachedDragWorkAreaDpi;
 
     private bool _isResizingWindow;
+    private IDisposable? _resizeMotionHold;
     private (int GridSnap, int EdgeSnap) _resizeSnapSettings;
     private RectBox? _cachedResizeWorkArea;
     private MonitorHelper.Rect _cachedResizeScreenPixelBounds;
     private System.Windows.Point _cachedResizeWorkAreaDpi;
+
+    private bool _isAnimatingRollUp;
+    private bool _pendingRollUpSpring;
+    private double _rollUpCurrentHeight;
+    private double _rollUpTargetHeight;
+    private double _rollUpVelocity;
+    private bool _rollUpTargetBodyVisible;
+    private long _rollUpLastTimestamp;
+    private IDisposable? _rollUpMotionHold;
 
     private System.Windows.Point _itemDragStart;
     private FenceItemViewModel? _itemDragCandidate;
@@ -114,6 +127,8 @@ public partial class FenceWindow : Window
         _hoverPeekCollapseTimer.Stop();
 
         DataContext = _vm;
+        Height = _vm.Height;
+        BodyContainer.Visibility = _vm.IsBodyVisible ? Visibility.Visible : Visibility.Collapsed;
         _vm.PropertyChanged += OnViewModelPropertyChanged;
         _vm.BackdropChanged += OnViewModelBackdropChanged;
         ContentHostGrid.SizeChanged += ContentHostGrid_SizeChanged;
@@ -148,8 +163,150 @@ public partial class FenceWindow : Window
     {
         if (e.PropertyName is nameof(FenceViewModel.IsLocked) or nameof(FenceViewModel.IsRolledUp))
             UpdateResizeHandles();
+
+        if (e.PropertyName is nameof(FenceViewModel.IsRolledUp) or nameof(FenceViewModel.IsPeekExpanded))
+            _pendingRollUpSpring = true;
+
+        if (e.PropertyName == nameof(FenceViewModel.Height))
+        {
+            var useSpring = _pendingRollUpSpring;
+            _pendingRollUpSpring = false;
+
+            if (_isResizingWindow)
+                return;
+
+            if (useSpring && IsLoaded && IsVisible && SystemParameters.ClientAreaAnimation)
+            {
+                StartRollUpSpring(_vm.Height, _vm.IsBodyVisible);
+            }
+            else
+            {
+                StopRollUpSpring(applyTarget: false);
+                Height = _vm.Height;
+                BodyContainer.Opacity = 1.0;
+                BodyContainer.Visibility = _vm.IsBodyVisible ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
         else if (e.PropertyName is nameof(FenceViewModel.CornerStyle) or nameof(FenceViewModel.OuterCornerRadiusValue))
+        {
             UpdateContentClip();
+        }
+        else if (e.PropertyName is nameof(FenceViewModel.ActiveTabIndex) or nameof(FenceViewModel.Tabs) or nameof(FenceViewModel.HasTabs))
+        {
+            ScheduleActiveTabIndicatorUpdate(animate: e.PropertyName == nameof(FenceViewModel.ActiveTabIndex));
+        }
+    }
+
+    private void StartRollUpSpring(double targetHeight, bool targetBodyVisible)
+    {
+        var clampedTarget = Math.Max(FenceViewModel.HeaderHeight, targetHeight);
+        var current = _isAnimatingRollUp
+            ? _rollUpCurrentHeight
+            : (ActualHeight > 0 ? ActualHeight : Height);
+
+        if (Math.Abs(current - clampedTarget) <= 0.5 && !_isAnimatingRollUp)
+        {
+            Height = clampedTarget;
+            BodyContainer.Opacity = 1.0;
+            BodyContainer.Visibility = targetBodyVisible ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
+
+        _rollUpTargetHeight = clampedTarget;
+        _rollUpTargetBodyVisible = targetBodyVisible;
+
+        if (targetBodyVisible && BodyContainer.Visibility != Visibility.Visible)
+        {
+            FindVisualDescendant<VirtualizingWrapPanel>(ItemsList)?.BeginArrivalOverscan();
+            BodyContainer.Visibility = Visibility.Visible;
+        }
+
+        if (!_isAnimatingRollUp)
+        {
+            _isAnimatingRollUp = true;
+            _rollUpCurrentHeight = current;
+            _rollUpVelocity = 0.0;
+            _rollUpLastTimestamp = Stopwatch.GetTimestamp();
+            _rollUpMotionHold ??= _vm.BeginMotionHold();
+            BodyContainer.CacheMode = new BitmapCache { EnableClearType = true };
+            DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: true);
+            CompositionTarget.Rendering += OnRollUpRendering;
+        }
+    }
+
+    private void OnRollUpRendering(object? sender, EventArgs e)
+    {
+        if (!_isAnimatingRollUp || !IsLoaded)
+        {
+            StopRollUpSpring(applyTarget: false);
+            return;
+        }
+
+        var now = Stopwatch.GetTimestamp();
+        var dt = (now - _rollUpLastTimestamp) / (double)Stopwatch.Frequency;
+        _rollUpLastTimestamp = now;
+
+        var settled = SpringSolver.Step(
+            ref _rollUpCurrentHeight,
+            ref _rollUpVelocity,
+            _rollUpTargetHeight,
+            dt,
+            stiffness: 340.0,
+            dampingRatio: 0.92,
+            positionTolerance: 0.4,
+            velocityTolerance: 5.0);
+
+        var clamped = Math.Max(FenceViewModel.HeaderHeight, _rollUpCurrentHeight);
+        Height = clamped;
+
+        var revealSpan = Math.Max(24.0, Math.Min(64.0, _vm.Model.ExpandedHeight - FenceViewModel.HeaderHeight));
+        var progress = Math.Clamp((clamped - FenceViewModel.HeaderHeight) / revealSpan, 0.0, 1.0);
+        BodyContainer.Opacity = progress;
+
+        if (settled)
+            StopRollUpSpring(applyTarget: true);
+    }
+
+    private void StopRollUpSpring(bool applyTarget)
+    {
+        if (_isAnimatingRollUp)
+        {
+            CompositionTarget.Rendering -= OnRollUpRendering;
+            _isAnimatingRollUp = false;
+            _rollUpVelocity = 0.0;
+            BodyContainer.CacheMode = null;
+            DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
+        }
+
+        _rollUpMotionHold?.Dispose();
+        _rollUpMotionHold = null;
+
+        if (applyTarget)
+        {
+            Height = _rollUpTargetHeight;
+            BodyContainer.Opacity = 1.0;
+            BodyContainer.Visibility = _rollUpTargetBodyVisible ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private static T? FindVisualDescendant<T>(DependencyObject? root) where T : DependencyObject
+    {
+        if (root is null)
+            return null;
+
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+                return match;
+
+            var nested = FindVisualDescendant<T>(child);
+            if (nested is not null)
+                return nested;
+        }
+
+        return null;
     }
 
     private void OnViewModelBackdropChanged(bool enabled, FenceCornerStyle corner)
@@ -162,6 +319,11 @@ public partial class FenceWindow : Window
         _hoverPeekExpandTimer.Stop();
         _hoverPeekCollapseTimer.Stop();
         _focusFlashTimer?.Stop();
+        StopRollUpSpring(applyTarget: false);
+        _dragMotionHold?.Dispose();
+        _dragMotionHold = null;
+        _resizeMotionHold?.Dispose();
+        _resizeMotionHold = null;
         _isDraggingWindow = false;
         _isResizingWindow = false;
         _vm.CancelPendingReload();
@@ -228,14 +390,85 @@ public partial class FenceWindow : Window
         DesktopHostHelper.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
     }
 
+    private static readonly CubicEase TabAndFlipEase = CreateTabAndFlipEase();
+
+    private static CubicEase CreateTabAndFlipEase()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
+    }
+
+    private void TabStripHost_SizeChanged(object sender, SizeChangedEventArgs e)
+        => ScheduleActiveTabIndicatorUpdate(animate: false);
+
+    private void ScheduleActiveTabIndicatorUpdate(bool animate)
+    {
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => UpdateActiveTabIndicator(animate));
+    }
+
+    private void UpdateActiveTabIndicator(bool animate)
+    {
+        if (!_vm.HasTabs || _vm.ActiveTabIndex < 0 || _vm.ActiveTabIndex >= _vm.Tabs.Count)
+        {
+            ActiveTabIndicator.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (TabStripItems.ItemContainerGenerator.ContainerFromIndex(_vm.ActiveTabIndex) is not FrameworkElement container)
+        {
+            ActiveTabIndicator.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var targetButton = FindVisualDescendant<System.Windows.Controls.Button>(container) ?? container;
+        if (targetButton.ActualWidth <= 0 || targetButton.ActualHeight <= 0)
+            return;
+
+        var origin = targetButton.TranslatePoint(new System.Windows.Point(0, 0), TabStripHost);
+        var targetWidth = targetButton.ActualWidth;
+        var targetHeight = targetButton.ActualHeight;
+        var wasVisible = ActiveTabIndicator.Visibility == Visibility.Visible;
+        ActiveTabIndicator.Visibility = Visibility.Visible;
+
+        if (!animate || !wasVisible || !SystemParameters.ClientAreaAnimation)
+        {
+            ActiveTabIndicatorTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            ActiveTabIndicatorTransform.BeginAnimation(TranslateTransform.YProperty, null);
+            ActiveTabIndicator.BeginAnimation(WidthProperty, null);
+            ActiveTabIndicator.BeginAnimation(HeightProperty, null);
+            ActiveTabIndicatorTransform.X = origin.X;
+            ActiveTabIndicatorTransform.Y = origin.Y;
+            ActiveTabIndicator.Width = targetWidth;
+            ActiveTabIndicator.Height = targetHeight;
+            return;
+        }
+
+        var duration = TimeSpan.FromMilliseconds(220);
+        ActiveTabIndicatorTransform.BeginAnimation(
+            TranslateTransform.XProperty,
+            new DoubleAnimation(origin.X, duration) { EasingFunction = TabAndFlipEase });
+        ActiveTabIndicatorTransform.BeginAnimation(
+            TranslateTransform.YProperty,
+            new DoubleAnimation(origin.Y, duration) { EasingFunction = TabAndFlipEase });
+        ActiveTabIndicator.BeginAnimation(
+            WidthProperty,
+            new DoubleAnimation(targetWidth, duration) { EasingFunction = TabAndFlipEase });
+        ActiveTabIndicator.BeginAnimation(
+            HeightProperty,
+            new DoubleAnimation(targetHeight, duration) { EasingFunction = TabAndFlipEase });
+    }
+
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         UpdateContentClip();
+        ScheduleActiveTabIndicatorUpdate(animate: false);
         _ = Dispatcher.BeginInvoke(
             System.Windows.Threading.DispatcherPriority.Loaded,
             () =>
             {
                 UpdateContentClip();
+                UpdateActiveTabIndicator(animate: false);
                 DesktopHostHelper.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
             });
     }
@@ -274,6 +507,7 @@ public partial class FenceWindow : Window
             return;
 
         _isDraggingWindow = true;
+        _dragMotionHold ??= _vm.BeginMotionHold();
         _dragStartScreen = GetPhysicalCursorPoint(e);
         _dragStartLeft = Left;
         _dragStartTop = Top;
@@ -369,6 +603,8 @@ public partial class FenceWindow : Window
         if (HeaderBar.IsMouseCaptured)
             HeaderBar.ReleaseMouseCapture();
         DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
+        _dragMotionHold?.Dispose();
+        _dragMotionHold = null;
         if (commitBounds)
             _vm.NotifyBoundsCommitted();
     }
@@ -397,6 +633,8 @@ public partial class FenceWindow : Window
         if (!_isResizingWindow)
         {
             _isResizingWindow = true;
+            _resizeMotionHold ??= _vm.BeginMotionHold();
+            StopRollUpSpring(applyTarget: false);
             _resizeSnapSettings = QuerySnapSettings();
             DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: true);
         }
@@ -460,7 +698,10 @@ public partial class FenceWindow : Window
         if (!lockWidth)
             Width = snapped.Width;
         if (!_vm.IsRolledUp)
+        {
             Height = snapped.Height;
+            _vm.Height = snapped.Height;
+        }
     }
 
     private void Resize_DragCompleted(object sender, DragCompletedEventArgs e)
@@ -468,6 +709,8 @@ public partial class FenceWindow : Window
         _isResizingWindow = false;
         _cachedResizeWorkArea = null;
         DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
+        _resizeMotionHold?.Dispose();
+        _resizeMotionHold = null;
         _vm.NotifyBoundsCommitted();
     }
 
@@ -1027,9 +1270,76 @@ public partial class FenceWindow : Window
             var sourceItem = _vm.Items.FirstOrDefault(i => i.FullPath.Equals(sourcePath, StringComparison.OrdinalIgnoreCase));
             if (sourceItem is not null && !ReferenceEquals(sourceItem, targetItem))
             {
+                var beforePositions = SystemParameters.ClientAreaAnimation ? CaptureRealizedItemPositions() : null;
                 _vm.ReorderItem(sourceItem, targetItem);
+                if (beforePositions is { Count: > 0 })
+                    AnimateReorderFlip(beforePositions);
                 _vm.IsDragOver = false;
                 e.Handled = true;
+            }
+        }
+    }
+
+    private Dictionary<FenceItemViewModel, System.Windows.Point> CaptureRealizedItemPositions()
+    {
+        var positions = new Dictionary<FenceItemViewModel, System.Windows.Point>();
+        var gen = ItemsList.ItemContainerGenerator;
+        var count = ItemsList.Items.Count;
+        for (var i = 0; i < count; i++)
+        {
+            if (gen.ContainerFromIndex(i) is FrameworkElement container
+                && container.DataContext is FenceItemViewModel item
+                && container.IsVisible)
+            {
+                positions[item] = container.TranslatePoint(new System.Windows.Point(0, 0), ItemsList);
+            }
+        }
+        return positions;
+    }
+
+    private void AnimateReorderFlip(Dictionary<FenceItemViewModel, System.Windows.Point> beforePositions)
+    {
+        ItemsList.UpdateLayout();
+
+        var duration = TimeSpan.FromMilliseconds(220);
+        var gen = ItemsList.ItemContainerGenerator;
+        var count = ItemsList.Items.Count;
+        for (var i = 0; i < count; i++)
+        {
+            if (gen.ContainerFromIndex(i) is not FrameworkElement container
+                || container.DataContext is not FenceItemViewModel item
+                || !beforePositions.TryGetValue(item, out var oldPos))
+            {
+                continue;
+            }
+
+            var newPos = container.TranslatePoint(new System.Windows.Point(0, 0), ItemsList);
+            var dx = oldPos.X - newPos.X;
+            var dy = oldPos.Y - newPos.Y;
+            if (Math.Abs(dx) <= 0.5 && Math.Abs(dy) <= 0.5)
+                continue;
+
+            var tt = FluentMotion.EnsureMutableTranslateTransform(container);
+            if (Math.Abs(dx) > 0.5)
+            {
+                tt.BeginAnimation(
+                    TranslateTransform.XProperty,
+                    new DoubleAnimation(dx, 0.0, duration)
+                    {
+                        EasingFunction = TabAndFlipEase,
+                        FillBehavior = FillBehavior.Stop
+                    });
+            }
+
+            if (Math.Abs(dy) > 0.5)
+            {
+                tt.BeginAnimation(
+                    TranslateTransform.YProperty,
+                    new DoubleAnimation(dy, 0.0, duration)
+                    {
+                        EasingFunction = TabAndFlipEase,
+                        FillBehavior = FillBehavior.Stop
+                    });
             }
         }
     }

@@ -64,4 +64,27 @@ public sealed class SmoothScrollTests
         var snapped = SmoothScroll.StepExponentialDecay(99.8, 100.0, dtSeconds: 1.0 / 60.0);
         Assert.Equal(100.0, snapped);
     }
+
+    [Fact]
+    public void StepSpring_ConvergesMonotonicallyWithoutOvershootAndSnaps()
+    {
+        double current = 0.0;
+        double velocity = 0.0;
+        const double target = 144.0;
+        var settled = false;
+
+        for (var i = 0; i < 90; i++)
+        {
+            var prev = current;
+            settled = SmoothScroll.StepSpring(ref current, ref velocity, target, dtSeconds: 1.0 / 60.0);
+            Assert.True(current >= prev - 1e-6, $"Expected monotonic progress: {current} < {prev}");
+            Assert.True(current <= target + 1e-6, $"Expected no overshoot: {current} > {target}");
+            if (settled)
+                break;
+        }
+
+        Assert.True(settled);
+        Assert.Equal(target, current);
+        Assert.Equal(0.0, velocity);
+    }
 }

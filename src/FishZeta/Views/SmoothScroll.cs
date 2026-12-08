@@ -9,12 +9,15 @@ namespace FishZeta.Views;
 
 /// <summary>
 /// Frame-rate independent smooth mouse-wheel scrolling for WPF <see cref="ScrollViewer"/>.
-/// Uses exponential decay on <see cref="CompositionTarget.Rendering"/> and automatically yields
+/// Uses a critically damped second-order spring on <see cref="CompositionTarget.Rendering"/>
+/// for velocity-preserving acceleration and smooth reversals, automatically yielding
 /// to scrollbar thumb drags, keyboard scrolling, nested scroll viewers, and disabled OS animations.
 /// </summary>
 public static class SmoothScroll
 {
     internal const double DefaultDecayRate = 16.0;
+    internal const double DefaultSpringStiffness = 280.0;
+    internal const double SpringVelocityTolerance = 6.0;
     internal const double SnapThreshold = 0.35;
     internal const double ExternalChangeTolerance = 1.5;
 
@@ -117,6 +120,24 @@ public static class SmoothScroll
         return true;
     }
 
+    internal static bool StepSpring(
+        ref double current,
+        ref double velocity,
+        double target,
+        double dtSeconds,
+        double stiffness = DefaultSpringStiffness)
+    {
+        return SpringSolver.Step(
+            ref current,
+            ref velocity,
+            target,
+            dtSeconds,
+            stiffness: stiffness,
+            dampingRatio: 1.0,
+            positionTolerance: SnapThreshold,
+            velocityTolerance: SpringVelocityTolerance);
+    }
+
     internal static double StepExponentialDecay(
         double current,
         double target,
@@ -158,6 +179,7 @@ public static class SmoothScroll
         private ScrollViewer? _scrollViewer;
         private double _currentOffset;
         private double _targetOffset;
+        private double _velocity;
         private double _lastAppliedOffset;
         private long _lastTimestamp;
 
@@ -172,12 +194,13 @@ public static class SmoothScroll
             {
                 _currentOffset = sv.VerticalOffset;
                 _targetOffset = sv.VerticalOffset;
+                _velocity = 0.0;
                 _lastAppliedOffset = sv.VerticalOffset;
             }
 
             _targetOffset = Math.Clamp(_targetOffset + deltaOffset, 0.0, maxOffset);
 
-            if (Math.Abs(_targetOffset - _currentOffset) <= SnapThreshold)
+            if (Math.Abs(_targetOffset - _currentOffset) <= SnapThreshold && Math.Abs(_velocity) <= SpringVelocityTolerance)
             {
                 sv.ScrollToVerticalOffset(_targetOffset);
                 Stop();
@@ -215,12 +238,15 @@ public static class SmoothScroll
             var dt = (now - _lastTimestamp) / (double)Stopwatch.Frequency;
             _lastTimestamp = now;
 
-            var next = StepExponentialDecay(_currentOffset, _targetOffset, dt);
-            _currentOffset = next;
-            _lastAppliedOffset = next;
-            sv.ScrollToVerticalOffset(next);
+            var settled = StepSpring(ref _currentOffset, ref _velocity, _targetOffset, dt);
+            _currentOffset = Math.Clamp(_currentOffset, 0.0, maxOffset);
+            if (_currentOffset <= 0.0 && _velocity < 0.0 || _currentOffset >= maxOffset && _velocity > 0.0)
+                _velocity = 0.0;
 
-            if (Math.Abs(_targetOffset - next) <= SnapThreshold)
+            _lastAppliedOffset = _currentOffset;
+            sv.ScrollToVerticalOffset(_currentOffset);
+
+            if (settled)
             {
                 if (Math.Abs(sv.VerticalOffset - _targetOffset) > 0.01)
                     sv.ScrollToVerticalOffset(_targetOffset);
@@ -236,6 +262,7 @@ public static class SmoothScroll
                 IsAnimating = false;
             }
 
+            _velocity = 0.0;
             _scrollViewer = null;
         }
     }

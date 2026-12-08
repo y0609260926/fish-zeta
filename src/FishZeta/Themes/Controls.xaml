@@ -57,16 +57,32 @@
                             <Trigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleX" To="0.98" Duration="0:0:0.07" />
-                                        <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleY" To="0.98" Duration="0:0:0.07" />
+                                        <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleX" To="0.97" Duration="0:0:0.08">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleY" To="0.97" Duration="0:0:0.08">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.EnterActions>
                             <Trigger.ExitActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.10" />
-                                        <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.10" />
+                                        <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.22">
+                                            <DoubleAnimation.EasingFunction>
+                                                <BackEase EasingMode="EaseOut" Amplitude="0.35" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="BtnScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.22">
+                                            <DoubleAnimation.EasingFunction>
+                                                <BackEase EasingMode="EaseOut" Amplitude="0.35" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
                                     </Storyboard>
                                 </BeginStoryboard>
                             </Trigger.ExitActions>
@@ -305,9 +321,13 @@
                                  Height="12"
                                  Fill="{DynamicResource TextSecondaryBrush}"
                                  HorizontalAlignment="Left"
-                                 VerticalAlignment="Center">
+                                 VerticalAlignment="Center"
+                                 RenderTransformOrigin="0.5,0.5">
                             <Ellipse.RenderTransform>
-                                <TranslateTransform x:Name="KnobTranslate" X="0" />
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="KnobScale" ScaleX="1" ScaleY="1" />
+                                    <TranslateTransform x:Name="KnobTranslate" X="0" />
+                                </TransformGroup>
                             </Ellipse.RenderTransform>
                         </Ellipse>
                     </Border>
@@ -315,6 +335,40 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource SubtleFillHoverBrush}" />
                             <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleX" To="1.18" Duration="0:0:0.10">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.10">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.18">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.18">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
@@ -326,9 +380,9 @@
                                         <DoubleAnimation Storyboard.TargetName="KnobTranslate"
                                                          Storyboard.TargetProperty="X"
                                                          To="20"
-                                                         Duration="0:0:0.15">
+                                                         Duration="0:0:0.22">
                                             <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut" />
+                                                <BackEase EasingMode="EaseOut" Amplitude="0.28" />
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard>
@@ -340,9 +394,9 @@
                                         <DoubleAnimation Storyboard.TargetName="KnobTranslate"
                                                          Storyboard.TargetProperty="X"
                                                          To="0"
-                                                         Duration="0:0:0.15">
+                                                         Duration="0:0:0.22">
                                             <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut" />
+                                                <BackEase EasingMode="EaseOut" Amplitude="0.28" />
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard>
@@ -397,9 +451,13 @@
                                      Height="12"
                                      Fill="{DynamicResource TextSecondaryBrush}"
                                      HorizontalAlignment="Left"
-                                     VerticalAlignment="Center">
+                                     VerticalAlignment="Center"
+                                     RenderTransformOrigin="0.5,0.5">
                                 <Ellipse.RenderTransform>
-                                    <TranslateTransform x:Name="CheckKnobTranslate" X="0" />
+                                    <TransformGroup>
+                                        <ScaleTransform x:Name="CheckKnobScale" ScaleX="1" ScaleY="1" />
+                                        <TranslateTransform x:Name="CheckKnobTranslate" X="0" />
+                                    </TransformGroup>
                                 </Ellipse.RenderTransform>
                             </Ellipse>
                         </Border>
@@ -408,6 +466,40 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource SubtleFillHoverBrush}" />
                             <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="CheckKnobScale" Storyboard.TargetProperty="ScaleX" To="1.18" Duration="0:0:0.10">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="CheckKnobScale" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.10">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="CheckKnobScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.18">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="CheckKnobScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.18">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
@@ -419,9 +511,9 @@
                                         <DoubleAnimation Storyboard.TargetName="CheckKnobTranslate"
                                                          Storyboard.TargetProperty="X"
                                                          To="20"
-                                                         Duration="0:0:0.15">
+                                                         Duration="0:0:0.22">
                                             <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut" />
+                                                <BackEase EasingMode="EaseOut" Amplitude="0.28" />
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard>
@@ -433,9 +525,9 @@
                                         <DoubleAnimation Storyboard.TargetName="CheckKnobTranslate"
                                                          Storyboard.TargetProperty="X"
                                                          To="0"
-                                                         Duration="0:0:0.15">
+                                                         Duration="0:0:0.22">
                                             <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut" />
+                                                <BackEase EasingMode="EaseOut" Amplitude="0.28" />
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard>

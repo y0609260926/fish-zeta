@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using FishZeta.Interop;
+using FishZeta.Views;
 using Microsoft.Win32;
 using MediaColor = System.Windows.Media.Color;
 
@@ -79,6 +80,8 @@ public sealed class ThemeService : IDisposable
         if (app is null)
             return;
 
+        var crossFade = force ? ThemeCrossFade.Session.Empty : ThemeCrossFade.CaptureVisibleWindows(app);
+
         try
         {
             app.ThemeMode = isLight ? ThemeMode.Light : ThemeMode.Dark;
@@ -97,6 +100,7 @@ public sealed class ThemeService : IDisposable
         }
 
         ThemeChanged?.Invoke(this, EventArgs.Empty);
+        crossFade.PlayAndRelease(durationMs: 200);
     }
 
     private void SwapPaletteDictionary(System.Windows.Application app, bool isLight)

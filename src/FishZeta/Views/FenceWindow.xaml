@@ -21,7 +21,6 @@
         Left="{Binding X, Mode=TwoWay}"
         Top="{Binding Y, Mode=TwoWay}"
         Width="{Binding Width, Mode=TwoWay}"
-        Height="{Binding Height, Mode=TwoWay}"
         Title="{Binding Title}"
         DragEnter="Window_DragEnter"
         DragLeave="Window_DragLeave"
@@ -407,20 +406,10 @@
                     </Grid>
                 </Border>
 
-                <!-- Body Container (collapses together with tabs/breadcrumb/filter when rolled up) -->
+                <!-- Body Container (collapses together with tabs/breadcrumb/filter when rolled up; visibility synced by FenceWindow spring controller) -->
                 <Border x:Name="BodyContainer"
                         Grid.Row="1"
                         Background="{Binding BackgroundBrush}">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="Visibility" Value="Visible" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsBodyVisible}" Value="False">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
 
                     <Grid>
                         <Grid.RowDefinitions>
@@ -437,27 +426,42 @@
                         BorderThickness="0,0,0,1"
                         Padding="6,3"
                         Visibility="{Binding HasTabs, Converter={StaticResource BoolToVis}}">
-                    <ItemsControl ItemsSource="{Binding Tabs}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Content="{Binding Title}"
-                                        Click="TabChip_Click"
-                                        Tag="{Binding}"
-                                        Margin="0,0,4,0"
-                                        Padding="8,2"
-                                        FontSize="11"
-                                        Foreground="{Binding DataContext.TextBrush, RelativeSource={RelativeSource AncestorType=Window}}"
-                                        Background="{DynamicResource ControlFillDefaultBrush}"
-                                        BorderThickness="0"
-                                        Cursor="Hand" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <Grid x:Name="TabStripHost" SizeChanged="TabStripHost_SizeChanged">
+                        <Border x:Name="ActiveTabIndicator"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top"
+                                CornerRadius="4"
+                                Background="{DynamicResource AccentSubtleFillBrush}"
+                                BorderBrush="{DynamicResource AccentSubtleBorderBrush}"
+                                BorderThickness="1"
+                                Visibility="Collapsed"
+                                IsHitTestVisible="False">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="ActiveTabIndicatorTransform" />
+                            </Border.RenderTransform>
+                        </Border>
+                        <ItemsControl x:Name="TabStripItems" ItemsSource="{Binding Tabs}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding Title}"
+                                            Click="TabChip_Click"
+                                            Tag="{Binding}"
+                                            Margin="0,0,4,0"
+                                            Padding="8,2"
+                                            FontSize="11"
+                                            Foreground="{Binding DataContext.TextBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            Background="Transparent"
+                                            BorderThickness="0"
+                                            Cursor="Hand" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
                 </Border>
 
                 <!-- Portal Breadcrumb Bar (shown when navigated into a subfolder) -->

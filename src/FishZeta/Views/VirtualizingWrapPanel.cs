@@ -34,6 +34,27 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
     private System.Windows.Size _viewport;
     private System.Windows.Point _offset;
     private int _lastItemsPerRow = 1;
+    private int _effectiveOverscanRows = 1;
+    private int _overscanWidenGeneration;
+
+    /// <summary>
+    /// Temporarily narrows overscan to 0 rows for the first arrival frame (e.g. expanding from rolled-up),
+    /// then widens back to 1 overscan row once rendering settles, preventing off-screen container builds
+    /// from competing with opening frames.
+    /// </summary>
+    public void BeginArrivalOverscan()
+    {
+        _effectiveOverscanRows = 0;
+        var generation = ++_overscanWidenGeneration;
+        _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
+        {
+            if (_overscanWidenGeneration != generation)
+                return;
+
+            _effectiveOverscanRows = 1;
+            InvalidateMeasure();
+        });
+    }
 
     public double ItemWidth
     {
@@ -95,8 +116,9 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
             return new System.Windows.Size(availWidth, 0);
         }
 
-        var firstRow = Math.Max(0, (int)Math.Floor(_offset.Y / cellHeight) - 1);
-        var lastRow = Math.Min(totalRows - 1, (int)Math.Floor((_offset.Y + availHeight) / cellHeight) + 1);
+        var overscan = _effectiveOverscanRows;
+        var firstRow = Math.Max(0, (int)Math.Floor(_offset.Y / cellHeight) - overscan);
+        var lastRow = Math.Min(totalRows - 1, (int)Math.Floor((_offset.Y + availHeight) / cellHeight) + overscan);
         var firstIndex = firstRow * itemsPerRow;
         var lastIndex = Math.Min(itemCount - 1, (lastRow + 1) * itemsPerRow - 1);
 

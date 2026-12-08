@@ -9,12 +9,13 @@ using FishZeta.Interop;
 using FishZeta.Models;
 using FishZeta.Resources;
 using FishZeta.Services;
+using FishZeta.Views;
 
 namespace FishZeta.ViewModels;
 
 internal static class UiIconBatchDispatcher
 {
-    private const int MaxItemsPerFrame = 24;
+    private const int MaxItemsPerFrame = 8;
 
     private readonly record struct PendingUpdate(
         WeakReference<FenceItemViewModel> Target,
@@ -23,7 +24,11 @@ internal static class UiIconBatchDispatcher
         bool IsThumbnail);
 
     private static readonly ConcurrentQueue<PendingUpdate> Pending = new();
-    private static int _scheduled;
+    private static readonly object Gate = new();
+    private static Dispatcher? _activeDispatcher;
+    private static bool _renderingHooked;
+    private static bool _waitingForMotionSettle;
+    private static bool _motionListenerRegistered;
 
     public static void Enqueue(
         Dispatcher dispatcher,
@@ -33,34 +38,98 @@ internal static class UiIconBatchDispatcher
         bool isThumbnail)
     {
         Pending.Enqueue(new PendingUpdate(target, preferJumbo, image, isThumbnail));
-        ScheduleFlush(dispatcher);
+        EnsureScheduled(dispatcher);
     }
 
-    private static void ScheduleFlush(Dispatcher dispatcher)
+    private static void EnsureScheduled(Dispatcher dispatcher)
     {
-        if (Interlocked.CompareExchange(ref _scheduled, 1, 0) != 0)
-            return;
-
-        _ = dispatcher.BeginInvoke(DispatcherPriority.Background, () => FlushBatch(dispatcher));
-    }
-
-    private static void FlushBatch(Dispatcher dispatcher)
-    {
-        try
+        lock (Gate)
         {
-            var processed = 0;
-            while (processed < MaxItemsPerFrame && Pending.TryDequeue(out var update))
+            _activeDispatcher = dispatcher;
+            if (!_motionListenerRegistered)
             {
-                processed++;
-                if (update.Target.TryGetTarget(out var vm))
-                    vm.ApplyAsyncImage(update.PreferJumbo, update.Image, update.IsThumbnail);
+                _motionListenerRegistered = true;
+                MotionHoldCoordinator.MotionSettled += OnMotionSettled;
             }
+
+            if (MotionHoldCoordinator.IsAnyMotionActive)
+            {
+                _waitingForMotionSettle = true;
+                return;
+            }
+
+            if (_renderingHooked)
+                return;
+
+            _renderingHooked = true;
         }
-        finally
+
+        _ = dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
         {
-            Volatile.Write(ref _scheduled, 0);
-            if (!Pending.IsEmpty)
-                ScheduleFlush(dispatcher);
+            if (Pending.IsEmpty)
+            {
+                lock (Gate)
+                    _renderingHooked = false;
+                return;
+            }
+
+            CompositionTarget.Rendering += OnFrameRendering;
+        });
+    }
+
+    private static void OnMotionSettled()
+    {
+        Dispatcher? dispatcher;
+        lock (Gate)
+        {
+            if (!_waitingForMotionSettle || Pending.IsEmpty)
+            {
+                _waitingForMotionSettle = false;
+                return;
+            }
+
+            _waitingForMotionSettle = false;
+            dispatcher = _activeDispatcher;
+        }
+
+        if (dispatcher is not null && !dispatcher.HasShutdownStarted)
+            EnsureScheduled(dispatcher);
+    }
+
+    private static void OnFrameRendering(object? sender, EventArgs e)
+    {
+        if (MotionHoldCoordinator.IsAnyMotionActive)
+        {
+            CompositionTarget.Rendering -= OnFrameRendering;
+            lock (Gate)
+            {
+                _renderingHooked = false;
+                _waitingForMotionSettle = !Pending.IsEmpty;
+            }
+            return;
+        }
+
+        var processed = 0;
+        while (processed < MaxItemsPerFrame && Pending.TryDequeue(out var update))
+        {
+            processed++;
+            if (update.Target.TryGetTarget(out var vm))
+                vm.ApplyAsyncImage(update.PreferJumbo, update.Image, update.IsThumbnail);
+        }
+
+        if (Pending.IsEmpty)
+        {
+            Dispatcher? retryDispatcher = null;
+            CompositionTarget.Rendering -= OnFrameRendering;
+            lock (Gate)
+            {
+                _renderingHooked = false;
+                if (!Pending.IsEmpty)
+                    retryDispatcher = _activeDispatcher;
+            }
+
+            if (retryDispatcher is not null && !retryDispatcher.HasShutdownStarted)
+                EnsureScheduled(retryDispatcher);
         }
     }
 }
