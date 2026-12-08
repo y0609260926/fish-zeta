@@ -12,6 +12,7 @@
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource SurfaceWindowBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
+        FontSize="12.5"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
@@ -103,7 +104,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{x:Static res:Strings.Rules_HeaderTitle}" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="{x:Static res:Strings.Rules_HeaderTitle}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                         <TextBlock Text="{x:Static res:Strings.Rules_HeaderSubtitle}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
                     </StackPanel>
 
@@ -160,15 +161,15 @@
                                   SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
                                   Style="{StaticResource FluentDataGridStyle}">
                             <DataGrid.Columns>
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColEnabled}" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="52" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColEnabled}" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="56" />
                                 <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColPriority}" Binding="{Binding Priority, UpdateSourceTrigger=PropertyChanged}" Width="64" />
-                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColName}" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="140" />
-                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColTargetFence}" Binding="{Binding TargetFenceTitle, UpdateSourceTrigger=PropertyChanged}" Width="110" />
-                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColExtensions}" Binding="{Binding Extensions, UpdateSourceTrigger=PropertyChanged}" Width="*" />
-                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColNamePattern}" Binding="{Binding NamePattern, UpdateSourceTrigger=PropertyChanged}" Width="120" />
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColMatchFolders}" Binding="{Binding MatchFolders, UpdateSourceTrigger=PropertyChanged}" Width="74" />
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColExclude}" Binding="{Binding IsExclude, UpdateSourceTrigger=PropertyChanged}" Width="48" />
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColFallback}" Binding="{Binding MatchAllFallback, UpdateSourceTrigger=PropertyChanged}" Width="50" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColName}" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="152" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColTargetFence}" Binding="{Binding TargetFenceTitle, UpdateSourceTrigger=PropertyChanged}" Width="100" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColExtensions}" Binding="{Binding Extensions, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="136" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColNamePattern}" Binding="{Binding NamePattern, UpdateSourceTrigger=PropertyChanged}" Width="96" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColMatchFolders}" Binding="{Binding MatchFolders, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="68" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColExclude}" Binding="{Binding IsExclude, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="56" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColFallback}" Binding="{Binding MatchAllFallback, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="56" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
@@ -223,7 +224,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelRightClickMode}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                    <ComboBox Grid.Column="1" Width="320" Padding="8,4" FontSize="12.5" SelectedIndex="{Binding DesktopRightClickModeIndex, Mode=TwoWay}">
+                                    <ComboBox Grid.Column="1" Width="320" MinHeight="32" Padding="10,4" FontSize="12.5" SelectedIndex="{Binding DesktopRightClickModeIndex, Mode=TwoWay}">
                                         <ComboBoxItem Content="{x:Static res:Strings.Rules_RightClickModeFishZeta}" />
                                         <ComboBoxItem Content="{x:Static res:Strings.Rules_RightClickModeNative}" />
                                     </ComboBox>
@@ -236,12 +237,12 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Static res:Strings.Rules_LabelGridSnap}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                        <TextBox Width="72" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" Text="{Binding GridSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                        <TextBlock Text="{x:Static res:Strings.Rules_LabelGridSnap}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <TextBox Width="72" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" VerticalAlignment="Center" Text="{Binding GridSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Static res:Strings.Rules_LabelEdgeSnap}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                        <TextBox Width="72" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" Text="{Binding EdgeSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                        <TextBlock Text="{x:Static res:Strings.Rules_LabelEdgeSnap}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <TextBox Width="72" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" VerticalAlignment="Center" Text="{Binding EdgeSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
@@ -268,8 +269,8 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyToggleFences}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleFencesHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyToggleFences}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleFencesHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                                     </Grid>
 
                                     <Grid Grid.Row="0" Grid.Column="2">
@@ -277,8 +278,8 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyQuickSearch}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding QuickSearchHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyQuickSearch}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding QuickSearchHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                                     </Grid>
 
                                     <Grid Grid.Row="2" Grid.Column="0">
@@ -286,8 +287,8 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyRollUpAll}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleRollUpAllHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyRollUpAll}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleRollUpAllHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                                     </Grid>
 
                                     <Grid Grid.Row="2" Grid.Column="2">
@@ -295,8 +296,8 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyToggleLock}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleLockHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyToggleLock}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleLockHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                                     </Grid>
                                 </Grid>
                             </StackPanel>

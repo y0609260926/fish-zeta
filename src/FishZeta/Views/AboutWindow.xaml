@@ -13,6 +13,7 @@
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource SurfaceWindowBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
+        FontSize="12.5"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
@@ -168,14 +169,14 @@
                         <!-- Prominent Enlarged Version Readout -->
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,6,0,0">
                             <Border Width="4"
-                                    Height="20"
+                                    Height="18"
                                     CornerRadius="2"
                                     Background="{DynamicResource AccentBrush}"
                                     Margin="1,0,10,0"
                                     VerticalAlignment="Center" />
                             <TextBlock Text="{Binding AppVersion, StringFormat={x:Static res:Strings.About_VersionPillFormat}}"
                                        FontFamily="Cascadia Mono, Bahnschrift, Consolas, Segoe UI"
-                                       FontSize="20"
+                                       FontSize="18"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}"
                                        TextOptions.TextFormattingMode="Ideal"
@@ -185,13 +186,13 @@
                         <!-- Runtime & Architecture Metadata -->
                         <StackPanel Orientation="Horizontal" Margin="15,6,0,0">
                             <TextBlock Text="{Binding RuntimeBadgeText}"
-                                       FontSize="11.5"
+                                       FontSize="12"
                                        Foreground="{DynamicResource TextMutedBrush}" />
                             <TextBlock Text=" · "
-                                       FontSize="11.5"
+                                       FontSize="12"
                                        Foreground="{DynamicResource TextMutedBrush}" />
                             <TextBlock Text="{Binding ArchitectureBadgeText}"
-                                       FontSize="11.5"
+                                       FontSize="12"
                                        Foreground="{DynamicResource TextMutedBrush}" />
                         </StackPanel>
                     </StackPanel>
@@ -554,15 +555,15 @@
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="{x:Static res:Strings.About_RefreshStats}"
-                                        Padding="10,4"
-                                        MinHeight="28"
+                                        Padding="11,5"
+                                        MinHeight="30"
                                         FontSize="12"
                                         Style="{StaticResource FluentSecondaryButtonStyle}"
                                         Margin="0,0,6,0"
                                         Command="{Binding RefreshStatsCommand}" />
                                 <Button Content="{x:Static res:Strings.About_ClearCache}"
-                                        Padding="10,4"
-                                        MinHeight="28"
+                                        Padding="11,5"
+                                        MinHeight="30"
                                         FontSize="12"
                                         Style="{StaticResource FluentSecondaryButtonStyle}"
                                         Command="{Binding ClearCacheCommand}" />
@@ -716,16 +717,14 @@
 
                 <TextBlock Grid.Column="0"
                            Text="{x:Static res:Strings.About_PoweredBy}"
-                           FontSize="11.5"
+                           FontSize="12"
                            Foreground="{DynamicResource TextMutedBrush}"
                            VerticalAlignment="Center" />
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="{x:Static res:Strings.Common_Close}"
                             Style="{StaticResource FluentSecondaryButtonStyle}"
-                            Padding="14,5"
-                            MinHeight="30"
-                            FontSize="12"
+                            MinWidth="76"
                             IsCancel="True"
                             Click="CloseButton_Click" />
                 </StackPanel>

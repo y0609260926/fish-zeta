@@ -9,6 +9,7 @@
         WindowStyle="None"
         Background="Transparent"
         Foreground="{DynamicResource TextPrimaryBrush}"
+        FontSize="12.5"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         Topmost="True"
@@ -303,7 +304,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
             <Setter Property="FontSize" Value="11" />
-            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Padding" Value="6,4" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
@@ -448,7 +449,7 @@
                                        VerticalAlignment="Center" />
                             <TextBlock Grid.Column="2"
                                        Text="{Binding QuickSearchHotkey}"
-                                       FontSize="10.5"
+                                       FontSize="11"
                                        Foreground="{DynamicResource TextMutedBrush}"
                                        VerticalAlignment="Center" />
                         </Grid>
@@ -473,7 +474,7 @@
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Top" />
                                     <TextBlock Text="{Binding ToggleFencesHotkey}"
-                                               FontSize="9.5"
+                                               FontSize="10"
                                                Opacity="0.72"
                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
                                                HorizontalAlignment="Right"
@@ -503,7 +504,7 @@
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Top" />
                                     <TextBlock Text="{Binding ToggleRollUpAllHotkey}"
-                                               FontSize="9.5"
+                                               FontSize="10"
                                                Opacity="0.72"
                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
                                                HorizontalAlignment="Right"
@@ -533,7 +534,7 @@
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Top" />
                                     <TextBlock Text="{Binding ToggleLockHotkey}"
-                                               FontSize="9.5"
+                                               FontSize="10"
                                                Opacity="0.72"
                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
                                                HorizontalAlignment="Right"
@@ -562,7 +563,7 @@
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Top" />
                                     <TextBlock Text="{x:Static res:Strings.Tray_TileOrganizeBadge}"
-                                               FontSize="9.5"
+                                               FontSize="10"
                                                Foreground="{DynamicResource TextMutedBrush}"
                                                HorizontalAlignment="Right"
                                                VerticalAlignment="Top" />

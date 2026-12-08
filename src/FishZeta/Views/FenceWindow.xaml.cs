@@ -1282,8 +1282,13 @@ public partial class FenceWindow : Window
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
             ResizeMode = ResizeMode.NoResize,
-            Topmost = true
+            Topmost = true,
+            FontSize = 12.5,
+            UseLayoutRounding = true,
+            SnapsToDevicePixels = true
         };
+        System.Windows.Media.TextOptions.SetTextFormattingMode(dialog, System.Windows.Media.TextFormattingMode.Display);
+        System.Windows.Media.TextOptions.SetTextRenderingMode(dialog, System.Windows.Media.TextRenderingMode.ClearType);
         dialog.SetResourceReference(BackgroundProperty, "SurfaceWindowBrush");
         dialog.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
         dialog.SourceInitialized += (_, _) => DesktopHostHelper.ApplyFluentDialogBackdrop(dialog);

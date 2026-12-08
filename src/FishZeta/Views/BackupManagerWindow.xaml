@@ -11,6 +11,11 @@
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource SurfaceWindowBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
+        FontSize="12.5"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
         SourceInitialized="Window_SourceInitialized">
 
     <WindowChrome.WindowChrome>
@@ -99,10 +104,11 @@
                 <TextBox Grid.Column="0"
                          Text="{Binding BackupName, UpdateSourceTrigger=PropertyChanged}"
                          Style="{StaticResource FluentTextBoxStyle}"
+                         VerticalAlignment="Center"
                          Margin="0,0,8,0" />
-                <Button Grid.Column="1" Content="{x:Static res:Strings.Backup_CreateSnapshot}" Style="{StaticResource FluentPrimaryButtonStyle}" Margin="0,0,8,0" Command="{Binding CreateSnapshotCommand}" />
-                <Button Grid.Column="2" Content="{x:Static res:Strings.Backup_ExportJson}" Style="{StaticResource FluentSecondaryButtonStyle}" Margin="0,0,8,0" Click="ExportJson_Click" />
-                <Button Grid.Column="3" Content="{x:Static res:Strings.Backup_ImportJson}" Style="{StaticResource FluentSecondaryButtonStyle}" Click="ImportJson_Click" />
+                <Button Grid.Column="1" Content="{x:Static res:Strings.Backup_CreateSnapshot}" Style="{StaticResource FluentPrimaryButtonStyle}" VerticalAlignment="Center" Margin="0,0,8,0" Command="{Binding CreateSnapshotCommand}" />
+                <Button Grid.Column="2" Content="{x:Static res:Strings.Backup_ExportJson}" Style="{StaticResource FluentSecondaryButtonStyle}" VerticalAlignment="Center" Margin="0,0,8,0" Click="ExportJson_Click" />
+                <Button Grid.Column="3" Content="{x:Static res:Strings.Backup_ImportJson}" Style="{StaticResource FluentSecondaryButtonStyle}" VerticalAlignment="Center" Click="ImportJson_Click" />
             </Grid>
         </Border>
 
@@ -120,9 +126,9 @@
                       Style="{StaticResource FluentDataGridStyle}">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="{x:Static res:Strings.Backup_ColName}" Binding="{Binding Name}" Width="*" />
-                    <DataGridTextColumn Header="{x:Static res:Strings.Backup_ColCreatedAt}" Binding="{Binding CreatedAt, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="165" />
-                    <DataGridTextColumn Header="{x:Static res:Strings.Backup_ColFenceCount}" Binding="{Binding FenceCount}" Width="72" />
-                    <DataGridTextColumn Header="{x:Static res:Strings.Backup_ColItemCount}" Binding="{Binding TotalItemCount}" Width="72" />
+                    <DataGridTextColumn Header="{x:Static res:Strings.Backup_ColCreatedAt}" Binding="{Binding CreatedAt, StringFormat=yyyy-MM-dd HH:mm:ss}" Width="172" />
+                    <DataGridTextColumn Header="{x:Static res:Strings.Backup_ColFenceCount}" Binding="{Binding FenceCount}" Width="74" />
+                    <DataGridTextColumn Header="{x:Static res:Strings.Backup_ColItemCount}" Binding="{Binding TotalItemCount}" Width="74" />
                 </DataGrid.Columns>
             </DataGrid>
         </Border>

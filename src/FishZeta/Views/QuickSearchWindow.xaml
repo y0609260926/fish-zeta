@@ -13,6 +13,7 @@
         ShowInTaskbar="False"
         Background="Transparent"
         Foreground="{DynamicResource TextPrimaryBrush}"
+        FontSize="12.5"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
@@ -56,17 +57,13 @@
                                Margin="0,0,12,0" />
                     <Grid Grid.Column="1">
                         <TextBox x:Name="QueryBox"
-                                 Background="Transparent"
-                                 Foreground="{DynamicResource TextPrimaryBrush}"
-                                 CaretBrush="{DynamicResource TextPrimaryBrush}"
-                                 SelectionBrush="{DynamicResource AccentSubtleFillBrush}"
-                                 BorderThickness="0"
-                                 FontSize="15.5"
-                                 VerticalContentAlignment="Center"
+                                 Style="{StaticResource FluentBorderlessTextBoxStyle}"
+                                 FontSize="15"
+                                 MinHeight="24"
                                  Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Text="{x:Static res:Strings.QuickSearch_Placeholder}"
                                    Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="14.5"
+                                   FontSize="15"
                                    VerticalAlignment="Center"
                                    IsHitTestVisible="False">
                             <TextBlock.Style>
