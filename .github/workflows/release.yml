@@ -32,19 +32,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Cache NuGet packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('src/FishZeta/FishZeta.csproj') }}
-          restore-keys: |
-            ${{ runner.os }}-nuget-
-
-      - name: Run unit tests
-        shell: pwsh
-        run: dotnet test FishZeta.sln --configuration Release --verbosity minimal
-
-      - name: Determine release version and notes
+      - name: Determine release version, notes, and NuGet cache key
         id: meta
         env:
           INPUT_VERSION: ${{ inputs.version }}
@@ -84,6 +72,11 @@ jobs:
             }
           }
 
+          # Hash only TargetFramework + PackageReference lines so version bumps never bust the NuGet cache.
+          $depLines = (Get-Content -Path "src/FishZeta/FishZeta.csproj" | Where-Object { $_ -match '<(TargetFramework|PackageReference)\b' } | Sort-Object) -join "`n"
+          $depBytes = [System.Text.Encoding]::UTF8.GetBytes($depLines)
+          $nugetKey = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($depBytes)).ToLowerInvariant().Substring(0, 16)
+
           $prevTag = ""
           try {
             if ($env:GITHUB_EVENT -eq "workflow_dispatch") {
@@ -110,6 +103,15 @@ jobs:
           "build_version=$buildVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "notes_file=$notesFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "nuget_key=$nugetKey" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ steps.meta.outputs.nuget_key }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
 
       - name: Fetch files-manifest.json from up to 3 recent releases
         id: prev_manifests

@@ -95,11 +95,20 @@ Write-Host "Creating full portable archive: $zipPath"
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
     $publishDir,
     $zipPath,
-    [System.IO.Compression.CompressionLevel]::Optimal,
+    [System.IO.Compression.CompressionLevel]::Fastest,
     $false)
 
+function Get-FastSha256Hex([string]$Path) {
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        return [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+    } finally {
+        $stream.Dispose()
+    }
+}
+
 $fileInfo = Get-Item $zipPath
-$sha256 = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$sha256 = Get-FastSha256Hex $zipPath
 
 # Build per-file SHA-256 index for current release (used by future releases to compute delta patches).
 Write-Host "Indexing published files for delta patch generation..."
@@ -108,8 +117,7 @@ $fullPublishRoot = (Resolve-Path $publishDir).Path
 $publishedFiles = Get-ChildItem -Path $publishDir -File -Recurse | Sort-Object FullName
 foreach ($f in $publishedFiles) {
     $rel = [System.IO.Path]::GetRelativePath($fullPublishRoot, $f.FullName).Replace('\', '/')
-    $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-    $currentFilesMap[$rel] = $hash
+    $currentFilesMap[$rel] = Get-FastSha256Hex $f.FullName
 }
 
 $filesManifest = [ordered]@{
