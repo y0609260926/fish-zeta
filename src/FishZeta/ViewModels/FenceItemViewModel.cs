@@ -389,8 +389,19 @@ public sealed partial class FenceItemViewModel : ObservableObject
                 }
                 else
                 {
-                    currentIcon = _isShellVirtual ? null : ShellIconService.GetFastFallbackIcon(FullPath, _isDirectory, preferJumbo);
-                    SetIconRef(currentIcon);
+                    if (!_isShellVirtual
+                        && ShellIconService.TryGetCachedFallbackIcon(FullPath, _isDirectory, preferJumbo, out var fallbackIcon)
+                        && fallbackIcon is not null)
+                    {
+                        currentIcon = fallbackIcon;
+                        SetIconRef(fallbackIcon);
+                    }
+                    else
+                    {
+                        currentIcon = null;
+                        SetIconRef(null);
+                    }
+
                     ShellIconService.QueueIcon(
                         FullPath,
                         preferJumbo,
@@ -400,8 +411,14 @@ public sealed partial class FenceItemViewModel : ObservableObject
                         {
                             if (img is null)
                             {
-                                if (weakSelf.TryGetTarget(out var self) && !self._hasAssignedIcon)
-                                    self._iconLoaded = false;
+                                if (!dispatcher.HasShutdownStarted)
+                                {
+                                    _ = dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+                                    {
+                                        if (weakSelf.TryGetTarget(out var self) && !self._hasAssignedIcon)
+                                            self._iconLoaded = false;
+                                    });
+                                }
                                 return;
                             }
                             UiIconBatchDispatcher.Enqueue(dispatcher, weakSelf, preferJumbo, img, isThumbnail: false);

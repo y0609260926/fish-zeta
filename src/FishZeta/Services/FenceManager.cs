@@ -445,7 +445,11 @@ public sealed class FenceManager :
         _doubleClickHook.DesktopDoubleClicked += OnDesktopDoubleClicked;
         _doubleClickHook.Start();
 
-        _toastService.Start();
+        _ = _dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+        {
+            if (!_disposed)
+                _toastService.Start();
+        });
         _hotkeyService.HotkeyPressed += OnHotkeyPressed;
         _hotkeyService.RegistrationConflictsDetected += OnHotkeyConflictsDetected;
         _hotkeyService.Start(Config);
@@ -1132,7 +1136,7 @@ public sealed class FenceManager :
         _fencesVisible = visible;
         ApplyPageAndVisibilityToWindows();
 
-        if (!visible)
+        if (!visible && _iconService.GetStatistics().EntryCount > 256)
             _iconService.CompactCache(0.5);
 
         StateUpdated?.Invoke();

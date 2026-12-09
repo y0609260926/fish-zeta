@@ -32,6 +32,7 @@ public sealed unsafe class DesktopDoubleClickHook : IDisposable
         get => _enabled;
         set
         {
+            ManualResetEventSlim? readyToWait = null;
             lock (_lifecycleLock)
             {
                 if (_enabled == value)
@@ -43,7 +44,7 @@ public sealed unsafe class DesktopDoubleClickHook : IDisposable
 
                 if (value)
                 {
-                    InstallHookLocked();
+                    readyToWait = InstallHookLocked();
                 }
                 else
                 {
@@ -52,6 +53,8 @@ public sealed unsafe class DesktopDoubleClickHook : IDisposable
                     UninstallHookLocked();
                 }
             }
+
+            readyToWait?.Wait(TimeSpan.FromSeconds(2));
         }
     }
 
@@ -65,6 +68,7 @@ public sealed unsafe class DesktopDoubleClickHook : IDisposable
 
     public void Start()
     {
+        ManualResetEventSlim? readyToWait = null;
         lock (_lifecycleLock)
         {
             if (_disposed)
@@ -72,14 +76,16 @@ public sealed unsafe class DesktopDoubleClickHook : IDisposable
 
             _started = true;
             if (_enabled)
-                InstallHookLocked();
+                readyToWait = InstallHookLocked();
         }
+
+        readyToWait?.Wait(TimeSpan.FromSeconds(2));
     }
 
-    private void InstallHookLocked()
+    private ManualResetEventSlim? InstallHookLocked()
     {
         if (_hookThread is not null || _disposed)
-            return;
+            return null;
 
         _doubleClickTime = PInvoke.GetDoubleClickTime();
         _maxDx = Math.Max(4, PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXDOUBLECLK));
@@ -98,7 +104,7 @@ public sealed unsafe class DesktopDoubleClickHook : IDisposable
         };
         _hookThread = thread;
         thread.Start();
-        ready.Wait(TimeSpan.FromSeconds(2));
+        return ready;
     }
 
     private void RunHookMessageLoop(ManualResetEventSlim ready)

@@ -383,10 +383,80 @@ public sealed class PerformanceFixesTests
     [Fact]
     public void DesktopDoubleClickHook_LifecycleOnDedicatedThread_DoesNotThrowOrDeadlock()
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         using var hook = new DesktopDoubleClickHook();
         hook.Start();
         hook.Enabled = false;
         hook.Enabled = true;
+        sw.Stop();
+
+        Assert.True(sw.ElapsedMilliseconds < 1000, $"Expected fast hook lifecycle without 2s lock deadlock, took {sw.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void VirtualizingWrapPanel_ScrollWithinSameRowRange_SkipsFullMeasurePass()
+    {
+        Exception? threadEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var panelFactory = new FrameworkElementFactory(typeof(VirtualizingWrapPanel));
+                panelFactory.SetValue(VirtualizingWrapPanel.ItemWidthProperty, 80.0);
+                panelFactory.SetValue(VirtualizingWrapPanel.ItemHeightProperty, 100.0);
+
+                var scrollViewerFactory = new FrameworkElementFactory(typeof(ScrollViewer));
+                scrollViewerFactory.SetValue(ScrollViewer.CanContentScrollProperty, true);
+                scrollViewerFactory.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
+                scrollViewerFactory.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
+
+                var template = new ControlTemplate(typeof(ItemsControl))
+                {
+                    VisualTree = scrollViewerFactory
+                };
+
+                var itemsControl = new ItemsControl
+                {
+                    Width = 350,
+                    Height = 260,
+                    Template = template,
+                    ItemsPanel = new ItemsPanelTemplate(panelFactory),
+                    ItemsSource = Enumerable.Range(0, 120).ToList()
+                };
+                VirtualizingPanel.SetIsVirtualizing(itemsControl, true);
+                VirtualizingPanel.SetVirtualizationMode(itemsControl, VirtualizationMode.Recycling);
+                ScrollViewer.SetCanContentScroll(itemsControl, true);
+
+                itemsControl.Measure(new System.Windows.Size(350, 260));
+                itemsControl.Arrange(new Rect(0, 0, 350, 260));
+                itemsControl.UpdateLayout();
+
+                var panel = FindVisualDescendant<VirtualizingWrapPanel>(itemsControl)!;
+                var initialMeasures = panel.MeasurePassCount;
+
+                // Small pixel scroll within the same row window should only invalidate arrange, not measure
+                panel.SetVerticalOffset(10);
+                itemsControl.UpdateLayout();
+                panel.SetVerticalOffset(20);
+                itemsControl.UpdateLayout();
+                Assert.Equal(initialMeasures, panel.MeasurePassCount);
+
+                // Crossing row boundaries must trigger a measure pass to realize new rows
+                panel.SetVerticalOffset(350);
+                itemsControl.UpdateLayout();
+                Assert.True(panel.MeasurePassCount > initialMeasures);
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (threadEx is not null)
+            throw threadEx;
     }
 
     [Fact]

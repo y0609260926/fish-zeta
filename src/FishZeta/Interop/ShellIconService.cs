@@ -43,6 +43,11 @@ public interface IShellIconService : IDisposable
     void QueueThumbnail(string path, bool preferJumbo, long? knownLastWriteTicks, Action<ImageSource?> onCompleted, Func<bool>? shouldProcess = null);
 
     bool TryGetCachedIcon(string path, bool preferJumbo, bool knownIsDirectory, bool knownExists, out ImageSource? icon);
+    bool TryGetCachedFallbackIcon(string path, bool isDirectory, bool preferJumbo, out ImageSource? icon)
+    {
+        icon = null;
+        return false;
+    }
     ImageSource? GetFastFallbackIcon(string path, bool isDirectory, bool preferJumbo);
     void QueueIcon(string path, bool preferJumbo, bool knownIsDirectory, bool knownExists, Action<ImageSource?> onCompleted, Func<bool>? shouldProcess = null);
     ImageSource? GetIcon(string path, bool preferJumbo = false, bool? knownIsDirectory = null, bool? knownExists = null);
@@ -241,7 +246,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         public void Dispose()
         {
             _completed = true;
-            try { _signal.Release(ThumbnailWorkerCount + 1); } catch { }
+            try { _signal.Release(Math.Max(ThumbnailWorkerCount, IconWorkerCount) + 2); } catch { }
             _signal.Dispose();
         }
     }
@@ -258,6 +263,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
     private CancellationTokenSource _virtualGroupCts = new();
 
     private const int ThumbnailWorkerCount = 2;
+    private const int IconWorkerCount = 2;
 
     private readonly BoundedLifoQueue<ThumbnailRequest> _thumbnailQueue = new(MaxPendingWorkItems);
     private readonly ConcurrentDictionary<IconCacheKey, List<WaiterEntry>> _inFlightThumbnails = new();
@@ -500,6 +506,25 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         return _cache.TryGetValue(cacheKey, out icon) && icon is not null;
     }
 
+    public bool TryGetCachedFallbackIcon(string path, bool isDirectory, bool preferJumbo, out ImageSource? icon)
+    {
+        icon = null;
+        if (string.IsNullOrWhiteSpace(path) || SystemShellIcons.IsShellVirtualPath(path))
+            return false;
+
+        var ext = isDirectory ? "__dir__" : Path.GetExtension(path);
+        if (!isDirectory && IsPerFileUniqueExtension(ext))
+            return false;
+
+        if (_cache.TryGetValue(new IconCacheKey(5, preferJumbo, ext), out icon) && icon is not null)
+            return true;
+
+        if (!isDirectory && _cache.TryGetValue(new IconCacheKey(2, preferJumbo, ext), out icon) && icon is not null)
+            return true;
+
+        return false;
+    }
+
     public ImageSource? GetFastFallbackIcon(string path, bool isDirectory, bool preferJumbo)
     {
         if (string.IsNullOrWhiteSpace(path) || SystemShellIcons.IsShellVirtualPath(path))
@@ -597,13 +622,16 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         if (Interlocked.CompareExchange(ref _iconWorkerStarted, 1, 0) != 0)
             return;
 
-        var thread = new Thread(IconWorkerLoop)
+        for (var i = 0; i < IconWorkerCount; i++)
         {
-            IsBackground = true,
-            Name = "FishZeta.IconWorker"
-        };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
+            var thread = new Thread(IconWorkerLoop)
+            {
+                IsBackground = true,
+                Name = $"FishZeta.IconWorker.{i + 1}"
+            };
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+        }
     }
 
     private static bool EnqueueCallback(
@@ -1349,6 +1377,9 @@ public static class ShellIconService
         bool knownExists,
         out ImageSource? icon)
         => Current.TryGetCachedIcon(path, preferJumbo, knownIsDirectory, knownExists, out icon);
+
+    public static bool TryGetCachedFallbackIcon(string path, bool isDirectory, bool preferJumbo, out ImageSource? icon)
+        => Current.TryGetCachedFallbackIcon(path, isDirectory, preferJumbo, out icon);
 
     public static ImageSource? GetFastFallbackIcon(string path, bool isDirectory, bool preferJumbo)
         => Current.GetFastFallbackIcon(path, isDirectory, preferJumbo);

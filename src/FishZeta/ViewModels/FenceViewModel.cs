@@ -287,7 +287,19 @@ public sealed partial class FenceViewModel : ObservableObject
     partial void OnFilterTextChanged(string value)
     {
         _trimmedFilter = value.Trim();
-        ItemsView.Refresh();
+        if (string.IsNullOrEmpty(_trimmedFilter))
+        {
+            if (ItemsView.Filter is not null)
+                ItemsView.Filter = null;
+        }
+        else if (ItemsView.Filter is null)
+        {
+            ItemsView.Filter = FilterPredicate;
+        }
+        else
+        {
+            ItemsView.Refresh();
+        }
         OnPropertyChanged(nameof(IsEmptyView));
         OnPropertyChanged(nameof(EmptyHint));
     }
@@ -594,7 +606,6 @@ public sealed partial class FenceViewModel : ObservableObject
         _messenger = messenger ?? WeakReferenceMessenger.Default;
         _logger = logger ?? NullLogger.Instance;
         ItemsView = CollectionViewSource.GetDefaultView(Items);
-        ItemsView.Filter = FilterPredicate;
 
         if (Model.ExpandedHeight < MinExpandedHeight)
             Model.ExpandedHeight = Math.Max(MinExpandedHeight, Model.Height);

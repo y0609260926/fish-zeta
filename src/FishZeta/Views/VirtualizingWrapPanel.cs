@@ -30,16 +30,21 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         typeof(VirtualizingWrapPanel),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
 
+    private const int DefaultOverscanRows = 2;
+
     private System.Windows.Size _extent;
     private System.Windows.Size _viewport;
     private System.Windows.Point _offset;
     private int _lastItemsPerRow = 1;
-    private int _effectiveOverscanRows = 1;
+    private int _lastTotalRows;
+    private int _realizedFirstRow = -1;
+    private int _realizedLastRow = -1;
+    private int _effectiveOverscanRows = DefaultOverscanRows;
     private int _overscanWidenGeneration;
 
     /// <summary>
     /// Temporarily narrows overscan to 0 rows for the first arrival frame (e.g. expanding from rolled-up),
-    /// then widens back to 1 overscan row once rendering settles, preventing off-screen container builds
+    /// then widens back to <see cref="DefaultOverscanRows"/> once rendering settles, preventing off-screen container builds
     /// from competing with opening frames.
     /// </summary>
     public void BeginArrivalOverscan()
@@ -51,7 +56,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
             if (_overscanWidenGeneration != generation)
                 return;
 
-            _effectiveOverscanRows = 1;
+            _effectiveOverscanRows = DefaultOverscanRows;
             InvalidateMeasure();
         });
     }
@@ -75,6 +80,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
     }
 
     internal int RealizedChildrenCount => InternalChildren.Count;
+    internal int MeasurePassCount { get; private set; }
 
     public bool CanVerticallyScroll { get; set; }
     public bool CanHorizontallyScroll { get; set; }
@@ -88,6 +94,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 
     protected override System.Windows.Size MeasureOverride(System.Windows.Size availableSize)
     {
+        MeasurePassCount++;
         // Accessing InternalChildren first is required by WPF to ensure ItemContainerGenerator is initialized.
         var children = InternalChildren;
         var itemsControl = ItemsControl.GetItemsOwner(this);
@@ -105,6 +112,7 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         var itemsPerRow = Math.Max(1, (int)Math.Floor(availWidth / cellWidth));
         _lastItemsPerRow = itemsPerRow;
         var totalRows = itemCount == 0 ? 0 : (itemCount + itemsPerRow - 1) / itemsPerRow;
+        _lastTotalRows = totalRows;
         var extentHeight = totalRows * cellHeight;
         var extentWidth = itemsPerRow * cellWidth;
 
@@ -112,6 +120,8 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 
         if (itemCount == 0)
         {
+            _realizedFirstRow = -1;
+            _realizedLastRow = -1;
             CleanupAllChildren(itemsControl);
             return new System.Windows.Size(availWidth, 0);
         }
@@ -119,6 +129,8 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         var overscan = _effectiveOverscanRows;
         var firstRow = Math.Max(0, (int)Math.Floor(_offset.Y / cellHeight) - overscan);
         var lastRow = Math.Min(totalRows - 1, (int)Math.Floor((_offset.Y + availHeight) / cellHeight) + overscan);
+        _realizedFirstRow = firstRow;
+        _realizedLastRow = lastRow;
         var firstIndex = firstRow * itemsPerRow;
         var lastIndex = Math.Min(itemCount - 1, (lastRow + 1) * itemsPerRow - 1);
 
@@ -209,6 +221,8 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
                 break;
         }
 
+        _realizedFirstRow = -1;
+        _realizedLastRow = -1;
         InvalidateMeasure();
     }
 
@@ -344,8 +358,23 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
             return;
 
         _offset.Y = clamped;
-        InvalidateMeasure();
+        if (NeedsMeasureForVerticalOffset(clamped))
+            InvalidateMeasure();
+        else
+            InvalidateArrange();
         ScrollOwner?.InvalidateScrollInfo();
+    }
+
+    private bool NeedsMeasureForVerticalOffset(double offsetY)
+    {
+        if (_lastTotalRows <= 0 || _realizedFirstRow < 0 || _realizedLastRow < 0 || _viewport.Height <= 0)
+            return true;
+
+        var cellHeight = Math.Max(1.0, ItemHeight);
+        var overscan = _effectiveOverscanRows;
+        var firstRow = Math.Max(0, (int)Math.Floor(offsetY / cellHeight) - overscan);
+        var lastRow = Math.Min(_lastTotalRows - 1, (int)Math.Floor((offsetY + _viewport.Height) / cellHeight) + overscan);
+        return firstRow != _realizedFirstRow || lastRow != _realizedLastRow;
     }
 
     public void ScrollToIndex(int index)

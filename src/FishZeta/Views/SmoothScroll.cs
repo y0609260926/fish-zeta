@@ -174,15 +174,20 @@ public static class SmoothScroll
         return false;
     }
 
+    internal static bool IsExternalScrollOffset(double observedOffset, double minOwnedOffset, double maxOwnedOffset)
+        => observedOffset < minOwnedOffset - ExternalChangeTolerance
+           || observedOffset > maxOwnedOffset + ExternalChangeTolerance;
+
     private sealed class SmoothScrollState
     {
         private ScrollViewer? _scrollViewer;
-        private IDisposable? _motionHold;
         private double _currentOffset;
         private double _targetOffset;
         private double _velocity;
         private double _lastAppliedOffset;
-        private double _previousObservedOffset;
+        private double _minOwnedOffset;
+        private double _maxOwnedOffset;
+        private double _lastObservedOffset;
         private long _lastTimestamp;
 
         public bool IsAnimating { get; private set; }
@@ -190,10 +195,9 @@ public static class SmoothScroll
 
         private bool IsExternalChange(double observedOffset)
         {
-            // ScrollToVerticalOffset updates ScrollViewer.VerticalOffset asynchronously on the next measure pass.
-            // Treat either the newly applied offset OR the previous pre-layout offset as our own motion.
-            return Math.Abs(observedOffset - _lastAppliedOffset) > ExternalChangeTolerance
-                   && Math.Abs(observedOffset - _previousObservedOffset) > ExternalChangeTolerance;
+            // ScrollToVerticalOffset updates ScrollViewer.VerticalOffset asynchronously on the next layout pass.
+            // Any observed offset within the envelope of offsets we applied since the last layout catch-up is ours.
+            return IsExternalScrollOffset(observedOffset, _minOwnedOffset, _maxOwnedOffset);
         }
 
         public void EnqueueDelta(ScrollViewer sv, double deltaOffset, double maxOffset)
@@ -206,7 +210,9 @@ public static class SmoothScroll
                 _targetOffset = sv.VerticalOffset;
                 _velocity = 0.0;
                 _lastAppliedOffset = sv.VerticalOffset;
-                _previousObservedOffset = sv.VerticalOffset;
+                _minOwnedOffset = sv.VerticalOffset;
+                _maxOwnedOffset = sv.VerticalOffset;
+                _lastObservedOffset = sv.VerticalOffset;
             }
 
             _targetOffset = Math.Clamp(_targetOffset + deltaOffset, 0.0, maxOffset);
@@ -222,7 +228,6 @@ public static class SmoothScroll
             {
                 IsAnimating = true;
                 _lastTimestamp = Stopwatch.GetTimestamp();
-                _motionHold ??= MotionHoldCoordinator.BeginHold();
                 CompositionTarget.Rendering += OnRendering;
             }
         }
@@ -236,11 +241,21 @@ public static class SmoothScroll
                 return;
             }
 
+            var observed = sv.VerticalOffset;
+
             // Cancel immediately if user dragged the scrollbar thumb or scrolled via keyboard/code
-            if (IsExternalChange(sv.VerticalOffset))
+            if (IsExternalChange(observed))
             {
                 Stop();
                 return;
+            }
+
+            // Shrink owned envelope as layout catches up to our previously applied offsets
+            if (Math.Abs(observed - _lastObservedOffset) > 0.01)
+            {
+                _lastObservedOffset = observed;
+                _minOwnedOffset = Math.Min(observed, _lastAppliedOffset);
+                _maxOwnedOffset = Math.Max(observed, _lastAppliedOffset);
             }
 
             var maxOffset = sv.ScrollableHeight;
@@ -255,9 +270,13 @@ public static class SmoothScroll
             if (_currentOffset <= 0.0 && _velocity < 0.0 || _currentOffset >= maxOffset && _velocity > 0.0)
                 _velocity = 0.0;
 
-            _previousObservedOffset = sv.VerticalOffset;
-            _lastAppliedOffset = _currentOffset;
-            sv.ScrollToVerticalOffset(_currentOffset);
+            if (Math.Abs(_currentOffset - _lastAppliedOffset) >= 0.01)
+            {
+                _lastAppliedOffset = _currentOffset;
+                _minOwnedOffset = Math.Min(_minOwnedOffset, _currentOffset);
+                _maxOwnedOffset = Math.Max(_maxOwnedOffset, _currentOffset);
+                sv.ScrollToVerticalOffset(_currentOffset);
+            }
 
             if (settled)
             {
@@ -275,8 +294,6 @@ public static class SmoothScroll
                 IsAnimating = false;
             }
 
-            _motionHold?.Dispose();
-            _motionHold = null;
             _velocity = 0.0;
             _scrollViewer = null;
         }

@@ -347,6 +347,24 @@ public sealed class NativeDesktopIconController : IDisposable
             customPublicDesktopDir);
 
         var toHide = rawToHide.Where(p => !_accessDeniedPaths.Contains(p)).ToList();
+        if (customPublicDesktopDir is null && toHide.Count > 0 && !IsProcessElevated())
+        {
+            var realPublicDesktop = NormalizeDir(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory));
+            if (!string.IsNullOrEmpty(realPublicDesktop))
+            {
+                toHide.RemoveAll(p =>
+                {
+                    if (SystemShellIcons.IsShellVirtualPath(p))
+                        return false;
+                    var parent = NormalizeDir(Path.GetDirectoryName(p));
+                    if (!parent.Equals(realPublicDesktop, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                    _accessDeniedPaths.Add(p);
+                    return true;
+                });
+            }
+        }
+
         if (toHide.Count == 0 && toRestore.Count == 0)
         {
             if (waitForPositionRestore && _pendingRestore is not null)

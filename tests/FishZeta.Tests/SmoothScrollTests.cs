@@ -87,4 +87,15 @@ public sealed class SmoothScrollTests
         Assert.Equal(target, current);
         Assert.Equal(0.0, velocity);
     }
+
+    [Fact]
+    public void IsExternalScrollOffset_AllowsDelayedLayoutWithinOwnedEnvelopeAndDetectsExternalJump()
+    {
+        // Layout catching up to an intermediate offset we applied (e.g. 35 while envelope is [0, 55]) is NOT external
+        Assert.False(SmoothScroll.IsExternalScrollOffset(observedOffset: 35.0, minOwnedOffset: 0.0, maxOwnedOffset: 55.0));
+        Assert.False(SmoothScroll.IsExternalScrollOffset(observedOffset: 56.0, minOwnedOffset: 0.0, maxOwnedOffset: 55.0));
+        // Scrollbar thumb drag outside owned envelope + tolerance IS external
+        Assert.True(SmoothScroll.IsExternalScrollOffset(observedOffset: 120.0, minOwnedOffset: 35.0, maxOwnedOffset: 55.0));
+        Assert.True(SmoothScroll.IsExternalScrollOffset(observedOffset: 10.0, minOwnedOffset: 35.0, maxOwnedOffset: 55.0));
+    }
 }
