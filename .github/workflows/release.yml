@@ -73,7 +73,7 @@ jobs:
           }
 
           # Hash only TargetFramework + PackageReference lines so version bumps never bust the NuGet cache.
-          $depLines = (Get-Content -Path "src/FishZeta/FishZeta.csproj" | Where-Object { $_ -match '<(TargetFramework|PackageReference)\b' } | Sort-Object) -join "`n"
+          $depLines = (Get-Content -Path "src/FishZeta/FishZeta.csproj", "src/FishZeta.Bootstrapper/FishZeta.Bootstrapper.csproj" | Where-Object { $_ -match '<(TargetFramework|PackageReference)\b' } | Sort-Object) -join "`n"
           $depBytes = [System.Text.Encoding]::UTF8.GetBytes($depLines)
           $nugetKey = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($depBytes)).ToLowerInvariant().Substring(0, 16)
 
@@ -173,6 +173,7 @@ jobs:
 
           $assets = [System.Collections.Generic.List[string]]::new()
           $assets.Add("artifacts/release/FishZeta-$tag-win-x64.zip")
+          $assets.Add("artifacts/release/FishZetaLauncher.exe")
           $assets.Add("artifacts/release/files-manifest.json")
           $assets.Add("artifacts/release/update-manifest.json")
 

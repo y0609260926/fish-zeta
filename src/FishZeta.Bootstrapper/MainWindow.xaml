@@ -1,0 +1,849 @@
+<Window x:Class="FishZeta.Bootstrapper.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FishZeta"
+        Width="560"
+        SizeToContent="Height"
+        MinHeight="460"
+        MaxHeight="840"
+        WindowStyle="None"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource SurfaceWindowBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+        FontSize="12.5"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        SourceInitialized="Window_SourceInitialized"
+        Loaded="Window_Loaded">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="34"
+                      CornerRadius="0"
+                      GlassFrameThickness="-1"
+                      ResizeBorderThickness="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <!-- Panel smooth entrance transition -->
+        <Storyboard x:Key="PanelRevealStoryboard">
+            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                             From="0" To="1"
+                             Duration="0:0:0.24">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                             From="10" To="0"
+                             Duration="0:0:0.26">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+
+        <!-- Startup fetching halo pulse -->
+        <Storyboard x:Key="StartupPulseStoryboard" RepeatBehavior="Forever" Duration="0:0:1.8">
+            <DoubleAnimation Storyboard.TargetName="StartupHaloScale"
+                             Storyboard.TargetProperty="ScaleX"
+                             From="0.88" To="1.38"
+                             Duration="0:0:1.6">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="StartupHaloScale"
+                             Storyboard.TargetProperty="ScaleY"
+                             From="0.88" To="1.38"
+                             Duration="0:0:1.6">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="StartupHaloRing" Storyboard.TargetProperty="Opacity">
+                <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0.0" />
+                <EasingDoubleKeyFrame KeyTime="0:0:0.3" Value="0.55" />
+                <EasingDoubleKeyFrame KeyTime="0:0:1.6" Value="0.0">
+                    <EasingDoubleKeyFrame.EasingFunction>
+                        <CubicEase EasingMode="EaseOut" />
+                    </EasingDoubleKeyFrame.EasingFunction>
+                </EasingDoubleKeyFrame>
+            </DoubleAnimationUsingKeyFrames>
+        </Storyboard>
+    </Window.Resources>
+
+    <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="34" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Custom Caption Bar -->
+            <Grid Grid.Row="0">
+                <TextBlock x:Name="CaptionTitleText"
+                           Margin="16,0,0,0"
+                           VerticalAlignment="Center"
+                           FontSize="11.5"
+                           Foreground="{DynamicResource TextMutedBrush}" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <Button Style="{StaticResource FluentCaptionButtonStyle}"
+                            Content="&#xE921;"
+                            Click="MinimizeButton_Click" />
+                    <Button x:Name="CaptionCloseButton"
+                            Style="{StaticResource FluentCaptionCloseButtonStyle}"
+                            Content="&#xE8BB;"
+                            Click="CloseButton_Click" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Brand Header (echoing AboutWindow editorial header + animated 2x2 Brand Emblem) -->
+            <Grid Grid.Row="1" Margin="24,2,24,14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <!-- Bold Geometric Display Wordmark -->
+                    <Grid HorizontalAlignment="Left">
+                        <!-- Subtle Offset Depth Layer -->
+                        <TextBlock Text="FishZeta"
+                                   FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
+                                   FontSize="36"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   Opacity="0.22"
+                                   TextOptions.TextFormattingMode="Ideal"
+                                   IsHitTestVisible="False">
+                            <TextBlock.RenderTransform>
+                                <TranslateTransform X="2" Y="2" />
+                            </TextBlock.RenderTransform>
+                        </TextBlock>
+                        <!-- Crisp Foreground Wordmark -->
+                        <TextBlock Text="FishZeta"
+                                   FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
+                                   FontSize="36"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextOptions.TextFormattingMode="Ideal">
+                            <TextBlock.Effect>
+                                <DropShadowEffect BlurRadius="8"
+                                                  ShadowDepth="2"
+                                                  Direction="270"
+                                                  Color="#000000"
+                                                  Opacity="0.24" />
+                            </TextBlock.Effect>
+                        </TextBlock>
+                    </Grid>
+
+                    <TextBlock x:Name="SubtitleText"
+                               Margin="1,2,0,0"
+                               FontSize="12.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                    <!-- Inline Online Version Readout Pill (with loading pulse & retry) -->
+                    <StackPanel x:Name="ReleaseBadgeBorder"
+                                Margin="0,7,0,0"
+                                Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="VersionAccentBar"
+                                    Width="3.5"
+                                    Height="15"
+                                    CornerRadius="1.75"
+                                    Background="{DynamicResource AccentBrush}"
+                                    Margin="1,0,8,0"
+                                    VerticalAlignment="Center" />
+                            <TextBlock x:Name="ReleaseBadgeText"
+                                       FontFamily="Cascadia Mono, Bahnschrift, Consolas, Microsoft YaHei UI, Segoe UI"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center" />
+                            <Button x:Name="ManifestRetryButton"
+                                    Margin="8,0,0,0"
+                                    Padding="8,2"
+                                    MinHeight="22"
+                                    Style="{StaticResource FluentSecondaryButtonStyle}"
+                                    FontSize="11"
+                                    Visibility="Collapsed"
+                                    Click="RetryManifestButton_Click" />
+                        </StackPanel>
+                        <ProgressBar x:Name="ManifestInlineProgressBar"
+                                     Style="{StaticResource FluentProgressBarStyle}"
+                                     Height="3"
+                                     Width="220"
+                                     HorizontalAlignment="Left"
+                                     Margin="12,5,0,0"
+                                     IsIndeterminate="True"
+                                     Visibility="Collapsed" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Clean Geometric Brand Emblem (exact AboutWindow clockwise accent cycle) -->
+                <Border x:Name="BrandEmblemHost"
+                        Grid.Column="1"
+                        Width="56"
+                        Height="56"
+                        CornerRadius="12"
+                        Background="{DynamicResource SurfaceCardBrush}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        VerticalAlignment="Center"
+                        Margin="16,0,0,0">
+                    <Border.Resources>
+                        <Storyboard x:Key="BrandEmblemStoryboard" RepeatBehavior="Forever" Duration="0:0:3.6">
+                            <!-- Clockwise: BR (Cell3) -> BL (Cell2) -> TL (Cell0) -> TR (Cell1) -->
+                            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent3" Storyboard.TargetProperty="Opacity">
+                                <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="1" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:0.65" Value="1" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:1.05" Value="0">
+                                    <EasingDoubleKeyFrame.EasingFunction>
+                                        <CubicEase EasingMode="EaseInOut" />
+                                    </EasingDoubleKeyFrame.EasingFunction>
+                                </EasingDoubleKeyFrame>
+                                <EasingDoubleKeyFrame KeyTime="0:0:3.25" Value="0" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="1">
+                                    <EasingDoubleKeyFrame.EasingFunction>
+                                        <CubicEase EasingMode="EaseInOut" />
+                                    </EasingDoubleKeyFrame.EasingFunction>
+                                </EasingDoubleKeyFrame>
+                            </DoubleAnimationUsingKeyFrames>
+
+                            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent2" Storyboard.TargetProperty="Opacity">
+                                <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:0.65" Value="0" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:1.05" Value="1">
+                                    <EasingDoubleKeyFrame.EasingFunction>
+                                        <CubicEase EasingMode="EaseInOut" />
+                                    </EasingDoubleKeyFrame.EasingFunction>
+                                </EasingDoubleKeyFrame>
+                                <EasingDoubleKeyFrame KeyTime="0:0:1.55" Value="1" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:1.95" Value="0">
+                                    <EasingDoubleKeyFrame.EasingFunction>
+                                        <CubicEase EasingMode="EaseInOut" />
+                                    </EasingDoubleKeyFrame.EasingFunction>
+                                </EasingDoubleKeyFrame>
+                                <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0" />
+                            </DoubleAnimationUsingKeyFrames>
+
+                            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent0" Storyboard.TargetProperty="Opacity">
+                                <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:1.55" Value="0" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:1.95" Value="1">
+                                    <EasingDoubleKeyFrame.EasingFunction>
+                                        <CubicEase EasingMode="EaseInOut" />
+                                    </EasingDoubleKeyFrame.EasingFunction>
+                                </EasingDoubleKeyFrame>
+                                <EasingDoubleKeyFrame KeyTime="0:0:2.45" Value="1" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:2.85" Value="0">
+                                    <EasingDoubleKeyFrame.EasingFunction>
+                                        <CubicEase EasingMode="EaseInOut" />
+                                    </EasingDoubleKeyFrame.EasingFunction>
+                                </EasingDoubleKeyFrame>
+                                <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0" />
+                            </DoubleAnimationUsingKeyFrames>
+
+                            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent1" Storyboard.TargetProperty="Opacity">
+                                <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:2.45" Value="0" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:2.85" Value="1">
+                                    <EasingDoubleKeyFrame.EasingFunction>
+                                        <CubicEase EasingMode="EaseInOut" />
+                                    </EasingDoubleKeyFrame.EasingFunction>
+                                </EasingDoubleKeyFrame>
+                                <EasingDoubleKeyFrame KeyTime="0:0:3.25" Value="1" />
+                                <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0">
+                                    <EasingDoubleKeyFrame.EasingFunction>
+                                        <CubicEase EasingMode="EaseInOut" />
+                                    </EasingDoubleKeyFrame.EasingFunction>
+                                </EasingDoubleKeyFrame>
+                            </DoubleAnimationUsingKeyFrames>
+                        </Storyboard>
+                    </Border.Resources>
+                    <UniformGrid Columns="2" Rows="2" Margin="12">
+                        <Grid Margin="2">
+                            <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2.5" />
+                            <Border x:Name="LogoAccent0" Background="{DynamicResource AccentBrush}" CornerRadius="2.5" Opacity="0" />
+                        </Grid>
+                        <Grid Margin="2">
+                            <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2.5" />
+                            <Border x:Name="LogoAccent1" Background="{DynamicResource AccentBrush}" CornerRadius="2.5" Opacity="0" />
+                        </Grid>
+                        <Grid Margin="2">
+                            <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2.5" />
+                            <Border x:Name="LogoAccent2" Background="{DynamicResource AccentBrush}" CornerRadius="2.5" Opacity="0" />
+                        </Grid>
+                        <Grid Margin="2">
+                            <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2.5" />
+                            <Border x:Name="LogoAccent3" Background="{DynamicResource AccentBrush}" CornerRadius="2.5" Opacity="1" />
+                        </Grid>
+                    </UniformGrid>
+                </Border>
+            </Grid>
+
+            <!-- Dev Simulation / Sandbox Control Bar (hidden in normal Release) -->
+            <Border x:Name="DevTestBar"
+                    Grid.Row="2"
+                    Margin="24,0,24,12"
+                    Background="{DynamicResource StatusWarningBgBrush}"
+                    BorderBrush="{DynamicResource CardBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="12,9"
+                    Visibility="Collapsed">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="DevBarTitleText"
+                                       FontSize="11.5"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource StatusWarningFgBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,10,0" />
+                            <Border Background="{DynamicResource SurfaceCardSecondaryBrush}"
+                                    CornerRadius="5"
+                                    Padding="2">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="DevModeRealRadio"
+                                                 GroupName="DevTestMode"
+                                                 Style="{StaticResource FluentDevModeRadioStyle}"
+                                                 Checked="DevModeRadio_Checked" />
+                                    <RadioButton x:Name="DevModeSimulateRadio"
+                                                 GroupName="DevTestMode"
+                                                 Style="{StaticResource FluentDevModeRadioStyle}"
+                                                 Checked="DevModeRadio_Checked" />
+                                    <RadioButton x:Name="DevModeSandboxRadio"
+                                                 GroupName="DevTestMode"
+                                                 Style="{StaticResource FluentDevModeRadioStyle}"
+                                                 Checked="DevModeRadio_Checked" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <CheckBox x:Name="DevFastSpeedCheckBox"
+                                      Style="{StaticResource FluentCheckBoxStyle}"
+                                      FontSize="11.5"
+                                      Margin="0,0,8,0"
+                                      Visibility="Collapsed" />
+                            <Button x:Name="DevReplayStartupButton"
+                                    Style="{StaticResource FluentSecondaryButtonStyle}"
+                                    MinHeight="26"
+                                    Padding="9,0"
+                                    Margin="0,0,6,0"
+                                    FontSize="11.5"
+                                    Click="DevReplayStartupButton_Click" />
+                            <Button x:Name="DevToggleUninstallButton"
+                                    Style="{StaticResource FluentSecondaryButtonStyle}"
+                                    MinHeight="26"
+                                    Padding="9,0"
+                                    FontSize="11.5"
+                                    Click="DevToggleUninstallButton_Click" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid x:Name="DevScenarioRow" Margin="0,8,0,0" Visibility="Collapsed">
+                        <ComboBox x:Name="DevScenarioComboBox"
+                                  Height="28"
+                                  FontSize="12"
+                                  VerticalContentAlignment="Center"
+                                  SelectionChanged="DevScenarioComboBox_SelectionChanged" />
+                    </Grid>
+
+                    <TextBlock x:Name="DevModeNoteText"
+                               Margin="0,6,0,0"
+                               FontSize="11"
+                               Foreground="{DynamicResource StatusWarningFgBrush}"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
+            <!-- Main Content Area -->
+            <Grid Grid.Row="3" Margin="24,0,24,16">
+
+                <!-- 0. Startup Online Version Fetching Animation Panel -->
+                <Border x:Name="StartupLoadingPanel"
+                        Background="{DynamicResource SurfaceCardBrush}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="28,36"
+                        Visibility="Collapsed">
+                    <Border.RenderTransform>
+                        <TranslateTransform Y="0" />
+                    </Border.RenderTransform>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <!-- Animated Pulsing Halo + 2x2 Emblem (1.2s fast clockwise cycle) -->
+                        <Grid Width="92" Height="92" HorizontalAlignment="Center" Margin="0,0,0,18">
+                            <Border x:Name="StartupHaloRing"
+                                    Width="72"
+                                    Height="72"
+                                    CornerRadius="18"
+                                    BorderBrush="{DynamicResource AccentBrush}"
+                                    BorderThickness="2"
+                                    Opacity="0"
+                                    RenderTransformOrigin="0.5,0.5">
+                                <Border.RenderTransform>
+                                    <ScaleTransform x:Name="StartupHaloScale" ScaleX="0.9" ScaleY="0.9" />
+                                </Border.RenderTransform>
+                            </Border>
+
+                            <Border x:Name="StartupEmblemHost"
+                                    Width="64"
+                                    Height="64"
+                                    CornerRadius="14"
+                                    Background="{DynamicResource SurfaceWindowBrush}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center">
+                                <Border.Resources>
+                                    <Storyboard x:Key="StartupEmblemStoryboard" RepeatBehavior="Forever" Duration="0:0:1.2">
+                                        <!-- Clockwise fast cycle (echoing StartupSplashWindow) -->
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="StartupLogoAccent3" Storyboard.TargetProperty="Opacity">
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.00" Value="1" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.20" Value="1" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.36" Value="0">
+                                                <EasingDoubleKeyFrame.EasingFunction>
+                                                    <CubicEase EasingMode="EaseInOut" />
+                                                </EasingDoubleKeyFrame.EasingFunction>
+                                            </EasingDoubleKeyFrame>
+                                            <EasingDoubleKeyFrame KeyTime="0:0:1.04" Value="0" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:1.20" Value="1">
+                                                <EasingDoubleKeyFrame.EasingFunction>
+                                                    <CubicEase EasingMode="EaseInOut" />
+                                                </EasingDoubleKeyFrame.EasingFunction>
+                                            </EasingDoubleKeyFrame>
+                                        </DoubleAnimationUsingKeyFrames>
+
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="StartupLogoAccent2" Storyboard.TargetProperty="Opacity">
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.00" Value="0" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.20" Value="0" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.36" Value="1">
+                                                <EasingDoubleKeyFrame.EasingFunction>
+                                                    <CubicEase EasingMode="EaseInOut" />
+                                                </EasingDoubleKeyFrame.EasingFunction>
+                                            </EasingDoubleKeyFrame>
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.50" Value="1" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.66" Value="0">
+                                                <EasingDoubleKeyFrame.EasingFunction>
+                                                    <CubicEase EasingMode="EaseInOut" />
+                                                </EasingDoubleKeyFrame.EasingFunction>
+                                            </EasingDoubleKeyFrame>
+                                            <EasingDoubleKeyFrame KeyTime="0:0:1.20" Value="0" />
+                                        </DoubleAnimationUsingKeyFrames>
+
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="StartupLogoAccent0" Storyboard.TargetProperty="Opacity">
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.00" Value="0" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.50" Value="0" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.66" Value="1">
+                                                <EasingDoubleKeyFrame.EasingFunction>
+                                                    <CubicEase EasingMode="EaseInOut" />
+                                                </EasingDoubleKeyFrame.EasingFunction>
+                                            </EasingDoubleKeyFrame>
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.80" Value="1" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.96" Value="0">
+                                                <EasingDoubleKeyFrame.EasingFunction>
+                                                    <CubicEase EasingMode="EaseInOut" />
+                                                </EasingDoubleKeyFrame.EasingFunction>
+                                            </EasingDoubleKeyFrame>
+                                            <EasingDoubleKeyFrame KeyTime="0:0:1.20" Value="0" />
+                                        </DoubleAnimationUsingKeyFrames>
+
+                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="StartupLogoAccent1" Storyboard.TargetProperty="Opacity">
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.00" Value="0" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.80" Value="0" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:0.96" Value="1">
+                                                <EasingDoubleKeyFrame.EasingFunction>
+                                                    <CubicEase EasingMode="EaseInOut" />
+                                                </EasingDoubleKeyFrame.EasingFunction>
+                                            </EasingDoubleKeyFrame>
+                                            <EasingDoubleKeyFrame KeyTime="0:0:1.04" Value="1" />
+                                            <EasingDoubleKeyFrame KeyTime="0:0:1.20" Value="0">
+                                                <EasingDoubleKeyFrame.EasingFunction>
+                                                    <CubicEase EasingMode="EaseInOut" />
+                                                </EasingDoubleKeyFrame.EasingFunction>
+                                            </EasingDoubleKeyFrame>
+                                        </DoubleAnimationUsingKeyFrames>
+                                    </Storyboard>
+                                </Border.Resources>
+                                <UniformGrid Columns="2" Rows="2" Margin="13">
+                                    <Grid Margin="2">
+                                        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="3" />
+                                        <Border x:Name="StartupLogoAccent0" Background="{DynamicResource AccentBrush}" CornerRadius="3" Opacity="0" />
+                                    </Grid>
+                                    <Grid Margin="2">
+                                        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="3" />
+                                        <Border x:Name="StartupLogoAccent1" Background="{DynamicResource AccentBrush}" CornerRadius="3" Opacity="0" />
+                                    </Grid>
+                                    <Grid Margin="2">
+                                        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="3" />
+                                        <Border x:Name="StartupLogoAccent2" Background="{DynamicResource AccentBrush}" CornerRadius="3" Opacity="0" />
+                                    </Grid>
+                                    <Grid Margin="2">
+                                        <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="3" />
+                                        <Border x:Name="StartupLogoAccent3" Background="{DynamicResource AccentBrush}" CornerRadius="3" Opacity="1" />
+                                    </Grid>
+                                </UniformGrid>
+                            </Border>
+                        </Grid>
+
+                        <TextBlock x:Name="StartupFetchingTitleText"
+                                   FontSize="15.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,0,0,6" />
+                        <TextBlock x:Name="StartupFetchingSubtitleText"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,0,0,18" />
+
+                        <ProgressBar Style="{StaticResource FluentProgressBarStyle}"
+                                     Width="280"
+                                     IsIndeterminate="True"
+                                     HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 1. Install Setup Panel -->
+                <StackPanel x:Name="InstallSetupPanel" Visibility="Collapsed">
+                    <StackPanel.RenderTransform>
+                        <TranslateTransform Y="0" />
+                    </StackPanel.RenderTransform>
+                    <!-- Environment Detection Card -->
+                    <Border Background="{DynamicResource SurfaceCardBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="14,12"
+                            Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock x:Name="EnvSectionHeader"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,8" />
+                            <ItemsControl x:Name="EnvironmentChecksList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="22" />
+                                                <ColumnDefinition Width="128" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0"
+                                                    Width="18"
+                                                    Height="18"
+                                                    CornerRadius="9"
+                                                    Background="{Binding BadgeBackground}"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Glyph}"
+                                                           FontFamily="Segoe MDL2 Assets"
+                                                           FontSize="9.5"
+                                                           FontWeight="Bold"
+                                                           Foreground="{Binding BadgeForeground}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Grid.Column="1"
+                                                       Margin="6,0,8,0"
+                                                       Text="{Binding Title}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding Summary}"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextWrapping="Wrap"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Install Location Card -->
+                    <Border Background="{DynamicResource SurfaceCardBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="14,12"
+                            Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock x:Name="PathSectionHeader"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,8" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="InstallPathTextBox"
+                                         Grid.Column="0"
+                                         Style="{StaticResource FluentTextBoxStyle}"
+                                         TextChanged="InstallPathTextBox_TextChanged" />
+                                <Button x:Name="BrowseButton"
+                                        Grid.Column="2"
+                                        Style="{StaticResource FluentSecondaryButtonStyle}"
+                                        Click="BrowseButton_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Setup Options -->
+                    <Border Background="{DynamicResource SurfaceCardBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="14,12">
+                        <StackPanel>
+                            <TextBlock x:Name="OptionsSectionHeader"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,8" />
+                            <WrapPanel Orientation="Horizontal">
+                                <CheckBox x:Name="DesktopShortcutCheckBox"
+                                          Style="{StaticResource FluentCheckBoxStyle}"
+                                          IsChecked="True"
+                                          Margin="0,0,22,8" />
+                                <CheckBox x:Name="StartMenuShortcutCheckBox"
+                                          Style="{StaticResource FluentCheckBoxStyle}"
+                                          IsChecked="True"
+                                          Margin="0,0,22,8" />
+                                <CheckBox x:Name="AutoStartCheckBox"
+                                          Style="{StaticResource FluentCheckBoxStyle}"
+                                          IsChecked="False"
+                                          Margin="0,0,0,2" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 2. Uninstall Confirm Panel -->
+                <StackPanel x:Name="UninstallConfirmPanel" Visibility="Collapsed">
+                    <StackPanel.RenderTransform>
+                        <TranslateTransform Y="0" />
+                    </StackPanel.RenderTransform>
+                    <Border Background="{DynamicResource SurfaceCardBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16,14">
+                        <StackPanel>
+                            <TextBlock x:Name="UninstallHintText"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Margin="0,0,0,12" />
+                            <Border Background="{DynamicResource SurfaceCardSecondaryBrush}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="10,8"
+                                    Margin="0,0,0,14">
+                                <TextBlock x:Name="UninstallTargetPathText"
+                                           FontFamily="Consolas, Segoe UI"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+                            </Border>
+                            <CheckBox x:Name="KeepUserDataCheckBox"
+                                      Style="{StaticResource FluentCheckBoxStyle}"
+                                      IsChecked="True" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- 3. Progress Panel -->
+                <StackPanel x:Name="ProgressPanel" Visibility="Collapsed">
+                    <StackPanel.RenderTransform>
+                        <TranslateTransform Y="0" />
+                    </StackPanel.RenderTransform>
+                    <Border Background="{DynamicResource SurfaceCardBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16,14"
+                            Margin="0,0,0,14">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="ProgressStatusText"
+                                           Grid.Column="0"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock x:Name="ProgressPercentText"
+                                           Grid.Column="1"
+                                           Margin="12,0,0,0"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentBrush}" />
+                            </Grid>
+                            <ProgressBar x:Name="MainProgressBar"
+                                         Style="{StaticResource FluentProgressBarStyle}"
+                                         Minimum="0"
+                                         Maximum="100"
+                                         Value="0"
+                                         Margin="0,2,0,8" />
+                            <TextBlock x:Name="ProgressDetailText"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Step Checklist -->
+                    <Border x:Name="StepChecklistCard"
+                            Background="{DynamicResource SurfaceCardBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="14,10">
+                        <ItemsControl x:Name="StepListControl">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="24" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding Glyph}"
+                                                   FontFamily="Segoe MDL2 Assets"
+                                                   FontSize="12"
+                                                   Foreground="{Binding GlyphBrush}"
+                                                   VerticalAlignment="Center"
+                                                   HorizontalAlignment="Center" />
+                                        <TextBlock Grid.Column="1"
+                                                   Margin="6,0,0,0"
+                                                   Text="{Binding Label}"
+                                                   Foreground="{Binding TextBrush}"
+                                                   FontWeight="{Binding FontWeight}"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                </StackPanel>
+
+                <!-- 4. Result Panel -->
+                <StackPanel x:Name="ResultPanel" Visibility="Collapsed">
+                    <StackPanel.RenderTransform>
+                        <TranslateTransform Y="0" />
+                    </StackPanel.RenderTransform>
+                    <Border Background="{DynamicResource SurfaceCardBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="20,22">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
+                                <Border x:Name="ResultIconBadge"
+                                        Width="36"
+                                        Height="36"
+                                        CornerRadius="18"
+                                        Margin="0,0,14,0">
+                                    <TextBlock x:Name="ResultIconGlyph"
+                                               FontFamily="Segoe MDL2 Assets"
+                                               FontSize="16"
+                                               FontWeight="Bold"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock x:Name="ResultTitleText"
+                                           FontSize="18"
+                                           FontWeight="SemiBold"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                            </StackPanel>
+
+                            <TextBlock x:Name="ResultSummaryText"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       LineHeight="20"
+                                       Margin="0,0,0,10" />
+
+                            <Border x:Name="RebootNoticeBanner"
+                                    Background="{DynamicResource StatusWarningBgBrush}"
+                                    CornerRadius="6"
+                                    Padding="12,8"
+                                    Margin="0,4,0,10"
+                                    Visibility="Collapsed">
+                                <TextBlock x:Name="RebootNoticeText"
+                                           Foreground="{DynamicResource StatusWarningFgBrush}"
+                                           TextWrapping="Wrap"
+                                           FontSize="12" />
+                            </Border>
+
+                            <CheckBox x:Name="LaunchAfterInstallCheckBox"
+                                      Style="{StaticResource FluentCheckBoxStyle}"
+                                      IsChecked="True"
+                                      Margin="0,6,0,0"
+                                      Visibility="Collapsed" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- Footer Bar -->
+            <Border Grid.Row="4"
+                    BorderBrush="{DynamicResource DividerStrokeBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="24,14">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <Button x:Name="OpenFolderButton"
+                                Style="{StaticResource FluentSecondaryButtonStyle}"
+                                Visibility="Collapsed"
+                                Click="OpenFolderButton_Click" />
+                        <Button x:Name="BackButton"
+                                Style="{StaticResource FluentSecondaryButtonStyle}"
+                                Visibility="Collapsed"
+                                Click="BackButton_Click" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="SecondaryActionButton"
+                                Style="{StaticResource FluentSecondaryButtonStyle}"
+                                Margin="0,0,10,0"
+                                Click="SecondaryActionButton_Click" />
+                        <Button x:Name="PrimaryActionButton"
+                                Style="{StaticResource FluentPrimaryButtonStyle}"
+                                Click="PrimaryActionButton_Click" />
+                        <Button x:Name="DangerActionButton"
+                                Style="{StaticResource FluentDangerButtonStyle}"
+                                Visibility="Collapsed"
+                                Click="DangerActionButton_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

@@ -16,6 +16,10 @@ param(
 
     [switch]$FrameworkDependent,
 
+    [switch]$SelfContained,
+
+    [switch]$SkipBootstrapper,
+
     [string]$DownloadBaseUrl = ""
 )
 
@@ -30,8 +34,11 @@ if ($cleanVersion -notmatch '^\d+\.\d+\.\d+$') {
 $resolvedTag = if (-not [string]::IsNullOrWhiteSpace($TagName)) { $TagName.Trim() } else { "v$cleanVersion" }
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $projectPath = Join-Path $repoRoot "src\FishZeta\FishZeta.csproj"
+$bootstrapperProjectPath = Join-Path $repoRoot "src\FishZeta.Bootstrapper\FishZeta.Bootstrapper.csproj"
 $outputRoot = Join-Path $repoRoot "artifacts\release"
 $publishDir = Join-Path $outputRoot "publish-$cleanVersion"
+$bootstrapperBuildDir = Join-Path $outputRoot "bootstrapper-$cleanVersion"
+$launcherOutPath = Join-Path $outputRoot "FishZetaLauncher.exe"
 $assetName = "FishZeta-$resolvedTag-win-x64.zip"
 $zipPath = Join-Path $outputRoot $assetName
 $manifestPath = Join-Path $outputRoot "update-manifest.json"
@@ -69,13 +76,15 @@ New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
 # Clean stale patch archives from previous local runs.
 Get-ChildItem -Path $outputRoot -Filter "FishZeta-patch-*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
 
-$selfContained = if ($FrameworkDependent) { "false" } else { "true" }
-Write-Host "Publishing FishZeta $cleanVersion ($cleanBuildVersion) (win-x64, self-contained=$selfContained)..."
+$isSelfContained = $SelfContained.IsPresent -and -not $FrameworkDependent.IsPresent
+$selfContainedFlag = if ($isSelfContained) { "true" } else { "false" }
+$deploymentMode = if ($isSelfContained) { "self-contained" } else { "framework-dependent" }
+Write-Host "Publishing FishZeta $cleanVersion ($cleanBuildVersion) (win-x64, mode=$deploymentMode)..."
 
 & dotnet publish $projectPath `
     -c Release `
     -r win-x64 `
-    --self-contained $selfContained `
+    --self-contained $selfContainedFlag `
     -p:Version=$cleanVersion `
     -p:AppBuildVersion=$cleanBuildVersion `
     -p:DebugType=None `
@@ -240,16 +249,18 @@ if ([string]::IsNullOrWhiteSpace($notesText)) {
 }
 
 $manifest = [ordered]@{
-    version        = $cleanVersion
-    buildVersion   = $cleanBuildVersion
-    publishedAt    = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-    releaseNotes   = $notesText.Trim()
-    releasePageUrl = $releasePageUrl
-    assetName      = $assetName
-    downloadUrl    = $downloadUrl
-    sha256         = $sha256
-    sizeBytes      = $fileInfo.Length
-    patches        = @($patches)
+    version                     = $cleanVersion
+    buildVersion                = $cleanBuildVersion
+    publishedAt                 = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    releaseNotes                = $notesText.Trim()
+    releasePageUrl              = $releasePageUrl
+    assetName                   = $assetName
+    downloadUrl                 = $downloadUrl
+    sha256                      = $sha256
+    sizeBytes                   = $fileInfo.Length
+    deploymentMode              = $deploymentMode
+    dotnetDesktopRuntimeVersion = if ($isSelfContained) { $null } else { "10.0" }
+    patches                     = @($patches)
 }
 
 $manifestJson = $manifest | ConvertTo-Json -Depth 6
@@ -258,10 +269,44 @@ $manifestJson = $manifest | ConvertTo-Json -Depth 6
 
 Remove-Item -Recurse -Force $publishDir
 
+$launcherSha256 = $null
+$launcherSizeKb = $null
+if (-not $SkipBootstrapper -and (Test-Path $bootstrapperProjectPath)) {
+    if (Test-Path $bootstrapperBuildDir) {
+        Remove-Item -Recurse -Force $bootstrapperBuildDir
+    }
+    Write-Host "Building online bootstrapper (FishZetaLauncher.exe)..."
+    & dotnet build $bootstrapperProjectPath `
+        -c Release `
+        -p:Version=$cleanVersion `
+        -p:AppBuildVersion=$cleanBuildVersion `
+        -p:DebugType=None `
+        -p:DebugSymbols=false `
+        -o $bootstrapperBuildDir
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet build for FishZeta.Bootstrapper failed with exit code $LASTEXITCODE."
+    }
+
+    $builtLauncher = Join-Path $bootstrapperBuildDir "FishZetaLauncher.exe"
+    if (-not (Test-Path $builtLauncher)) {
+        throw "Expected bootstrapper executable not found: $builtLauncher"
+    }
+
+    Copy-Item -Path $builtLauncher -Destination $launcherOutPath -Force
+    Remove-Item -Recurse -Force $bootstrapperBuildDir
+    $launcherSha256 = Get-FastSha256Hex $launcherOutPath
+    $launcherSizeKb = [Math]::Round((Get-Item $launcherOutPath).Length / 1KB, 1)
+}
+
 Write-Host ""
 Write-Host "Release artifacts generated:"
-Write-Host "  Version       : $cleanVersion ($cleanBuildVersion)"
+Write-Host "  Version       : $cleanVersion ($cleanBuildVersion) [$deploymentMode]"
 Write-Host "  Full ZIP      : $zipPath ($([Math]::Round($fileInfo.Length / 1MB, 2)) MB)"
 Write-Host "  Full SHA-256  : $sha256"
 Write-Host "  Files Manifest: $filesManifestPath"
 Write-Host "  UpdateManifest: $manifestPath (patches=$($patches.Count))"
+if (-not [string]::IsNullOrWhiteSpace($launcherSha256)) {
+    Write-Host "  Bootstrapper  : $launcherOutPath ($launcherSizeKb KB)"
+    Write-Host "  Launcher SHA  : $launcherSha256"
+}
