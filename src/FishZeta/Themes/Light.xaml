@@ -59,16 +59,19 @@
     <SolidColorBrush x:Key="StatusSuccessButtonPressedBrush" Color="#0B610B" po:Freeze="True" />
 
     <SolidColorBrush x:Key="StatusQuestionAccentBrush" Color="#6D28D9" po:Freeze="True" />
+    <SolidColorBrush x:Key="StatusQuestionOnAccentBrush" Color="#FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusQuestionBgBrush" Color="#F3E8FF" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusQuestionBorderBrush" Color="#556D28D9" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusQuestionFgBrush" Color="#5B21B6" po:Freeze="True" />
 
     <SolidColorBrush x:Key="StatusWarningAccentBrush" Color="#C87000" po:Freeze="True" />
+    <SolidColorBrush x:Key="StatusWarningOnAccentBrush" Color="#FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusWarningBgBrush" Color="#FFF4CE" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusWarningBorderBrush" Color="#559D5D00" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusWarningFgBrush" Color="#9D5D00" po:Freeze="True" />
 
     <SolidColorBrush x:Key="StatusDangerAccentBrush" Color="#C42B1C" po:Freeze="True" />
+    <SolidColorBrush x:Key="StatusDangerOnAccentBrush" Color="#FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusDangerBgBrush" Color="#FDE7E9" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusDangerBorderBrush" Color="#55C42B1C" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusDangerFgBrush" Color="#C42B1C" po:Freeze="True" />

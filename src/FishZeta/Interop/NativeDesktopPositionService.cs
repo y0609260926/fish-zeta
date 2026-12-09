@@ -104,6 +104,8 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
         var comObjects = new List<object>(6);
         var matchedPidls = new List<IntPtr>(positions.Count);
         var matchedPts = new List<System.Drawing.Point>(positions.Count);
+        IFolderView2? folderView2 = null;
+        var disabledSnapToGrid = false;
 
         try
         {
@@ -148,6 +150,27 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
             if (matchedPidls.Count == 0)
                 return 0;
 
+            // Temporarily suspend SnapToGrid while repositioning so icons swapping occupied grid slots
+            // do not collide and get displaced into neighboring cells by Explorer.
+            folderView2 = folderView as IFolderView2;
+            if (folderView2 is not null)
+            {
+                try
+                {
+                    folderView2.GetCurrentFolderFlags(out var currentFlags);
+                    var flags = (FOLDERFLAGS)currentFlags;
+                    if ((flags & FOLDERFLAGS.FWF_SNAPTOGRID) != 0 && (flags & FOLDERFLAGS.FWF_AUTOARRANGE) == 0)
+                    {
+                        folderView2.SetCurrentFolderFlags((uint)FOLDERFLAGS.FWF_SNAPTOGRID, 0);
+                        disabledSnapToGrid = true;
+                    }
+                }
+                catch
+                {
+                    // Ignore if view does not support folder flags
+                }
+            }
+
             var pidlArray = matchedPidls.ToArray();
             var ptArray = matchedPts.ToArray();
 
@@ -170,6 +193,18 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
         }
         finally
         {
+            if (disabledSnapToGrid && folderView2 is not null)
+            {
+                try
+                {
+                    folderView2.SetCurrentFolderFlags((uint)FOLDERFLAGS.FWF_SNAPTOGRID, (uint)FOLDERFLAGS.FWF_SNAPTOGRID);
+                }
+                catch
+                {
+                    // Best-effort restore of SnapToGrid flag
+                }
+            }
+
             foreach (var p in matchedPidls)
             {
                 if (p != IntPtr.Zero)

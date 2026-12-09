@@ -1356,18 +1356,6 @@
   <data name="Common_No" xml:space="preserve">
     <value>否</value>
   </data>
-  <data name="MessageBox_TypeInfo" xml:space="preserve">
-    <value>提示</value>
-  </data>
-  <data name="MessageBox_TypeQuestion" xml:space="preserve">
-    <value>确认</value>
-  </data>
-  <data name="MessageBox_TypeWarning" xml:space="preserve">
-    <value>警告</value>
-  </data>
-  <data name="MessageBox_TypeError" xml:space="preserve">
-    <value>错误</value>
-  </data>
   <data name="Dialog_ConfirmRestartAdminTitle" xml:space="preserve">
     <value>以管理员身份重新启动</value>
   </data>

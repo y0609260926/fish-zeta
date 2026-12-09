@@ -367,7 +367,11 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
 
     public string BuildOrganizePreviewText()
     {
-        var entries = AutoRuleEngine.ScanDesktopEntries(IncludePublicDesktop, _config.NativeHiddenAttributes);
+        var includePublic = NativeDesktopIconController.ShouldIncludePublicDesktopForOrganize(
+            IncludePublicDesktop,
+            TakeOverDesktopIcons,
+            HideFencedNativeIcons);
+        var entries = AutoRuleEngine.ScanDesktopEntries(includePublic, _config.NativeHiddenAttributes);
         var preview = AutoRuleEngine.PreviewOrganize(entries, _config, Rules.OrderBy(r => r.Priority).ToList());
         if (preview.Count == 0)
             return Strings.Rules_PreviewEmpty;

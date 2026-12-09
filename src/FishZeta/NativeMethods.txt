@@ -129,6 +129,8 @@ BITMAPINFO
 BITMAPINFOHEADER
 DIB_USAGE
 IFolderView
+IFolderView2
+FOLDERFLAGS
 IShellBrowser
 IShellWindows
 ShellWindowTypeConstants

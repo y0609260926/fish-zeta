@@ -91,6 +91,7 @@ public sealed class FenceManager :
     private UpdateStage _lastNotifiedUpdateStage = UpdateStage.Idle;
     private string _currentTopologySignature = "default";
     private bool _nativeDesktopHiddenByUs;
+    private bool _publicOrganizeSkipNotified;
     private volatile bool _disposed;
 
     public AppConfig Config { get; private set; }
@@ -444,11 +445,11 @@ public sealed class FenceManager :
         _doubleClickHook.DesktopDoubleClicked += OnDesktopDoubleClicked;
         _doubleClickHook.Start();
 
+        _toastService.Start();
         _hotkeyService.HotkeyPressed += OnHotkeyPressed;
         _hotkeyService.RegistrationConflictsDetected += OnHotkeyConflictsDetected;
         _hotkeyService.Start(Config);
         _shellChangeNotifyService.Start();
-        _toastService.Start();
         _appFocusMonitor.Start(
             () => Config.AutoHideOnFocusApp,
             () => Config.AppFocusRules,
@@ -1197,7 +1198,25 @@ public sealed class FenceManager :
         using var scope = _logger.BeginScope("OrganizeDesktop");
         var sw = Stopwatch.StartNew();
 
-        var entries = AutoRuleEngine.ScanDesktopEntries(Config.IncludePublicDesktop, Config.NativeHiddenAttributes);
+        var includePublicForOrganize = NativeDesktopIconController.ShouldIncludePublicDesktopForOrganize(
+            Config.IncludePublicDesktop,
+            Config.TakeOverDesktopIcons,
+            Config.HideFencedNativeIcons);
+        var entries = AutoRuleEngine.ScanDesktopEntries(includePublicForOrganize, Config.NativeHiddenAttributes);
+        if (Config.IncludePublicDesktop && !includePublicForOrganize && !_publicOrganizeSkipNotified)
+        {
+            var allEntries = AutoRuleEngine.ScanDesktopEntries(includePublicDesktop: true, Config.NativeHiddenAttributes);
+            if (allEntries.Count > entries.Count)
+            {
+                _publicOrganizeSkipNotified = true;
+                _messenger.Send(new TrayNotificationMessage(
+                    Strings.Notify_PermissionTitle,
+                    Strings.Notify_PermissionPublicDesktop,
+                    IsWarning: true,
+                    ActionId: "restart_admin",
+                    ActionLabel: Strings.Notify_PermissionRestartAdminAction));
+            }
+        }
         if (entries.Count == 0)
             return 0;
 

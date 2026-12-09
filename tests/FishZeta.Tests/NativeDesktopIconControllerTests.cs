@@ -737,6 +737,180 @@ public sealed class NativeDesktopIconControllerTests
             throw threadEx;
     }
 
+    [Theory]
+    [InlineData(true, false, true, false, false)]
+    [InlineData(true, false, true, true, true)]
+    [InlineData(true, true, true, false, true)]
+    [InlineData(true, false, false, false, true)]
+    [InlineData(false, true, false, true, false)]
+    public void ShouldIncludePublicDesktopForOrganize_RespectsModeAndElevation(
+        bool includePublicDesktop,
+        bool takeOverDesktopIcons,
+        bool hideFencedNativeIcons,
+        bool isElevated,
+        bool expected)
+    {
+        var actual = ShouldIncludePublicDesktopForOrganize(
+            includePublicDesktop,
+            takeOverDesktopIcons,
+            hideFencedNativeIcons,
+            isElevatedOverride: isElevated);
+
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void RestoreAllHiddenIcons_RetriesMultipleRoundsUntilConverged()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_multiretry_{Guid.NewGuid():N}");
+        var fakeDesktop = Path.Combine(tempRoot, "Desktop");
+        var fakePublic = Path.Combine(tempRoot, "PublicDesktop");
+        Directory.CreateDirectory(fakeDesktop);
+        Directory.CreateDirectory(fakePublic);
+
+        try
+        {
+            var filePath = Path.Combine(fakeDesktop, "Deck.pptx");
+            File.WriteAllText(filePath, "ppt");
+
+            var provider = new ScriptedDesktopPositionProvider(
+                onCapture: live => live.ToDictionary(
+                    kvp => kvp.Key,
+                    kvp => new DesktopIconPos { X = kvp.Value.X, Y = kvp.Value.Y },
+                    StringComparer.OrdinalIgnoreCase),
+                onApply: (positions, live, applyIndex) =>
+                {
+                    if (applyIndex < 3)
+                    {
+                        // Simulate Explorer overriding the first 2 applies back to (0, 0)
+                        live[filePath] = new DesktopIconPos { X = 0, Y = 0 };
+                        return positions.Count;
+                    }
+
+                    foreach (var (k, pos) in positions)
+                        live[k] = new DesktopIconPos { X = pos.X, Y = pos.Y };
+                    return positions.Count;
+                });
+
+            provider.LivePositions[filePath] = new DesktopIconPos { X = 1400, Y = 500 };
+
+            var config = new AppConfig
+            {
+                TakeOverDesktopIcons = false,
+                HideFencedNativeIcons = true,
+                Fences =
+                [
+                    new FenceModel
+                    {
+                        Title = "Docs",
+                        Kind = FenceKind.Virtual,
+                        Items = [new FenceItemModel { Path = filePath }]
+                    }
+                ]
+            };
+
+            var controller = new NativeDesktopIconController(
+                logger: null,
+                provider,
+                useDeferredShellWait: true,
+                pollIntervalMs: 5,
+                verifyDelayMs: 5,
+                maxWaitAttempts: 5);
+
+            Assert.True(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+            provider.LivePositions[filePath] = new DesktopIconPos { X = 0, Y = 0 };
+
+            Assert.True(controller.RestoreAllHiddenIcons(
+                config,
+                fakeDesktop,
+                fakePublic,
+                notifyShell: false,
+                waitForPositionRestore: true));
+
+            Assert.Equal(3, provider.ApplyCallCount);
+            Assert.Equal(1400, provider.LivePositions[filePath].X);
+            Assert.Equal(500, provider.LivePositions[filePath].Y);
+            Assert.Empty(config.NativeIconPositions);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RestoreAllHiddenIcons_PreservesSavedPositionWhenIconRemainsDriftedAfterRetries()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_stilldrifted_{Guid.NewGuid():N}");
+        var fakeDesktop = Path.Combine(tempRoot, "Desktop");
+        var fakePublic = Path.Combine(tempRoot, "PublicDesktop");
+        Directory.CreateDirectory(fakeDesktop);
+        Directory.CreateDirectory(fakePublic);
+
+        try
+        {
+            var filePath = Path.Combine(fakeDesktop, "Stubborn.pdf");
+            File.WriteAllText(filePath, "pdf");
+
+            var provider = new ScriptedDesktopPositionProvider(
+                onCapture: live => live.ToDictionary(
+                    kvp => kvp.Key,
+                    kvp => new DesktopIconPos { X = kvp.Value.X, Y = kvp.Value.Y },
+                    StringComparer.OrdinalIgnoreCase),
+                onApply: (positions, live, _) =>
+                {
+                    // Simulate Explorer persistently snapping icon back to (0, 0)
+                    live[filePath] = new DesktopIconPos { X = 0, Y = 0 };
+                    return positions.Count;
+                });
+
+            provider.LivePositions[filePath] = new DesktopIconPos { X = 1400, Y = 500 };
+
+            var config = new AppConfig
+            {
+                TakeOverDesktopIcons = false,
+                HideFencedNativeIcons = true,
+                Fences =
+                [
+                    new FenceModel
+                    {
+                        Title = "Docs",
+                        Kind = FenceKind.Virtual,
+                        Items = [new FenceItemModel { Path = filePath }]
+                    }
+                ]
+            };
+
+            var controller = new NativeDesktopIconController(
+                logger: null,
+                provider,
+                useDeferredShellWait: true,
+                pollIntervalMs: 5,
+                verifyDelayMs: 5,
+                maxWaitAttempts: 5);
+
+            Assert.True(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+            provider.LivePositions[filePath] = new DesktopIconPos { X = 0, Y = 0 };
+
+            Assert.True(controller.RestoreAllHiddenIcons(
+                config,
+                fakeDesktop,
+                fakePublic,
+                notifyShell: false,
+                waitForPositionRestore: true));
+
+            Assert.True(config.NativeIconPositions.TryGetValue(filePath, out var preserved));
+            Assert.Equal(1400, preserved!.X);
+            Assert.Equal(500, preserved.Y);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private sealed class ScriptedDesktopPositionProvider(
         Func<Dictionary<string, DesktopIconPos>, Dictionary<string, DesktopIconPos>> onCapture,
         Func<IReadOnlyDictionary<string, DesktopIconPos>, Dictionary<string, DesktopIconPos>, int, int> onApply)

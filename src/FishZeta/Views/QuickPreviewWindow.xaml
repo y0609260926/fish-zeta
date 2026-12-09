@@ -13,7 +13,7 @@
         ResizeMode="CanResizeWithGrip"
         ShowInTaskbar="False"
         Topmost="True"
-        Background="{DynamicResource WindowBackdropBrush}"
+        Background="{DynamicResource SurfaceWindowBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
         TextOptions.TextFormattingMode="Ideal"
         TextOptions.TextRenderingMode="ClearType"
@@ -74,7 +74,8 @@
                     </Border>
 
                     <Button Grid.Column="2"
-                            Style="{StaticResource CaptionCloseButtonStyle}"
+                            Style="{StaticResource FluentCaptionCloseButtonStyle}"
+                            Content="&#xE8BB;"
                             Width="34"
                             Height="30"
                             WindowChrome.IsHitTestVisibleInChrome="True"

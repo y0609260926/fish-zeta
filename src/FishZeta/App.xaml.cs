@@ -152,8 +152,8 @@ public partial class App : System.Windows.Application
 
         LogMessages.LogStartingUp(_logger);
         _watchdogHost = WatchdogHost.TryStart(_logger);
-        _fenceManager.Initialize();
         _trayService = _serviceProvider.GetRequiredService<TrayIconService>();
+        _fenceManager.Initialize();
 
         _ipcService = _serviceProvider.GetRequiredService<SingleInstanceIpcService>();
         _ipcService.StartServer(req =>

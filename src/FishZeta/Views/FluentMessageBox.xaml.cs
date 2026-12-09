@@ -22,11 +22,8 @@ public partial class FluentMessageBox : Window
     internal readonly record struct IconVisualSpec(
         bool Visible,
         string Glyph,
-        string BadgeText,
         string AccentResourceKey,
-        string BackgroundResourceKey,
-        string BorderResourceKey,
-        string ForegroundResourceKey);
+        string OnAccentResourceKey);
 
     internal readonly record struct ButtonVisualSpec(
         string Text,
@@ -110,47 +107,32 @@ public partial class FluentMessageBox : Window
         MessageBoxImage.Information => new IconVisualSpec(
             Visible: true,
             Glyph: "\uE946",
-            BadgeText: Strings.MessageBox_TypeInfo,
             AccentResourceKey: "AccentBrush",
-            BackgroundResourceKey: "AccentSubtleFillBrush",
-            BorderResourceKey: "AccentSubtleBorderBrush",
-            ForegroundResourceKey: "AccentTextBrush"),
+            OnAccentResourceKey: "AccentOnColorTextBrush"),
 
         MessageBoxImage.Question => new IconVisualSpec(
             Visible: true,
             Glyph: "\uE897",
-            BadgeText: Strings.MessageBox_TypeQuestion,
             AccentResourceKey: "StatusQuestionAccentBrush",
-            BackgroundResourceKey: "StatusQuestionBgBrush",
-            BorderResourceKey: "StatusQuestionBorderBrush",
-            ForegroundResourceKey: "StatusQuestionFgBrush"),
+            OnAccentResourceKey: "StatusQuestionOnAccentBrush"),
 
         MessageBoxImage.Warning => new IconVisualSpec(
             Visible: true,
             Glyph: "\uE7BA",
-            BadgeText: Strings.MessageBox_TypeWarning,
             AccentResourceKey: "StatusWarningAccentBrush",
-            BackgroundResourceKey: "StatusWarningBgBrush",
-            BorderResourceKey: "StatusWarningBorderBrush",
-            ForegroundResourceKey: "StatusWarningFgBrush"),
+            OnAccentResourceKey: "StatusWarningOnAccentBrush"),
 
         MessageBoxImage.Error => new IconVisualSpec(
             Visible: true,
             Glyph: "\uEA39",
-            BadgeText: Strings.MessageBox_TypeError,
             AccentResourceKey: "StatusDangerAccentBrush",
-            BackgroundResourceKey: "StatusDangerBgBrush",
-            BorderResourceKey: "StatusDangerBorderBrush",
-            ForegroundResourceKey: "StatusDangerFgBrush"),
+            OnAccentResourceKey: "StatusDangerOnAccentBrush"),
 
         _ => new IconVisualSpec(
             Visible: false,
             Glyph: string.Empty,
-            BadgeText: string.Empty,
             AccentResourceKey: string.Empty,
-            BackgroundResourceKey: string.Empty,
-            BorderResourceKey: string.Empty,
-            ForegroundResourceKey: string.Empty)
+            OnAccentResourceKey: string.Empty)
     };
 
     internal static IReadOnlyList<ButtonVisualSpec> ResolveButtonSpecs(MessageBoxButton button, MessageBoxImage icon)
@@ -198,7 +180,6 @@ public partial class FluentMessageBox : Window
         {
             TopAccentBar.Visibility = Visibility.Collapsed;
             IconBadge.Visibility = Visibility.Collapsed;
-            TypePill.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -207,15 +188,8 @@ public partial class FluentMessageBox : Window
 
         IconBadge.Visibility = Visibility.Visible;
         IconGlyph.Text = spec.Glyph;
-        IconBadge.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, spec.BackgroundResourceKey);
-        IconBadge.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, spec.BorderResourceKey);
-        IconGlyph.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, spec.ForegroundResourceKey);
-
-        TypePill.Visibility = Visibility.Visible;
-        TypePillText.Text = spec.BadgeText;
-        TypePill.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, spec.BackgroundResourceKey);
-        TypePill.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, spec.BorderResourceKey);
-        TypePillText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, spec.ForegroundResourceKey);
+        IconBadge.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, spec.AccentResourceKey);
+        IconGlyph.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, spec.OnAccentResourceKey);
     }
 
     private void BuildButtons(MessageBoxButton button, MessageBoxImage icon)

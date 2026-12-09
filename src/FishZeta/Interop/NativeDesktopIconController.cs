@@ -22,6 +22,7 @@ namespace FishZeta.Interop;
 public sealed class NativeDesktopIconController : IDisposable
 {
     private const double PositionTolerancePx = 32.0;
+    private const int MaxVerifyRetries = 3;
 
     private readonly ILogger<NativeDesktopIconController> _logger;
     private readonly IDesktopIconPositionProvider _positionProvider;
@@ -119,6 +120,33 @@ public sealed class NativeDesktopIconController : IDisposable
         {
             // Ignore cancellation race
         }
+    }
+
+    public static bool IsProcessElevated()
+    {
+        try
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var principal = new System.Security.Principal.WindowsPrincipal(identity);
+            return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    internal static bool ShouldIncludePublicDesktopForOrganize(
+        bool includePublicDesktop,
+        bool takeOverDesktopIcons,
+        bool hideFencedNativeIcons,
+        bool? isElevatedOverride = null)
+    {
+        if (!includePublicDesktop)
+            return false;
+        if (takeOverDesktopIcons || !hideFencedNativeIcons)
+            return true;
+        return isElevatedOverride ?? IsProcessElevated();
     }
 
     public static bool IsExplorerShowingHiddenFiles()
@@ -684,14 +712,17 @@ public sealed class NativeDesktopIconController : IDisposable
 
                     if (_verifyDelayMs > 0 && pending.RestoredKeys.Count > 0)
                     {
-                        await Task.Delay(_verifyDelayMs, ct).ConfigureAwait(false);
-                        if (ct.IsCancellationRequested)
-                            return;
-
-                        lastLive = _positionProvider.CapturePositions();
-                        var drifted = CountDriftedRestoredKeys(pending.RestoredKeys, pending.TargetPositions, lastLive);
-                        if (drifted > 0)
+                        for (var retry = 0; retry < MaxVerifyRetries; retry++)
                         {
+                            await Task.Delay(_verifyDelayMs, ct).ConfigureAwait(false);
+                            if (ct.IsCancellationRequested)
+                                return;
+
+                            lastLive = _positionProvider.CapturePositions();
+                            var drifted = CountDriftedRestoredKeys(pending.RestoredKeys, pending.TargetPositions, lastLive);
+                            if (drifted == 0)
+                                break;
+
                             lock (_pendingRestoreExecLock)
                             {
                                 if (ct.IsCancellationRequested || pending.Completed)
@@ -700,7 +731,9 @@ public sealed class NativeDesktopIconController : IDisposable
                                 LogMessages.LogNativePositionsVerifiedRetry(_logger, drifted, reapplied, pending.TargetPositions.Count);
                                 applied = Math.Max(applied, reapplied);
                             }
-                            lastLive = _positionProvider.CapturePositions();
+
+                            if (retry == MaxVerifyRetries - 1)
+                                lastLive = _positionProvider.CapturePositions();
                         }
                     }
                     else if (lastLive is null && pending.RestoredKeys.Count > 0)
@@ -790,15 +823,19 @@ public sealed class NativeDesktopIconController : IDisposable
         var applied = _positionProvider.ApplyPositions(pending.TargetPositions);
         if (_verifyDelayMs > 0 && pending.RestoredKeys.Count > 0)
         {
-            Thread.Sleep(_verifyDelayMs);
-            lastLive = _positionProvider.CapturePositions();
-            var drifted = CountDriftedRestoredKeys(pending.RestoredKeys, pending.TargetPositions, lastLive);
-            if (drifted > 0)
+            for (var retry = 0; retry < MaxVerifyRetries; retry++)
             {
+                Thread.Sleep(_verifyDelayMs);
+                lastLive = _positionProvider.CapturePositions();
+                var drifted = CountDriftedRestoredKeys(pending.RestoredKeys, pending.TargetPositions, lastLive);
+                if (drifted == 0)
+                    break;
+
                 var reapplied = _positionProvider.ApplyPositions(pending.TargetPositions);
                 LogMessages.LogNativePositionsVerifiedRetry(_logger, drifted, reapplied, pending.TargetPositions.Count);
                 applied = Math.Max(applied, reapplied);
-                lastLive = _positionProvider.CapturePositions();
+                if (retry == MaxVerifyRetries - 1)
+                    lastLive = _positionProvider.CapturePositions();
             }
         }
         else if (lastLive is null && pending.RestoredKeys.Count > 0)
@@ -851,7 +888,12 @@ public sealed class NativeDesktopIconController : IDisposable
                 var fileMissing = !SystemShellIcons.IsShellVirtualPath(key)
                                   && !File.Exists(key)
                                   && !Directory.Exists(key);
-                if (fileMissing || (appliedCount > 0 && finalLivePositions is not null && finalLivePositions.ContainsKey(key)))
+                var landedNearTarget = finalLivePositions is not null
+                                       && finalLivePositions.TryGetValue(key, out var livePos)
+                                       && (!pending.TargetPositions.TryGetValue(key, out var targetPos)
+                                           || (Math.Abs(livePos.X - targetPos.X) <= PositionTolerancePx
+                                               && Math.Abs(livePos.Y - targetPos.Y) <= PositionTolerancePx));
+                if (fileMissing || (appliedCount > 0 && landedNearTarget))
                     pending.Config.NativeIconPositions.Remove(key);
             }
         }

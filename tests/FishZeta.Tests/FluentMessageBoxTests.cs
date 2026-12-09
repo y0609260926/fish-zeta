@@ -13,29 +13,25 @@ public sealed class FluentMessageBoxTests
         var spec = FluentMessageBox.ResolveIconSpec(MessageBoxImage.None);
         Assert.False(spec.Visible);
         Assert.Equal(string.Empty, spec.Glyph);
-        Assert.Equal(string.Empty, spec.BadgeText);
     }
 
     [Theory]
-    [InlineData(MessageBoxImage.Information, "\uE946", "AccentBrush", "AccentSubtleFillBrush", "AccentTextBrush")]
-    [InlineData(MessageBoxImage.Question, "\uE897", "StatusQuestionAccentBrush", "StatusQuestionBgBrush", "StatusQuestionFgBrush")]
-    [InlineData(MessageBoxImage.Warning, "\uE7BA", "StatusWarningAccentBrush", "StatusWarningBgBrush", "StatusWarningFgBrush")]
-    [InlineData(MessageBoxImage.Error, "\uEA39", "StatusDangerAccentBrush", "StatusDangerBgBrush", "StatusDangerFgBrush")]
+    [InlineData(MessageBoxImage.Information, "\uE946", "AccentBrush", "AccentOnColorTextBrush")]
+    [InlineData(MessageBoxImage.Question, "\uE897", "StatusQuestionAccentBrush", "StatusQuestionOnAccentBrush")]
+    [InlineData(MessageBoxImage.Warning, "\uE7BA", "StatusWarningAccentBrush", "StatusWarningOnAccentBrush")]
+    [InlineData(MessageBoxImage.Error, "\uEA39", "StatusDangerAccentBrush", "StatusDangerOnAccentBrush")]
     public void ResolveIconSpec_MapsFourDistinctSemanticPalettes(
         MessageBoxImage image,
         string expectedGlyph,
         string expectedAccentKey,
-        string expectedBgKey,
-        string expectedFgKey)
+        string expectedOnAccentKey)
     {
         var spec = FluentMessageBox.ResolveIconSpec(image);
 
         Assert.True(spec.Visible);
         Assert.Equal(expectedGlyph, spec.Glyph);
-        Assert.False(string.IsNullOrWhiteSpace(spec.BadgeText));
         Assert.Equal(expectedAccentKey, spec.AccentResourceKey);
-        Assert.Equal(expectedBgKey, spec.BackgroundResourceKey);
-        Assert.Equal(expectedFgKey, spec.ForegroundResourceKey);
+        Assert.Equal(expectedOnAccentKey, spec.OnAccentResourceKey);
     }
 
     [Fact]
