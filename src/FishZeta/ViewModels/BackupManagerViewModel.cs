@@ -15,14 +15,22 @@ public sealed partial class BackupManagerViewModel : ObservableObject
     private readonly Action<AppConfig> _applyRestoredConfig;
     private readonly IMessenger _messenger;
 
+    private List<LayoutBackupMetadata> _allBackups = [];
+
     public BatchObservableCollection<LayoutBackupMetadata> Items { get; } = [];
 
     [ObservableProperty]
     public partial string BackupName { get; set; } = string.Format(Strings.Backup_DefaultNameFormat, DateTime.Now);
 
     [ObservableProperty]
+    public partial string FilterText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedBackup))]
     [NotifyCanExecuteChangedFor(nameof(DeleteSelectedCommand))]
     public partial LayoutBackupMetadata? SelectedBackup { get; set; }
+
+    public bool HasSelectedBackup => SelectedBackup is not null;
 
     [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;
@@ -40,12 +48,40 @@ public sealed partial class BackupManagerViewModel : ObservableObject
         Refresh();
     }
 
+    partial void OnFilterTextChanged(string value) => ApplyFilter();
+
     private bool HasSelection() => SelectedBackup is not null;
 
     public void Refresh()
     {
-        Items.ReplaceAll(_backupService.ListBackups());
+        _allBackups = _backupService.ListBackups();
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        var trimmed = FilterText.Trim();
+        var filtered = string.IsNullOrEmpty(trimmed)
+            ? _allBackups
+            : _allBackups.Where(b =>
+                b.Name.Contains(trimmed, StringComparison.OrdinalIgnoreCase)
+                || b.FileName.Contains(trimmed, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        Items.ReplaceAll(filtered);
         StatusText = string.Format(Strings.Backup_StatusCountFormat, Items.Count);
+    }
+
+    public bool RenameSelected(string newName)
+    {
+        if (SelectedBackup is null || string.IsNullOrWhiteSpace(newName))
+            return false;
+
+        if (_backupService.RenameBackup(SelectedBackup.FullPath, newName))
+        {
+            Refresh();
+            return true;
+        }
+        return false;
     }
 
     [RelayCommand]

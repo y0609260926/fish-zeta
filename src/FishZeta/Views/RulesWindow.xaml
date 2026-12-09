@@ -64,8 +64,12 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                     <Button Style="{StaticResource FluentCaptionButtonStyle}"
                             Content="&#xE921;"
+                            AutomationProperties.Name="{x:Static res:Strings.Common_Minimize}"
+                            ToolTip="{x:Static res:Strings.Common_Minimize}"
                             Click="MinimizeButton_Click" />
                     <Button Style="{StaticResource FluentCaptionButtonStyle}"
+                            AutomationProperties.Name="{x:Static res:Strings.Common_MaximizeRestore}"
+                            ToolTip="{x:Static res:Strings.Common_MaximizeRestore}"
                             Click="MaximizeRestoreButton_Click">
                         <Button.Content>
                             <TextBlock FontFamily="{StaticResource FluentIconFont}" FontSize="10">
@@ -84,6 +88,7 @@
                     </Button>
                     <Button Style="{StaticResource FluentCaptionCloseButtonStyle}"
                             Content="&#xE8BB;"
+                            AutomationProperties.Name="{x:Static res:Strings.Common_Close}"
                             ToolTip="{x:Static res:Strings.Common_Close}"
                             Click="CloseButton_Click" />
                 </StackPanel>
@@ -122,6 +127,12 @@
                                          Style="{StaticResource FluentSegmentedRadioStyle}"
                                          Padding="14,6"
                                          Content="{x:Static res:Strings.Rules_TabRules}" />
+                            <RadioButton x:Name="FocusRulesTabRadio"
+                                         GroupName="RulesWindowTabs"
+                                         Style="{StaticResource FluentSegmentedRadioStyle}"
+                                         Padding="14,6"
+                                         Margin="4,0,0,0"
+                                         Content="{x:Static res:Strings.Rules_TabAppFocus}" />
                             <RadioButton x:Name="GeneralTabRadio"
                                          GroupName="RulesWindowTabs"
                                          Style="{StaticResource FluentSegmentedRadioStyle}"
@@ -145,6 +156,8 @@
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
                         <Button Content="{x:Static res:Strings.Rules_AddRule}" Style="{StaticResource FluentPrimaryButtonStyle}" Margin="0,0,8,0" Command="{Binding AddRuleCommand}" />
                         <Button Content="{x:Static res:Strings.Common_DeleteSelected}" Style="{StaticResource FluentSecondaryButtonStyle}" Margin="0,0,8,0" Command="{Binding DeleteRuleCommand}" />
+                        <Button Content="↑" Width="32" AutomationProperties.Name="{x:Static res:Strings.Rules_MoveRuleUp}" ToolTip="{x:Static res:Strings.Rules_MoveRuleUp}" Style="{StaticResource FluentSecondaryButtonStyle}" Margin="0,0,4,0" Command="{Binding MoveRuleUpCommand}" />
+                        <Button Content="↓" Width="32" AutomationProperties.Name="{x:Static res:Strings.Rules_MoveRuleDown}" ToolTip="{x:Static res:Strings.Rules_MoveRuleDown}" Style="{StaticResource FluentSecondaryButtonStyle}" Margin="0,0,8,0" Command="{Binding MoveRuleDownCommand}" />
                         <Button Content="{x:Static res:Strings.Rules_PreviewOrganize}" Style="{StaticResource FluentSecondaryButtonStyle}" Margin="0,0,8,0" Click="PreviewOrganize_Click" />
                         <Button Content="{x:Static res:Strings.Rules_OrganizeNow}" Style="{StaticResource FluentSuccessButtonStyle}" Click="OrganizeNow_Click" />
                     </StackPanel>
@@ -161,15 +174,56 @@
                                   SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
                                   Style="{StaticResource FluentDataGridStyle}">
                             <DataGrid.Columns>
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColEnabled}" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="56" />
-                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColPriority}" Binding="{Binding Priority, UpdateSourceTrigger=PropertyChanged}" Width="64" />
-                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColName}" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="152" />
-                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColTargetFence}" Binding="{Binding TargetFenceTitle, UpdateSourceTrigger=PropertyChanged}" Width="100" />
-                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColExtensions}" Binding="{Binding Extensions, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="136" />
-                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColNamePattern}" Binding="{Binding NamePattern, UpdateSourceTrigger=PropertyChanged}" Width="96" />
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColMatchFolders}" Binding="{Binding MatchFolders, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="68" />
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColExclude}" Binding="{Binding IsExclude, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="56" />
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColFallback}" Binding="{Binding MatchAllFallback, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="56" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColEnabled}" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="52" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColPriority}" Binding="{Binding Priority, UpdateSourceTrigger=PropertyChanged}" Width="58" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColName}" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="128" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColTargetFence}" Binding="{Binding TargetFenceTitle, UpdateSourceTrigger=PropertyChanged}" Width="96" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColExtensions}" Binding="{Binding Extensions, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="120" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColNamePattern}" Binding="{Binding NamePattern, UpdateSourceTrigger=PropertyChanged}" Width="92" />
+                                <DataGridCheckBoxColumn Header="AND" Binding="{Binding MatchAllConditions, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="48" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColMatchFolders}" Binding="{Binding MatchFolders, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="62" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColExclude}" Binding="{Binding IsExclude, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="52" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColFallback}" Binding="{Binding MatchAllFallback, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="52" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                </Grid>
+
+                <!-- Tab 1.5: App Focus Rules -->
+                <Grid Grid.Row="1"
+                      Visibility="{Binding IsChecked, ElementName=FocusRulesTabRadio, Converter={StaticResource BoolToVis}}"
+                      views:FluentMotion.AnimateOnVisible="True"
+                      views:FluentMotion.SlideOffsetY="6">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                        <Button Content="{x:Static res:Strings.Rules_AddRule}" Style="{StaticResource FluentPrimaryButtonStyle}" Margin="0,0,8,0" Command="{Binding AddFocusRuleCommand}" />
+                        <Button Content="{x:Static res:Strings.Common_DeleteSelected}" Style="{StaticResource FluentSecondaryButtonStyle}" Margin="0,0,12,0" Command="{Binding DeleteFocusRuleCommand}" />
+                        <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding AutoHideOnFocusApp, Mode=TwoWay}"
+                                  Content="{x:Static res:Strings.Rules_CheckAutoHideOnFocusApp}" />
+                    </StackPanel>
+
+                    <Border Grid.Row="1"
+                            CornerRadius="8"
+                            Background="{DynamicResource SurfaceCardBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            Padding="1"
+                            ClipToBounds="True">
+                        <DataGrid x:Name="FocusRulesGrid"
+                                  ItemsSource="{Binding AppFocusRules}"
+                                  SelectedItem="{Binding SelectedFocusRule, Mode=TwoWay}"
+                                  Style="{StaticResource FluentDataGridStyle}">
+                            <DataGrid.Columns>
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColEnabled}" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="64" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColProcessName}" Binding="{Binding ProcessName, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="180" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColHideAll}" Binding="{Binding HideAllFences, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="88" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColTargetFence}" Binding="{Binding HighlightFenceTitle, UpdateSourceTrigger=PropertyChanged}" Width="180" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
@@ -262,6 +316,10 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="10" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="10" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="10" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
 
                                     <Grid Grid.Row="0" Grid.Column="0">
@@ -298,6 +356,33 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyToggleLock}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                         <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleLockHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                    </Grid>
+
+                                    <Grid Grid.Row="4" Grid.Column="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_HotkeyNextPage}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding NextPageHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                    </Grid>
+
+                                    <Grid Grid.Row="4" Grid.Column="2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_HotkeyPrevPage}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding PrevPageHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                    </Grid>
+
+                                    <Grid Grid.Row="6" Grid.Column="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_HotkeyPeekFences}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding PeekFencesHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
                                     </Grid>
                                 </Grid>
                             </StackPanel>
@@ -341,6 +426,54 @@
                                 <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
                                           IsChecked="{Binding AutoHideOnFocusApp, Mode=TwoWay}"
                                           Content="{x:Static res:Strings.Rules_CheckAutoHideOnFocusApp}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding ShowStartupSplash, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Settings_ShowStartupSplash}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding EnableQuickLookIntegration, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Settings_EnableQuickLook}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Settings_ThemeLabel}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Column="1" Width="180" MinHeight="32" Padding="10,4" FontSize="12.5" SelectedIndex="{Binding ThemePreferenceIndex, Mode=TwoWay}">
+                                        <ComboBoxItem Content="{x:Static res:Strings.Settings_ThemeSystem}" />
+                                        <ComboBoxItem Content="{x:Static res:Strings.Settings_ThemeLight}" />
+                                        <ComboBoxItem Content="{x:Static res:Strings.Settings_ThemeDark}" />
+                                    </ComboBox>
+                                </Grid>
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Settings_LanguageLabel}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Column="1" Width="180" MinHeight="32" Padding="10,4" FontSize="12.5" SelectedIndex="{Binding LanguageIndex, Mode=TwoWay}">
+                                        <ComboBoxItem Content="{x:Static res:Strings.Settings_LanguageSystem}" />
+                                        <ComboBoxItem Content="简体中文 (zh-CN)" />
+                                        <ComboBoxItem Content="English (en-US)" />
+                                    </ComboBox>
+                                </Grid>
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Settings_BackupRetention}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <TextBox Grid.Column="1" Width="80" Style="{StaticResource FluentTextBoxStyle}" Padding="8,4" VerticalAlignment="Center" Text="{Binding BackupMaxRetentionText, UpdateSourceTrigger=PropertyChanged}" />
+                                </Grid>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -356,7 +489,8 @@
                     <Button Grid.Column="0"
                             Content="{x:Static res:Strings.Rules_ResetDefaults}"
                             Style="{StaticResource FluentSecondaryButtonStyle}"
-                            Command="{Binding ResetDefaultsCommand}" />
+                            Visibility="{Binding IsChecked, ElementName=RulesTabRadio, Converter={StaticResource BoolToVis}}"
+                            Click="ResetDefaults_Click" />
                     <TextBlock Grid.Column="1"
                                Text="{Binding ValidationSummary}"
                                Foreground="{DynamicResource StatusDangerFgBrush}"

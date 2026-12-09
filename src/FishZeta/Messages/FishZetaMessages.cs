@@ -43,8 +43,18 @@ public sealed class PrepareExternalDragRequestMessage(IReadOnlyList<string> path
 }
 public sealed record FinishExternalDragMessage(IReadOnlyList<ExternalDragRestoreEntry> Entries);
 public sealed record PortalPathNavigatedMessage(string FenceId, string ActivePath);
-public sealed record LocateItemInFenceMessage(string? FenceId, string ItemPath);
+public sealed record LocateItemInFenceMessage(string? FenceId, string ItemPath, int? TabIndex = null);
 public sealed record MergeFenceAsTabMessage(string SourceFenceId, string TargetFenceId);
 public sealed record DetachFenceTabMessage(string FenceId, int TabIndex);
+public sealed record FencePageChangedMessage(string FenceId, int PageIndex);
+public sealed record CreateSmartQueryFenceMessage(
+    SmartQueryKind Kind = SmartQueryKind.RecentModified,
+    string? Title = null,
+    string? Filter = null,
+    int Days = 7,
+    string? Roots = null,
+    bool Recursive = false);
+public sealed record TogglePeekFencesMessage;
+public sealed record QuickPreviewRequestedMessage(string Path);
 public sealed record UndoRequestedMessage;
 public sealed record RedoRequestedMessage;

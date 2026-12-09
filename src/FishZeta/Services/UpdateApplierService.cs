@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Security.Principal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -104,8 +105,12 @@ public static class UpdateApplierService
             return new UpdateApplyResult(false, false, 0, ex.Message);
         }
 
-        if (string.Equals(fullSource, fullTarget, StringComparison.OrdinalIgnoreCase))
-            return new UpdateApplyResult(false, false, 0, "Source and target directories must differ.");
+        if (string.Equals(fullSource, fullTarget, StringComparison.OrdinalIgnoreCase)
+            || FileOperationHelper.IsSameOrSubPath(fullSource, fullTarget)
+            || FileOperationHelper.IsSameOrSubPath(fullTarget, fullSource))
+        {
+            return new UpdateApplyResult(false, false, 0, "Source and target directories must not overlap.");
+        }
 
         if (!Directory.Exists(fullSource))
             return new UpdateApplyResult(false, false, 0, $"Source directory not found: {fullSource}");
@@ -121,7 +126,8 @@ public static class UpdateApplierService
 
         if (parentPid > 0)
         {
-            WaitForProcessExit(parentPid, waitParentTimeoutMs);
+            if (!WaitForProcessExit(parentPid, waitParentTimeoutMs))
+                return new UpdateApplyResult(false, false, 0, $"Timed out waiting for parent process ({parentPid}) to exit.");
             // Allow WatchdogHost a brief moment to observe graceful exit and release handles.
             Thread.Sleep(250);
         }
@@ -143,8 +149,11 @@ public static class UpdateApplierService
             var fullTargetWithSep = fullTarget + Path.DirectorySeparatorChar;
 
             // 1. Delete obsolete files specified by delta patch (backed up first for atomic rollback).
-            if (!string.IsNullOrWhiteSpace(deleteListPath) && File.Exists(deleteListPath))
+            if (!string.IsNullOrWhiteSpace(deleteListPath))
             {
+                if (!File.Exists(deleteListPath))
+                    throw new FileNotFoundException($"Delta delete list file not found: {deleteListPath}", deleteListPath);
+
                 var lines = File.ReadAllLines(deleteListPath);
                 foreach (var rawLine in lines)
                 {
@@ -195,13 +204,27 @@ public static class UpdateApplierService
                 var targetExe = Path.Combine(fullTarget, "FishZeta.exe");
                 if (File.Exists(targetExe))
                 {
-                    using var relaunched = Process.Start(new ProcessStartInfo
+                    if (IsCurrentProcessElevated())
                     {
-                        FileName = targetExe,
-                        Arguments = $"--wait-pid {Environment.ProcessId}",
-                        WorkingDirectory = fullTarget,
-                        UseShellExecute = false
-                    });
+                        // De-elevate via Explorer so relaunched FishZeta runs at medium integrity (preserving Explorer drag-and-drop / UIPI)
+                        using var relaunched = Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "explorer.exe",
+                            Arguments = $"\"{targetExe}\"",
+                            WorkingDirectory = fullTarget,
+                            UseShellExecute = false
+                        });
+                    }
+                    else
+                    {
+                        using var relaunched = Process.Start(new ProcessStartInfo
+                        {
+                            FileName = targetExe,
+                            Arguments = $"--wait-pid {Environment.ProcessId}",
+                            WorkingDirectory = fullTarget,
+                            UseShellExecute = false
+                        });
+                    }
                 }
             }
 
@@ -211,7 +234,8 @@ public static class UpdateApplierService
         {
             var rolledBack = TryRollback(fullTarget, backupDir, backedUpRelativePaths, newlyAddedRelativePaths, maxCopyAttempts, retryDelayMs);
             LogMessages.LogUpdateApplyFailed(log, ex, fullTarget, rolledBack);
-            TryDeleteDirectory(backupDir);
+            if (rolledBack)
+                TryDeleteDirectory(backupDir);
             return new UpdateApplyResult(false, rolledBack, copiedCount, ex.Message, deletedCount);
         }
     }
@@ -258,16 +282,31 @@ public static class UpdateApplierService
         backedUpList.Add(relPath);
     }
 
-    private static void WaitForProcessExit(int pid, int timeoutMs)
+    private static bool IsCurrentProcessElevated()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var principal = new WindowsPrincipal(identity);
+            return principal.IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool WaitForProcessExit(int pid, int timeoutMs)
     {
         try
         {
             using var proc = Process.GetProcessById(pid);
-            proc.WaitForExit(timeoutMs);
+            return proc.WaitForExit(timeoutMs);
         }
         catch
         {
             // Parent process already exited.
+            return true;
         }
     }
 

@@ -16,10 +16,10 @@ internal static class AtomicFileWriter
             using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 fs.Write(bytes);
-                fs.Flush();
+                fs.Flush(flushToDisk: true);
             }
 
-            File.Move(tempPath, destinationPath, overwrite: true);
+            MoveWithRetry(tempPath, destinationPath);
         }
         catch
         {
@@ -40,15 +40,32 @@ internal static class AtomicFileWriter
             using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 writeAction(fs);
-                fs.Flush();
+                fs.Flush(flushToDisk: true);
             }
 
-            File.Move(tempPath, destinationPath, overwrite: true);
+            MoveWithRetry(tempPath, destinationPath);
         }
         catch
         {
             try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
             throw;
+        }
+    }
+
+    private static void MoveWithRetry(string tempPath, string destinationPath)
+    {
+        const int maxAttempts = 4;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                File.Move(tempPath, destinationPath, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < maxAttempts && (ex is IOException || ex is UnauthorizedAccessException))
+            {
+                Thread.Sleep(25 * attempt);
+            }
         }
     }
 }

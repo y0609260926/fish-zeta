@@ -123,6 +123,8 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         private readonly string _value = value;
         private readonly long _version = version;
 
+        public byte Kind => _kind;
+
         public bool Equals(IconCacheKey other)
             => _kind == other._kind
                && _preferJumbo == other._preferJumbo
@@ -314,10 +316,13 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         EnableDiskThumbnailCache = enableDiskCache;
     }
 
-    private IChangeToken GetGroupToken(CacheGroup group)
+    private IChangeToken? TryGetGroupToken(CacheGroup group)
     {
         lock (_tokenLock)
         {
+            if (_disposed)
+                return null;
+
             var cts = group switch
             {
                 CacheGroup.Virtual => _virtualGroupCts,
@@ -325,6 +330,23 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
                 _ => _iconGroupCts
             };
             return new CancellationChangeToken(cts.Token);
+        }
+    }
+
+    private void SafeCacheSet(object key, object value, MemoryCacheEntryOptions options, CacheGroup group)
+    {
+        var token = TryGetGroupToken(group);
+        if (token is null || _disposed)
+            return;
+
+        try
+        {
+            options.AddExpirationToken(token);
+            _cache.Set(key, value, options);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Ignore shutdown races
         }
     }
 
@@ -668,46 +690,54 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
                     Thread.Sleep(500);
                 }
 
-                if (_disposed || !HasAnyActiveWaiter(_inFlightThumbnails, req.Key))
+                if (_disposed || TryDropIfNoActiveWaiter(_inFlightThumbnails, req.Key))
                     continue;
 
-                var (ticks, fileLength) = GetFileInfoSafe(req.Path, req.KnownLastWriteTicks);
-                var cacheKey = new IconCacheKey(3, req.PreferJumbo, req.Path, ticks);
-
-                if (TryGetCachedThumbnail(req.Path, req.PreferJumbo, ticks, out var cached, out var knownNoThumb))
+                if (req.KnownLastWriteTicks is long knownTicks
+                    && TryGetCachedThumbnail(req.Path, req.PreferJumbo, knownTicks, out var fastCached, out var fastKnownNoThumb))
                 {
-                    resultImg = knownNoThumb ? null : cached;
+                    resultImg = fastKnownNoThumb ? null : fastCached;
                 }
                 else
                 {
-                    string? diskKey = EnableDiskThumbnailCache
-                        ? ThumbnailDiskCache.ComputeCacheKey(DesktopCanvasService.NormalizeKey(req.Path), ticks, fileLength, req.PreferJumbo)
-                        : null;
+                    var (ticks, fileLength, attributes) = GetFileInfoSafe(req.Path, req.KnownLastWriteTicks);
+                    var cacheKey = new IconCacheKey(3, req.PreferJumbo, req.Path, ticks);
 
-                    resultImg = diskKey is not null ? _diskCache.TryLoad(diskKey) : null;
-                    var loadedFromDisk = resultImg is not null;
-
-                    if (resultImg is null)
-                        resultImg = ExtractThumbnailCore(req.Path, req.PreferJumbo);
-
-                    if (resultImg is not null)
+                    if (TryGetCachedThumbnail(req.Path, req.PreferJumbo, ticks, out var cached, out var knownNoThumb))
                     {
-                        _cache.Set(cacheKey, resultImg, new MemoryCacheEntryOptions
-                        {
-                            Size = req.PreferJumbo ? 6 : 2,
-                            SlidingExpiration = TimeSpan.FromMinutes(20)
-                        }.AddExpirationToken(GetGroupToken(CacheGroup.Thumbnail)));
-
-                        if (!loadedFromDisk && diskKey is not null && resultImg is BitmapSource bmp)
-                            EnqueueDiskSave(diskKey, bmp);
+                        resultImg = knownNoThumb ? null : cached;
                     }
                     else
                     {
-                        _cache.Set(cacheKey, NoThumbnailSentinel, new MemoryCacheEntryOptions
+                        string? diskKey = EnableDiskThumbnailCache
+                            ? ThumbnailDiskCache.ComputeCacheKey(DesktopCanvasService.NormalizeKey(req.Path), ticks, fileLength, req.PreferJumbo)
+                            : null;
+
+                        resultImg = diskKey is not null ? _diskCache.TryLoad(diskKey) : null;
+                        var loadedFromDisk = resultImg is not null;
+
+                        if (resultImg is null)
+                            resultImg = ExtractThumbnailCore(req.Path, req.PreferJumbo, attributes);
+
+                        if (resultImg is not null)
                         {
-                            Size = 1,
-                            SlidingExpiration = TimeSpan.FromMinutes(10)
-                        }.AddExpirationToken(GetGroupToken(CacheGroup.Thumbnail)));
+                            SafeCacheSet(cacheKey, resultImg, new MemoryCacheEntryOptions
+                            {
+                                Size = req.PreferJumbo ? 6 : 2,
+                                SlidingExpiration = TimeSpan.FromMinutes(20)
+                            }, CacheGroup.Thumbnail);
+
+                            if (!loadedFromDisk && diskKey is not null && resultImg is BitmapSource bmp)
+                                EnqueueDiskSave(diskKey, bmp);
+                        }
+                        else
+                        {
+                            SafeCacheSet(cacheKey, NoThumbnailSentinel, new MemoryCacheEntryOptions
+                            {
+                                Size = 1,
+                                SlidingExpiration = TimeSpan.FromMinutes(10)
+                            }, CacheGroup.Thumbnail);
+                        }
                     }
                 }
             }
@@ -728,10 +758,14 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         while (!_disposed && _iconQueue.TryTake(out var req) && req is not null)
         {
             ImageSource? img = null;
+            var dropped = false;
             try
             {
-                if (!HasAnyActiveWaiter(_inFlightIcons, req.Key))
+                if (TryDropIfNoActiveWaiter(_inFlightIcons, req.Key))
+                {
+                    dropped = true;
                     continue;
+                }
 
                 img = GetIcon(req.Path, req.PreferJumbo, req.KnownIsDirectory, req.KnownExists);
             }
@@ -741,9 +775,46 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
             }
             finally
             {
-                CompleteCallbacks(_inFlightIcons, req.Key, img);
+                if (!dropped)
+                    CompleteCallbacks(_inFlightIcons, req.Key, img);
             }
         }
+    }
+
+    private static bool TryDropIfNoActiveWaiter(
+        ConcurrentDictionary<IconCacheKey, List<WaiterEntry>> inFlight,
+        IconCacheKey key)
+    {
+        if (!inFlight.TryGetValue(key, out var callbacks))
+            return true;
+
+        WaiterEntry[]? staleSnapshot = null;
+        lock (callbacks)
+        {
+            if (!inFlight.TryGetValue(key, out var current) || !ReferenceEquals(current, callbacks))
+                return true;
+
+            for (var i = 0; i < callbacks.Count; i++)
+            {
+                var pred = callbacks[i].ShouldProcess;
+                if (pred is null || pred())
+                    return false;
+            }
+
+            if (inFlight.TryRemove(new KeyValuePair<IconCacheKey, List<WaiterEntry>>(key, callbacks)))
+                staleSnapshot = callbacks.ToArray();
+        }
+
+        if (staleSnapshot is not null)
+        {
+            foreach (var entry in staleSnapshot)
+            {
+                try { entry.Callback(null); } catch { }
+            }
+            return true;
+        }
+
+        return false;
     }
 
     private static void CompleteCallbacks(
@@ -765,18 +836,18 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         }
     }
 
-    private static (long Ticks, long Length) GetFileInfoSafe(string path, long? knownTicks)
+    private static (long Ticks, long Length, FileAttributes? Attributes) GetFileInfoSafe(string path, long? knownTicks)
     {
         try
         {
             var fi = new FileInfo(path);
             if (!fi.Exists)
-                return (knownTicks ?? 0, 0);
-            return (knownTicks ?? fi.LastWriteTimeUtc.Ticks, fi.Length);
+                return (knownTicks ?? 0, 0, null);
+            return (knownTicks ?? fi.LastWriteTimeUtc.Ticks, fi.Length, fi.Attributes);
         }
         catch
         {
-            return (knownTicks ?? 0, 0);
+            return (knownTicks ?? 0, 0, null);
         }
     }
 
@@ -795,10 +866,17 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         }
     }
 
-    private ImageSource? ExtractThumbnailCore(string path, bool preferJumbo)
+    private ImageSource? ExtractThumbnailCore(string path, bool preferJumbo, FileAttributes? knownAttributes = null)
     {
-        if (IsCloudPlaceholderFile(path))
+        if (knownAttributes is FileAttributes attrs)
+        {
+            if (((uint)attrs & CloudPlaceholderMask) != 0)
+                return null;
+        }
+        else if (IsCloudPlaceholderFile(path))
+        {
             return null;
+        }
 
         IShellItemImageFactory? factory = null;
         HBITMAP hBitmap = default;
@@ -820,7 +898,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
             var size = preferJumbo ? 256 : 96;
             factory.GetImage(
                 new SIZE { cx = size, cy = size },
-                SIIGBF.SIIGBF_THUMBNAILONLY | SIIGBF.SIIGBF_BIGGERSIZEOK,
+                SIIGBF.SIIGBF_THUMBNAILONLY | SIIGBF.SIIGBF_RESIZETOFIT,
                 &hBitmap);
 
             if (hBitmap.IsNull)
@@ -864,24 +942,35 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         var isDir = knownIsDirectory ?? Directory.Exists(path);
         var exists = knownExists ?? (isDir || File.Exists(path));
         var cacheKey = BuildFileIconCacheKey(path, preferJumbo, isDir, exists);
+        var includeOverlay = cacheKey.Kind == 1;
 
         return GetOrAddCached(cacheKey, preferJumbo, CacheGroup.Icon, () =>
-            ExtractHighResIcon(path, isDir, exists, preferJumbo));
+            ExtractHighResIcon(path, isDir, exists, preferJumbo, includeOverlay));
     }
 
     private ImageSource? GetOrAddCached(IconCacheKey key, bool preferJumbo, CacheGroup group, Func<ImageSource?> factory)
     {
-        if (_cache.TryGetValue(key, out ImageSource? cached))
-            return cached;
+        if (_disposed)
+            return null;
+
+        try
+        {
+            if (_cache.TryGetValue(key, out ImageSource? cached))
+                return cached;
+        }
+        catch (ObjectDisposedException)
+        {
+            return null;
+        }
 
         var created = factory();
         if (created is not null)
         {
-            _cache.Set(key, created, new MemoryCacheEntryOptions
+            SafeCacheSet(key, created, new MemoryCacheEntryOptions
             {
                 Size = preferJumbo ? 4 : 1,
                 SlidingExpiration = TimeSpan.FromMinutes(30)
-            }.AddExpirationToken(GetGroupToken(group)));
+            }, group);
         }
         return created;
     }
@@ -1038,7 +1127,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         }
     }
 
-    private static ImageSource? ExtractHighResIcon(string path, bool isDirectory, bool exists, bool preferJumbo)
+    private static ImageSource? ExtractHighResIcon(string path, bool isDirectory, bool exists, bool preferJumbo, bool includeOverlay = false)
     {
         var attributes = isDirectory
             ? FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_DIRECTORY
@@ -1046,9 +1135,15 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
 
         var indexFlags = SHGFI_FLAGS.SHGFI_SYSICONINDEX;
         if (exists)
-            indexFlags |= SHGFI_FLAGS.SHGFI_ICON | SHGFI_FLAGS.SHGFI_OVERLAYINDEX;
+        {
+            indexFlags |= SHGFI_FLAGS.SHGFI_ICON;
+            if (includeOverlay)
+                indexFlags |= SHGFI_FLAGS.SHGFI_OVERLAYINDEX;
+        }
         else
+        {
             indexFlags |= SHGFI_FLAGS.SHGFI_USEFILEATTRIBUTES;
+        }
 
         SHFILEINFOW shfi = default;
         nuint res;
@@ -1062,7 +1157,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
             if (res != 0 && shfi.iIcon >= 0)
             {
                 var iconIndex = shfi.iIcon & 0x00FFFFFF;
-                var overlayIndex = exists ? ((shfi.iIcon >> 24) & 0xFF) : 0;
+                var overlayIndex = (exists && includeOverlay) ? ((shfi.iIcon >> 24) & 0xFF) : 0;
                 var requestedList = preferJumbo ? (int)PInvoke.SHIL_JUMBO : (int)PInvoke.SHIL_EXTRALARGE;
                 var highRes = TryExtractFromImageList(iconIndex, overlayIndex, requestedList);
                 if (highRes is not null)
@@ -1075,6 +1170,9 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
                         return highRes;
                 }
             }
+
+            if (shfi.hIcon != HICON.Null)
+                return CreateFrozenBitmap(shfi.hIcon);
         }
         finally
         {
@@ -1176,6 +1274,9 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
 
         lock (_tokenLock)
         {
+            try { _iconGroupCts.Cancel(); } catch { }
+            try { _thumbnailGroupCts.Cancel(); } catch { }
+            try { _virtualGroupCts.Cancel(); } catch { }
             try { _iconGroupCts.Dispose(); } catch { }
             try { _thumbnailGroupCts.Dispose(); } catch { }
             try { _virtualGroupCts.Dispose(); } catch { }

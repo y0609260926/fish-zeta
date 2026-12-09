@@ -32,11 +32,31 @@ public sealed class ThemeService : IDisposable
     private bool _disposed;
     private bool _isLightTheme;
     private bool _isTaskbarLight;
+    private Models.ThemePreference _preference = Models.ThemePreference.System;
     private MediaColor _accentColor = MediaColor.FromRgb(0, 120, 212);
     private ResourceDictionary? _activePaletteDict;
 
-    public bool IsLightTheme => _initialized ? _isLightTheme : ReadSystemAppsUseLightTheme();
+    public bool IsLightTheme => _initialized ? _isLightTheme : ResolveIsLightTheme(ReadSystemAppsUseLightTheme());
     public bool IsTaskbarLight => _initialized ? _isTaskbarLight : ReadSystemTaskbarUsesLightTheme();
+    public Models.ThemePreference Preference => _preference;
+
+    public void SetPreference(Models.ThemePreference preference)
+    {
+        if (!Enum.IsDefined(preference))
+            preference = Models.ThemePreference.System;
+        if (_preference == preference && _initialized)
+            return;
+        _preference = preference;
+        if (_initialized)
+            ApplySystemTheme(force: false);
+    }
+
+    private bool ResolveIsLightTheme(bool systemAppsLight) => _preference switch
+    {
+        Models.ThemePreference.Light => true,
+        Models.ThemePreference.Dark => false,
+        _ => systemAppsLight
+    };
 
     public event EventHandler? ThemeChanged;
 
@@ -65,13 +85,15 @@ public sealed class ThemeService : IDisposable
 
     public void ApplySystemTheme(bool force = false)
     {
-        var isLight = ReadSystemAppsUseLightTheme();
-        var isTaskbarLight = ReadSystemTaskbarUsesLightTheme();
+        var (sysAppsLight, isTaskbarLight) = ReadSystemPersonalizeFlags();
+        var isLight = ResolveIsLightTheme(sysAppsLight);
         var accent = ReadSystemAccentColor();
 
         if (!force && isLight == _isLightTheme && isTaskbarLight == _isTaskbarLight && accent == _accentColor)
             return;
 
+        var modeChanged = force || isLight != _isLightTheme;
+        var taskbarChanged = isTaskbarLight != _isTaskbarLight;
         _isLightTheme = isLight;
         _isTaskbarLight = isTaskbarLight;
         _accentColor = accent;
@@ -80,27 +102,41 @@ public sealed class ThemeService : IDisposable
         if (app is null)
             return;
 
-        var crossFade = force ? ThemeCrossFade.Session.Empty : ThemeCrossFade.CaptureVisibleWindows(app);
+        // Fast path: accent-only or taskbar-only change does not need full palette reload or screenshot crossfade
+        if (!modeChanged)
+        {
+            ApplyAccentResources(app.Resources, accent, isLight);
+            if (taskbarChanged)
+                ThemeChanged?.Invoke(this, EventArgs.Empty);
+            return;
+        }
 
+        var crossFade = force ? ThemeCrossFade.Session.Empty : ThemeCrossFade.CaptureVisibleWindows(app);
         try
         {
-            app.ThemeMode = isLight ? ThemeMode.Light : ThemeMode.Dark;
+            try
+            {
+                app.ThemeMode = isLight ? ThemeMode.Light : ThemeMode.Dark;
+            }
+            catch
+            {
+                // Fallback gracefully if OS/WPF rejects ThemeMode change
+            }
+
+            SwapPaletteDictionary(app, isLight);
+            ApplyAccentResources(app.Resources, accent, isLight);
+
+            foreach (Window win in app.Windows)
+            {
+                DesktopHostHelper.RefreshWindowTheme(win, isLight);
+            }
+
+            ThemeChanged?.Invoke(this, EventArgs.Empty);
         }
-        catch
+        finally
         {
-            // Fallback gracefully if OS/WPF rejects ThemeMode change
+            crossFade.PlayAndRelease(durationMs: 200);
         }
-
-        SwapPaletteDictionary(app, isLight);
-        ApplyAccentResources(app.Resources, accent, isLight);
-
-        foreach (Window win in app.Windows)
-        {
-            DesktopHostHelper.RefreshWindowTheme(win, isLight);
-        }
-
-        ThemeChanged?.Invoke(this, EventArgs.Empty);
-        crossFade.PlayAndRelease(durationMs: 200);
     }
 
     private void SwapPaletteDictionary(System.Windows.Application app, bool isLight)
@@ -178,37 +214,26 @@ public sealed class ThemeService : IDisposable
         });
     }
 
-    public static bool ReadSystemAppsUseLightTheme()
+    private static (bool AppsLight, bool TaskbarLight) ReadSystemPersonalizeFlags()
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(PersonalizeRegPath);
-            if (key?.GetValue("AppsUseLightTheme") is int value)
-                return value != 0;
+            var apps = key?.GetValue("AppsUseLightTheme") is int a && a != 0;
+            var sys = key?.GetValue("SystemUsesLightTheme") is int s && s != 0;
+            return (apps, sys);
         }
         catch
         {
-            // Fallback to Dark
+            return (false, false);
         }
-
-        return false;
     }
+
+    public static bool ReadSystemAppsUseLightTheme()
+        => ReadSystemPersonalizeFlags().AppsLight;
 
     public static bool ReadSystemTaskbarUsesLightTheme()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(PersonalizeRegPath);
-            if (key?.GetValue("SystemUsesLightTheme") is int value)
-                return value != 0;
-        }
-        catch
-        {
-            // Fallback to Dark
-        }
-
-        return false;
-    }
+        => ReadSystemPersonalizeFlags().TaskbarLight;
 
     public static MediaColor ReadSystemAccentColor()
     {

@@ -293,8 +293,11 @@ public sealed class UpdateService : IUpdateService, IDisposable
         if (!await _operationGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         {
             var existing = CurrentState;
+            var status = existing.Stage is UpdateStage.UpdateAvailable or UpdateStage.ReadyToInstall
+                ? UpdateCheckStatus.UpdateAvailable
+                : (existing.Stage == UpdateStage.UpToDate ? UpdateCheckStatus.UpToDate : UpdateCheckStatus.Skipped);
             return new UpdateCheckResult(
-                existing.LatestManifest is not null ? UpdateCheckStatus.UpdateAvailable : UpdateCheckStatus.Skipped,
+                status,
                 CurrentVersion,
                 existing.LatestManifest);
         }
@@ -319,9 +322,29 @@ public sealed class UpdateService : IUpdateService, IDisposable
 
             response.EnsureSuccessStatusCode();
 
-            await using var stream = await response.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false);
+            var finalRequestUri = response.RequestMessage?.RequestUri?.ToString();
+            if (!string.IsNullOrEmpty(finalRequestUri) && !IsAllowedUpdateUri(finalRequestUri, out _))
+                throw new InvalidDataException($"Redirected to disallowed update URI: {finalRequestUri}");
+
+            const int maxManifestBytes = 1024 * 1024;
+            if (response.Content.Headers.ContentLength is long contentLen && contentLen > maxManifestBytes)
+                throw new InvalidDataException($"Manifest exceeds maximum allowed size ({maxManifestBytes} bytes).");
+
+            await using var rawStream = await response.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false);
+            using var ms = new MemoryStream();
+            var readBuf = new byte[8192];
+            while (true)
+            {
+                var n = await rawStream.ReadAsync(readBuf, timeoutCts.Token).ConfigureAwait(false);
+                if (n <= 0)
+                    break;
+                if (ms.Length + n > maxManifestBytes)
+                    throw new InvalidDataException($"Manifest exceeds maximum allowed size ({maxManifestBytes} bytes).");
+                await ms.WriteAsync(readBuf.AsMemory(0, n), timeoutCts.Token).ConfigureAwait(false);
+            }
+            ms.Position = 0;
             var manifest = await JsonSerializer
-                .DeserializeAsync(stream, FishZetaJsonContext.Default.UpdateManifest, timeoutCts.Token)
+                .DeserializeAsync(ms, FishZetaJsonContext.Default.UpdateManifest, timeoutCts.Token)
                 .ConfigureAwait(false);
 
             if (!ValidateManifest(manifest, out var validationError) || manifest is null)
@@ -376,8 +399,8 @@ public sealed class UpdateService : IUpdateService, IDisposable
             var errMsg = string.Format(Strings.Update_ErrorCheckFailedFormat, ex.Message);
             if (isManual)
                 SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, ErrorMessage: errMsg));
-            else
-                SetState(new UpdateStateSnapshot(UpdateStage.Idle, CurrentVersion));
+            else if (CurrentState.Stage == UpdateStage.Checking)
+                SetState(CurrentState with { Stage = CurrentState.PreparedUpdate is not null ? UpdateStage.ReadyToInstall : (CurrentState.LatestManifest is not null ? UpdateStage.UpdateAvailable : UpdateStage.Idle) });
 
             return new UpdateCheckResult(UpdateCheckStatus.Error, CurrentVersion, ErrorMessage: errMsg);
         }
@@ -599,8 +622,13 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 .ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
 
+            var finalDownloadUri = response.RequestMessage?.RequestUri?.ToString();
+            if (!string.IsNullOrEmpty(finalDownloadUri) && !IsAllowedUpdateUri(finalDownloadUri, out _))
+                throw new InvalidDataException($"Redirected to disallowed download URI: {finalDownloadUri}");
+
             var totalBytes = response.Content.Headers.ContentLength ?? expectedSizeBytes;
             long received = 0;
+            using var incrementalHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
 
             await using (var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
             await using (var fileStream = new FileStream(tempDownloadPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
@@ -614,11 +642,12 @@ public sealed class UpdateService : IUpdateService, IDisposable
                     if (bytesRead <= 0)
                         break;
 
+                    incrementalHash.AppendData(buffer, 0, bytesRead);
                     await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
                     received += bytesRead;
 
                     var nowTick = Environment.TickCount64;
-                    if (nowTick - lastReportTick >= 80 || (totalBytes > 0 && received >= totalBytes))
+                    if (nowTick - lastReportTick >= 150 || (totalBytes > 0 && received >= totalBytes))
                     {
                         lastReportTick = nowTick;
                         var dlProgress = new UpdateDownloadProgress(received, totalBytes);
@@ -641,7 +670,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 LatestManifest: manifest,
                 Progress: finalProgress));
 
-            var actualSha256 = await ComputeSha256HexAsync(tempDownloadPath, cancellationToken).ConfigureAwait(false);
+            var actualSha256 = Convert.ToHexStringLower(incrementalHash.GetHashAndReset());
             if (!string.Equals(actualSha256, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 LogMessages.LogUpdateHashMismatch(_logger, safeAssetName, expectedSha256.Trim(), actualSha256);
@@ -720,8 +749,8 @@ public sealed class UpdateService : IUpdateService, IDisposable
             return false;
         }
 
-        var targetDir = _appBaseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var sourceDir = prepared.StagingDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var targetDir = TrimNonRootTrailingSlash(_appBaseDir);
+        var sourceDir = TrimNonRootTrailingSlash(prepared.StagingDirectory);
         var workingDir = Path.GetDirectoryName(prepared.UpdaterExecutablePath) ?? sourceDir;
         var needsElevation = !CanWriteToDirectory(targetDir);
 
@@ -772,7 +801,10 @@ public sealed class UpdateService : IUpdateService, IDisposable
 
     public void CleanupOldUpdateArtifacts()
     {
-        if (!Directory.Exists(_updatesRootDir))
+        if (_disposed || !Directory.Exists(_updatesRootDir))
+            return;
+
+        if (!_operationGate.Wait(0))
             return;
 
         try
@@ -803,12 +835,16 @@ public sealed class UpdateService : IUpdateService, IDisposable
         {
             // Best-effort cleanup
         }
+        finally
+        {
+            _operationGate.Release();
+        }
     }
 
     private const int MaxZipEntries = 4096;
     private const long MaxZipUncompressedBytes = 512L * 1024 * 1024;
 
-    internal static void ExtractZipSafely(string zipPath, string destinationDirectory)
+    internal static void ExtractZipSafely(string zipPath, string destinationDirectory, long maxTotalBytes = MaxZipUncompressedBytes)
     {
         Directory.CreateDirectory(destinationDirectory);
         var fullDestRoot = Path.GetFullPath(destinationDirectory);
@@ -820,6 +856,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
             throw new InvalidDataException($"Archive exceeds maximum entry count ({MaxZipEntries}).");
 
         long totalUncompressed = 0;
+        var buffer = new byte[81920];
         foreach (var entry in archive.Entries)
         {
             if (string.IsNullOrEmpty(entry.FullName))
@@ -835,15 +872,24 @@ public sealed class UpdateService : IUpdateService, IDisposable
                 continue;
             }
 
-            totalUncompressed += entry.Length;
-            if (totalUncompressed > MaxZipUncompressedBytes)
-                throw new InvalidDataException($"Archive uncompressed size exceeds limit ({MaxZipUncompressedBytes} bytes).");
+            // Reject obviously oversized declared length early, and enforce actual streamed bytes below (Zip-Bomb protection)
+            if (entry.Length > maxTotalBytes || totalUncompressed + entry.Length > maxTotalBytes)
+                throw new InvalidDataException($"Archive uncompressed size exceeds limit ({maxTotalBytes} bytes).");
 
             var entryDir = Path.GetDirectoryName(destinationPath);
             if (!string.IsNullOrEmpty(entryDir))
                 Directory.CreateDirectory(entryDir);
 
-            entry.ExtractToFile(destinationPath, overwrite: true);
+            using var entryStream = entry.Open();
+            using var destStream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            int bytesRead;
+            while ((bytesRead = entryStream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                totalUncompressed += bytesRead;
+                if (totalUncompressed > maxTotalBytes)
+                    throw new InvalidDataException($"Archive uncompressed size exceeds limit ({maxTotalBytes} bytes).");
+                destStream.Write(buffer, 0, bytesRead);
+            }
         }
     }
 
@@ -915,11 +961,23 @@ public sealed class UpdateService : IUpdateService, IDisposable
         return client;
     }
 
-    private static string SanitizeFileName(string name)
+    private static string TrimNonRootTrailingSlash(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(full);
+        return string.Equals(full, root, StringComparison.OrdinalIgnoreCase)
+            ? full
+            : full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    }
+
+    internal static string SanitizeFileName(string name)
     {
         var invalid = Path.GetInvalidFileNameChars();
         var chars = name.Trim().Select(c => invalid.Contains(c) ? '_' : c).ToArray();
-        return chars.Length == 0 ? "update.zip" : new string(chars);
+        var cleaned = new string(chars).Trim().Trim('.');
+        if (string.IsNullOrWhiteSpace(cleaned) || cleaned is "." or "..")
+            return "update.zip";
+        return cleaned;
     }
 
     private void SetState(UpdateStateSnapshot snapshot)
@@ -965,5 +1023,6 @@ public sealed class UpdateService : IUpdateService, IDisposable
         _disposed = true;
         if (_ownsHttpClient)
             _httpClient.Dispose();
+        try { _operationGate.Dispose(); } catch { }
     }
 }

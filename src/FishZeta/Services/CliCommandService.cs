@@ -83,8 +83,41 @@ public static class CliCommandService
         AddSimpleRemoteCommand(root, "lock", Strings.Cli_LockDescription, cmd => outcome = new CliParseOutcome(CliMode.RemoteCommand, RemoteCommand: cmd));
         AddSimpleRemoteCommand(root, "next-page", Strings.Cli_NextPageDescription, cmd => outcome = new CliParseOutcome(CliMode.RemoteCommand, RemoteCommand: cmd));
         AddSimpleRemoteCommand(root, "prev-page", Strings.Cli_PrevPageDescription, cmd => outcome = new CliParseOutcome(CliMode.RemoteCommand, RemoteCommand: cmd));
+        AddSimpleRemoteCommand(root, "peek", "Toggle edge-docked / peek fences above active windows", cmd => outcome = new CliParseOutcome(CliMode.RemoteCommand, RemoteCommand: cmd));
+        AddSimpleRemoteCommand(root, "status", "Query running FishZeta status as JSON", cmd => outcome = new CliParseOutcome(CliMode.RemoteCommand, RemoteCommand: cmd));
+        AddSimpleRemoteCommand(root, "list-fences", "List active fences", cmd => outcome = new CliParseOutcome(CliMode.RemoteCommand, RemoteCommand: cmd));
         AddSimpleRemoteCommand(root, "undo", Strings.Cli_UndoDescription, cmd => outcome = new CliParseOutcome(CliMode.RemoteCommand, RemoteCommand: cmd));
         AddSimpleRemoteCommand(root, "redo", Strings.Cli_RedoDescription, cmd => outcome = new CliParseOutcome(CliMode.RemoteCommand, RemoteCommand: cmd));
+
+        var goPageCmd = new Command("go-page", "Switch directly to a 1-based desktop page number");
+        var pageArg = new Argument<int>("page") { Description = "1-based page number (1-9)" };
+        goPageCmd.Add(pageArg);
+        goPageCmd.SetAction(pr =>
+        {
+            outcome = new CliParseOutcome(CliMode.RemoteCommand, RemoteCommand: "go-page", RemoteArg: pr.GetValue(pageArg).ToString());
+            return 0;
+        });
+        root.Add(goPageCmd);
+
+        var focusCmd = new Command("focus", "Focus and highlight a fence by title");
+        var focusArg = new Argument<string>("title") { Description = "Fence title" };
+        focusCmd.Add(focusArg);
+        focusCmd.SetAction(pr =>
+        {
+            outcome = new CliParseOutcome(CliMode.RemoteCommand, RemoteCommand: "focus", RemoteArg: pr.GetValue(focusArg));
+            return 0;
+        });
+        root.Add(focusCmd);
+
+        var restoreBackupCmd = new Command("restore-backup", "Restore a layout backup by name or filename");
+        var backupTargetArg = new Argument<string>("name") { Description = "Backup name or filename" };
+        restoreBackupCmd.Add(backupTargetArg);
+        restoreBackupCmd.SetAction(pr =>
+        {
+            outcome = new CliParseOutcome(CliMode.RemoteCommand, RemoteCommand: "restore-backup", RemoteArg: pr.GetValue(backupTargetArg));
+            return 0;
+        });
+        root.Add(restoreBackupCmd);
 
         var restoreCmd = new Command("restore", Strings.Cli_RestoreDescription);
         restoreCmd.SetAction(_ =>

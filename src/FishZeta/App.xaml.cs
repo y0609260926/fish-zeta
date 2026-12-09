@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using CommunityToolkit.Mvvm.Messaging;
 using FishZeta.Interop;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Toolkit.Uwp.Notifications;
 using Microsoft.Win32;
+using Windows.Win32;
 
 namespace FishZeta;
 
@@ -36,17 +38,24 @@ public partial class App : System.Windows.Application
         try { isToastActivated = ToastNotificationManagerCompat.WasCurrentProcessToastActivated(); } catch { }
 
         var filteredArgs = StripAndWaitForParentPid(e.Args);
+        var consoleAttached = filteredArgs.Length > 0 && TryAttachParentConsole();
         var outcome = CliCommandService.Parse(filteredArgs);
         switch (outcome.Mode)
         {
             case CliMode.Restore:
                 _auxiliaryLoggerProvider = new FileLoggerProvider();
-                CrashRecoveryService.RunStandaloneRestore(logger: _auxiliaryLoggerProvider.CreateLogger("CrashRecovery"));
+                var restored = CrashRecoveryService.RunStandaloneRestore(logger: _auxiliaryLoggerProvider.CreateLogger("CrashRecovery"));
                 _auxiliaryLoggerProvider.Flush();
+                if (consoleAttached)
+                {
+                    Console.WriteLine(restored ? "Desktop icons restored." : "No parked desktop icons to restore.");
+                    DetachConsoleIfNeeded(consoleAttached);
+                }
                 Shutdown(0);
                 return;
 
             case CliMode.Watchdog:
+                DetachConsoleIfNeeded(consoleAttached);
                 _auxiliaryLoggerProvider = new FileLoggerProvider();
                 CrashRecoveryService.RunWatchdogLoop(
                     outcome.ParentPid,
@@ -62,14 +71,26 @@ public partial class App : System.Windows.Application
 
             case CliMode.RemoteCommand:
                 var remoteResponse = SingleInstanceIpcService.TrySendCommand(outcome.RemoteCommand!, outcome.RemoteArg);
+                if (consoleAttached)
+                {
+                    if (remoteResponse is null)
+                        Console.Error.WriteLine("FishZeta is not running or did not respond.");
+                    else if (remoteResponse.Ok)
+                        Console.WriteLine(remoteResponse.Message);
+                    else
+                        Console.Error.WriteLine(remoteResponse.Message);
+                    DetachConsoleIfNeeded(consoleAttached);
+                }
                 Shutdown(remoteResponse?.Ok == true ? 0 : 1);
                 return;
 
             case CliMode.HelpOrError:
+                DetachConsoleIfNeeded(consoleAttached);
                 Shutdown(outcome.ExitCode);
                 return;
 
             case CliMode.ApplyUpdate:
+                DetachConsoleIfNeeded(consoleAttached);
                 _auxiliaryLoggerProvider = new FileLoggerProvider();
                 var applyResult = UpdateApplierService.Run(
                     outcome.ParentPid,
@@ -83,6 +104,8 @@ public partial class App : System.Windows.Application
                 Shutdown(applyResult.Success ? 0 : 1);
                 return;
         }
+
+        DetachConsoleIfNeeded(consoleAttached);
 
         _singleInstanceMutex = new Mutex(initiallyOwned: true, "FishZeta_SingleInstance_Mutex_v1", out var createdNew);
         if (!createdNew)
@@ -105,10 +128,13 @@ public partial class App : System.Windows.Application
         _serviceProvider = ConfigureServices();
         _fileLoggerProvider = _serviceProvider.GetRequiredService<FileLoggerProvider>();
         _logger = _serviceProvider.GetRequiredService<ILogger<App>>();
-        _themeService = _serviceProvider.GetRequiredService<ThemeService>();
-        _themeService.Initialize();
-        _startupSplash = StartupSplashHost.Start(Resources);
         _fenceManager = _serviceProvider.GetRequiredService<FenceManager>();
+        ApplyLanguagePreference(_fenceManager.Config.Language);
+        _themeService = _serviceProvider.GetRequiredService<ThemeService>();
+        _themeService.SetPreference(_fenceManager.Config.ThemePreference);
+        _themeService.Initialize();
+        if (_fenceManager.Config.ShowStartupSplash)
+            _startupSplash = StartupSplashHost.Start(Resources);
 
         ShellIconService.BindInstance(_serviceProvider.GetRequiredService<IShellIconService>());
 
@@ -130,7 +156,21 @@ public partial class App : System.Windows.Application
         _trayService = _serviceProvider.GetRequiredService<TrayIconService>();
 
         _ipcService = _serviceProvider.GetRequiredService<SingleInstanceIpcService>();
-        _ipcService.StartServer(req => Dispatcher.Invoke(() => _fenceManager.ExecuteIpcCommand(req)));
+        _ipcService.StartServer(req =>
+        {
+            try
+            {
+                return Dispatcher.Invoke(
+                    () => _fenceManager.ExecuteIpcCommand(req),
+                    System.Windows.Threading.DispatcherPriority.Normal,
+                    CancellationToken.None,
+                    TimeSpan.FromSeconds(4));
+            }
+            catch (TimeoutException)
+            {
+                return new Models.IpcCommandResponse(false, "UI thread timed out handling IPC command.");
+            }
+        });
 
         _startupSplash?.SignalStartupReady();
     }
@@ -179,6 +219,8 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IRuleMatcher, FolderRuleMatcher>();
         services.AddSingleton<IRuleMatcher, PatternRuleMatcher>();
         services.AddSingleton<IRuleMatcher, ExtensionRuleMatcher>();
+        services.AddSingleton<IRuleMatcher, ShortcutTargetRuleMatcher>();
+        services.AddSingleton<IRuleMatcher, FileMetadataRuleMatcher>();
         services.AddSingleton<IRuleMatcher, FallbackRuleMatcher>();
 
         services.AddSingleton<FenceManager>();
@@ -193,6 +235,46 @@ public partial class App : System.Windows.Application
             ValidateScopes = true,
             ValidateOnBuild = true
         });
+    }
+
+    internal static void ApplyLanguagePreference(string? languageCode)
+    {
+        try
+        {
+            var culture = string.IsNullOrWhiteSpace(languageCode)
+                ? CultureInfo.InstalledUICulture
+                : CultureInfo.GetCultureInfo(languageCode.Trim());
+            CultureInfo.DefaultThreadCurrentUICulture = culture;
+            CultureInfo.DefaultThreadCurrentCulture = culture;
+            Thread.CurrentThread.CurrentUICulture = culture;
+            Thread.CurrentThread.CurrentCulture = culture;
+            Strings.Culture = culture;
+        }
+        catch
+        {
+            // Keep system default culture on invalid code
+        }
+    }
+
+    private static bool TryAttachParentConsole()
+    {
+        try
+        {
+            return PInvoke.AttachConsole(unchecked((uint)-1));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void DetachConsoleIfNeeded(bool attached)
+    {
+        if (!attached)
+            return;
+
+        try { Console.Out.Flush(); Console.Error.Flush(); } catch { }
+        try { PInvoke.FreeConsole(); } catch { }
     }
 
     private static string[] StripAndWaitForParentPid(string[] args)

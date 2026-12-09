@@ -157,25 +157,8 @@ public static class FluentMotion
         RoutedEventHandler? onUnloaded = null;
         EventHandler? onRender = null;
 
-        onUnloaded = (_, _) =>
+        void RestoreStaticPose()
         {
-            if (pending.Generation == generation)
-                pending.Cancel(fe);
-        };
-
-        onRender = (_, _) =>
-        {
-            if (pending.Generation != generation)
-                return;
-
-            pending.Cancel(fe);
-            if (!fe.IsLoaded)
-            {
-                fe.Opacity = 1.0;
-                return;
-            }
-
-            // Reset local static values before FillBehavior.Stop animation takes over cleanly.
             fe.Opacity = 1.0;
             if (Math.Abs(offsetX) > 0.01 || Math.Abs(offsetY) > 0.01)
             {
@@ -185,6 +168,26 @@ public static class FluentMotion
                 if (Math.Abs(offsetY) > 0.01)
                     tt.Y = 0.0;
             }
+        }
+
+        onUnloaded = (_, _) =>
+        {
+            if (pending.Generation == generation)
+            {
+                pending.Cancel(fe);
+                RestoreStaticPose();
+            }
+        };
+
+        onRender = (_, _) =>
+        {
+            if (pending.Generation != generation)
+                return;
+
+            pending.Cancel(fe);
+            RestoreStaticPose();
+            if (!fe.IsLoaded)
+                return;
 
             RunEntrance(fe, fromOpacity, offsetX, offsetY, durationMs);
         };

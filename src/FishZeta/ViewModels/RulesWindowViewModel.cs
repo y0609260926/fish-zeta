@@ -15,10 +15,17 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     private readonly bool _initialRunAtStartup;
 
     public BatchObservableCollection<AutoRuleModel> Rules { get; }
+    public BatchObservableCollection<AppFocusRuleModel> AppFocusRules { get; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DeleteRuleCommand))]
+    [NotifyCanExecuteChangedFor(nameof(MoveRuleUpCommand))]
+    [NotifyCanExecuteChangedFor(nameof(MoveRuleDownCommand))]
     private AutoRuleModel? _selectedRule;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(DeleteFocusRuleCommand))]
+    private AppFocusRuleModel? _selectedFocusRule;
 
     [ObservableProperty]
     private bool _hideFencedNativeIcons;
@@ -28,6 +35,9 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
 
     [ObservableProperty]
     private bool _showSystemDesktopIcons;
+
+    [ObservableProperty]
+    private bool _showDesktopCanvasIcons;
 
     [ObservableProperty]
     private bool _autoOrganizeEnabled;
@@ -57,7 +67,22 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     private bool _autoHideOnFocusApp;
 
     [ObservableProperty]
+    private bool _showStartupSplash;
+
+    [ObservableProperty]
+    private bool _enableQuickLookIntegration;
+
+    [ObservableProperty]
     private int _desktopRightClickModeIndex;
+
+    [ObservableProperty]
+    private int _themePreferenceIndex;
+
+    [ObservableProperty]
+    private int _languageIndex;
+
+    [ObservableProperty]
+    private string _backupMaxRetentionText = "30";
 
     [ObservableProperty]
     [NotifyDataErrorInfo]
@@ -89,6 +114,21 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     [CustomValidation(typeof(RulesWindowViewModel), nameof(ValidateHotkey))]
     private string _toggleLockHotkey = "Alt+Shift+L";
 
+    [ObservableProperty]
+    [NotifyDataErrorInfo]
+    [CustomValidation(typeof(RulesWindowViewModel), nameof(ValidateHotkey))]
+    private string _nextPageHotkey = "Alt+Shift+Right";
+
+    [ObservableProperty]
+    [NotifyDataErrorInfo]
+    [CustomValidation(typeof(RulesWindowViewModel), nameof(ValidateHotkey))]
+    private string _prevPageHotkey = "Alt+Shift+Left";
+
+    [ObservableProperty]
+    [NotifyDataErrorInfo]
+    [CustomValidation(typeof(RulesWindowViewModel), nameof(ValidateHotkey))]
+    private string _peekFencesHotkey = "Alt+Shift+P";
+
     public RulesWindowViewModel(AppConfig config, Action<IReadOnlyList<AutoRuleModel>> onOrganizeNow)
     {
         _config = config;
@@ -96,13 +136,19 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
 
         Rules = [];
         Rules.AddRange(
-            config.Rules.Select(r => new AutoRuleModel
+            config.Rules.OrderBy(r => r.Priority).Select(r => new AutoRuleModel
             {
                 Id = r.Id,
                 Name = r.Name,
                 TargetFenceTitle = r.TargetFenceTitle,
                 Extensions = r.Extensions,
                 NamePattern = r.NamePattern,
+                ShortcutTargetPattern = r.ShortcutTargetPattern,
+                MinSizeBytes = r.MinSizeBytes,
+                MaxSizeBytes = r.MaxSizeBytes,
+                MinAgeDays = r.MinAgeDays,
+                MaxAgeDays = r.MaxAgeDays,
+                MatchAllConditions = r.MatchAllConditions,
                 MatchFolders = r.MatchFolders,
                 MatchAllFallback = r.MatchAllFallback,
                 IsExclude = r.IsExclude,
@@ -110,9 +156,21 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
                 Priority = r.Priority
             }));
 
+        AppFocusRules = [];
+        AppFocusRules.AddRange(
+            (config.AppFocusRules ?? []).Select(r => new AppFocusRuleModel
+            {
+                Id = r.Id,
+                ProcessName = r.ProcessName,
+                HideAllFences = r.HideAllFences,
+                HighlightFenceTitle = r.HighlightFenceTitle,
+                Enabled = r.Enabled
+            }));
+
         _hideFencedNativeIcons = config.HideFencedNativeIcons;
         _takeOverDesktopIcons = config.TakeOverDesktopIcons;
         _showSystemDesktopIcons = config.ShowSystemDesktopIcons;
+        _showDesktopCanvasIcons = config.ShowDesktopCanvasIcons;
         _autoOrganizeEnabled = config.AutoOrganizeEnabled;
         _doubleClickDesktopToHide = config.DoubleClickDesktopToHide;
         _initialRunAtStartup = StartupService.IsEnabled();
@@ -123,6 +181,16 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
         _enableDiskThumbnailCache = config.EnableDiskThumbnailCache;
         _enableMonitorProfiles = config.EnableMonitorProfiles;
         _autoHideOnFocusApp = config.AutoHideOnFocusApp;
+        _showStartupSplash = config.ShowStartupSplash;
+        _enableQuickLookIntegration = config.EnableQuickLookIntegration;
+        _backupMaxRetentionText = config.BackupMaxRetention.ToString();
+        _themePreferenceIndex = (int)config.ThemePreference;
+        _languageIndex = config.Language?.Trim().ToLowerInvariant() switch
+        {
+            "zh-cn" => 1,
+            "en-us" or "en" => 2,
+            _ => 0
+        };
         _desktopRightClickModeIndex = config.DesktopRightClickMode == DesktopRightClickMode.DirectNativeMenu ? 1 : 0;
         _gridSnapText = config.GridSnapSize.ToString();
         _edgeSnapText = config.EdgeSnapDistance.ToString();
@@ -130,6 +198,9 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
         _quickSearchHotkey = config.QuickSearchHotkey;
         _toggleRollUpAllHotkey = config.ToggleRollUpAllHotkey;
         _toggleLockHotkey = config.ToggleLockHotkey;
+        _nextPageHotkey = config.NextPageHotkey;
+        _prevPageHotkey = config.PrevPageHotkey;
+        _peekFencesHotkey = config.PeekFencesHotkey;
 
         ValidateAllProperties();
     }
@@ -148,25 +219,45 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
         return ValidationResult.Success;
     }
 
-    public static ValidationResult? ValidateHotkey(string? text, ValidationContext _)
+    public static ValidationResult? ValidateHotkey(string? text, ValidationContext context)
     {
         if (string.IsNullOrWhiteSpace(text))
             return ValidationResult.Success; // Empty disables hotkey
 
-        return GlobalHotkeyService.IsValidHotkey(text)
-            ? ValidationResult.Success
-            : new ValidationResult(string.Format(Strings.Rules_ValidationHotkeyInvalidFormat, text));
+        if (!GlobalHotkeyService.IsValidHotkey(text))
+            return new ValidationResult(string.Format(Strings.Rules_ValidationHotkeyInvalidFormat, text));
+
+        if (context.ObjectInstance is RulesWindowViewModel vm)
+        {
+            var normalized = text.Trim();
+            var all = new[]
+            {
+                vm.ToggleFencesHotkey,
+                vm.QuickSearchHotkey,
+                vm.ToggleRollUpAllHotkey,
+                vm.ToggleLockHotkey,
+                vm.NextPageHotkey,
+                vm.PrevPageHotkey,
+                vm.PeekFencesHotkey
+            };
+            var matchCount = all.Count(h => !string.IsNullOrWhiteSpace(h) && h.Trim().Equals(normalized, StringComparison.OrdinalIgnoreCase));
+            if (matchCount > 1)
+                return new ValidationResult(string.Format(Strings.Notify_HotkeyConflictBodyFormat, normalized));
+        }
+
+        return ValidationResult.Success;
     }
 
     [RelayCommand]
     public void AddRule()
     {
+        var maxPriority = Rules.Count > 0 ? Rules.Max(r => r.Priority) : 0;
         var rule = new AutoRuleModel
         {
             Name = Strings.Rules_DefaultCustomRuleName,
             TargetFenceTitle = Strings.Rules_DefaultNewGroupTitle,
             Extensions = ".txt;.log",
-            Priority = 60,
+            Priority = Math.Min(900, maxPriority + 10),
             Enabled = true
         };
         Rules.Add(rule);
@@ -185,6 +276,73 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
         }
     }
 
+    private bool CanMoveRuleUp() => SelectedRule is not null && Rules.IndexOf(SelectedRule) > 0;
+    private bool CanMoveRuleDown() => SelectedRule is not null && Rules.IndexOf(SelectedRule) >= 0 && Rules.IndexOf(SelectedRule) < Rules.Count - 1;
+
+    [RelayCommand(CanExecute = nameof(CanMoveRuleUp))]
+    public void MoveRuleUp()
+    {
+        if (SelectedRule is null)
+            return;
+        var idx = Rules.IndexOf(SelectedRule);
+        if (idx <= 0)
+            return;
+        var item = SelectedRule;
+        Rules.Move(idx, idx - 1);
+        ReindexRulePriorities();
+        SelectedRule = item;
+        MoveRuleUpCommand.NotifyCanExecuteChanged();
+        MoveRuleDownCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanMoveRuleDown))]
+    public void MoveRuleDown()
+    {
+        if (SelectedRule is null)
+            return;
+        var idx = Rules.IndexOf(SelectedRule);
+        if (idx < 0 || idx >= Rules.Count - 1)
+            return;
+        var item = SelectedRule;
+        Rules.Move(idx, idx + 1);
+        ReindexRulePriorities();
+        SelectedRule = item;
+        MoveRuleUpCommand.NotifyCanExecuteChanged();
+        MoveRuleDownCommand.NotifyCanExecuteChanged();
+    }
+
+    private void ReindexRulePriorities()
+    {
+        for (var i = 0; i < Rules.Count; i++)
+            Rules[i].Priority = (i + 1) * 10;
+    }
+
+    [RelayCommand]
+    public void AddFocusRule()
+    {
+        var rule = new AppFocusRuleModel
+        {
+            ProcessName = "obs64",
+            HideAllFences = true,
+            HighlightFenceTitle = null,
+            Enabled = true
+        };
+        AppFocusRules.Add(rule);
+        SelectedFocusRule = rule;
+    }
+
+    private bool CanDeleteFocusRule() => SelectedFocusRule is not null;
+
+    [RelayCommand(CanExecute = nameof(CanDeleteFocusRule))]
+    public void DeleteFocusRule()
+    {
+        if (SelectedFocusRule is not null)
+        {
+            AppFocusRules.Remove(SelectedFocusRule);
+            SelectedFocusRule = null;
+        }
+    }
+
     [RelayCommand]
     public void ResetDefaults()
     {
@@ -194,6 +352,18 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     [RelayCommand]
     public void OrganizeNow()
         => _onOrganizeNow(Rules.OrderBy(r => r.Priority).ToList());
+
+    public string? ValidateRulesBeforeSave()
+    {
+        foreach (var rule in Rules)
+        {
+            if (!rule.Enabled)
+                continue;
+            if (!PatternRuleMatcher.TryValidatePattern(rule.NamePattern, out var err))
+                return $"[{rule.Name}] {err}";
+        }
+        return null;
+    }
 
     public string BuildOrganizePreviewText()
     {
@@ -231,10 +401,14 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
             return false;
 
         _config.Rules = Rules.OrderBy(r => r.Priority).ToList();
+        _config.AppFocusRules = AppFocusRules
+            .Where(r => !string.IsNullOrWhiteSpace(r.ProcessName))
+            .ToList();
         _config.CustomRulesConfigured = true;
         _config.HideFencedNativeIcons = HideFencedNativeIcons;
         _config.TakeOverDesktopIcons = TakeOverDesktopIcons;
         _config.ShowSystemDesktopIcons = ShowSystemDesktopIcons;
+        _config.ShowDesktopCanvasIcons = ShowDesktopCanvasIcons;
         _config.AutoOrganizeEnabled = AutoOrganizeEnabled;
         _config.DoubleClickDesktopToHide = DoubleClickDesktopToHide;
         _config.IncludePublicDesktop = IncludePublicDesktop;
@@ -243,6 +417,19 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
         _config.EnableMonitorProfiles = EnableMonitorProfiles;
         _config.AutoHideOnFocusApp = AutoHideOnFocusApp;
         _config.AutoCheckUpdatesEnabled = AutoCheckUpdatesEnabled;
+        _config.ShowStartupSplash = ShowStartupSplash;
+        _config.EnableQuickLookIntegration = EnableQuickLookIntegration;
+        _config.ThemePreference = Enum.IsDefined((ThemePreference)ThemePreferenceIndex)
+            ? (ThemePreference)ThemePreferenceIndex
+            : ThemePreference.System;
+        _config.Language = LanguageIndex switch
+        {
+            1 => "zh-CN",
+            2 => "en-US",
+            _ => string.Empty
+        };
+        if (int.TryParse(BackupMaxRetentionText, out var retention))
+            _config.BackupMaxRetention = Math.Clamp(retention, 5, 200);
         _config.DesktopRightClickMode = DesktopRightClickModeIndex == 1
             ? DesktopRightClickMode.DirectNativeMenu
             : DesktopRightClickMode.FishZetaMenuWithNativeEntry;
@@ -260,6 +447,9 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
         _config.QuickSearchHotkey = QuickSearchHotkey.Trim();
         _config.ToggleRollUpAllHotkey = ToggleRollUpAllHotkey.Trim();
         _config.ToggleLockHotkey = ToggleLockHotkey.Trim();
+        _config.NextPageHotkey = NextPageHotkey.Trim();
+        _config.PrevPageHotkey = PrevPageHotkey.Trim();
+        _config.PeekFencesHotkey = PeekFencesHotkey.Trim();
         return true;
     }
 }

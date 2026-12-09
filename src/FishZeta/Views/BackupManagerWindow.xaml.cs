@@ -84,7 +84,7 @@ public partial class BackupManagerWindow : Window
             FileName = $"FishZeta_Layout_{DateTime.Now:yyyyMMdd_HHmm}.json"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (dialog.ShowDialog(this) == true)
             _vm.ExportToFile(dialog.FileName);
     }
 
@@ -96,7 +96,7 @@ public partial class BackupManagerWindow : Window
             Filter = Strings.Backup_ImportDialogFilter
         };
 
-        if (dialog.ShowDialog() != true)
+        if (dialog.ShowDialog(this) != true)
             return;
 
         if (!_vm.ImportFromFile(dialog.FileName))

@@ -12,12 +12,30 @@ public static class DesktopCanvasService
     public static HashSet<string> CollectFencedPaths(AppConfig config)
     {
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var fence in config.Fences.Where(f => f.Kind == FenceKind.Virtual))
+        foreach (var fence in config.Fences)
         {
-            foreach (var item in fence.Items)
+            if (fence.Kind == FenceKind.Virtual)
             {
-                if (!string.IsNullOrWhiteSpace(item.Path))
-                    set.Add(NormalizeKey(item.Path));
+                foreach (var item in fence.Items)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.Path))
+                        set.Add(NormalizeKey(item.Path));
+                }
+            }
+
+            if (fence.Tabs is { Count: > 0 })
+            {
+                foreach (var tab in fence.Tabs)
+                {
+                    if (tab.Kind != FenceKind.Virtual)
+                        continue;
+
+                    foreach (var item in tab.Items)
+                    {
+                        if (!string.IsNullOrWhiteSpace(item.Path))
+                            set.Add(NormalizeKey(item.Path));
+                    }
+                }
             }
         }
         return set;
@@ -73,10 +91,14 @@ public static class DesktopCanvasService
     {
         var occupied = new HashSet<(int Col, int Row)>();
         var maxRows = Math.Max(1, (int)Math.Floor((workArea.Height - margin * 2) / cellHeight));
+        var normalizedKeys = new string[paths.Count];
+        var activeKeySet = new HashSet<string>(paths.Count, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var path in paths)
+        for (var i = 0; i < paths.Count; i++)
         {
-            var key = NormalizeKey(path);
+            var key = NormalizeKey(paths[i]);
+            normalizedKeys[i] = key;
+            activeKeySet.Add(key);
             if (savedPositions.TryGetValue(key, out var pos))
             {
                 var col = Math.Max(0, (int)Math.Round((pos.X - workArea.X - margin) / cellWidth));
@@ -85,12 +107,21 @@ public static class DesktopCanvasService
             }
         }
 
+        // Prune stale keys for removed desktop files so DesktopIconPositions does not grow unboundedly
+        if (savedPositions.Count > paths.Count + 64)
+        {
+            var stale = savedPositions.Keys.Where(k => !activeKeySet.Contains(k)).ToList();
+            foreach (var s in stale)
+                savedPositions.Remove(s);
+        }
+
         var nextCol = 0;
         var nextRow = 0;
+        var maxX = Math.Max(workArea.X + margin, workArea.Right - cellWidth);
 
-        foreach (var path in paths)
+        for (var i = 0; i < normalizedKeys.Length; i++)
         {
-            var key = NormalizeKey(path);
+            var key = normalizedKeys[i];
             if (savedPositions.ContainsKey(key))
                 continue;
 
@@ -107,7 +138,7 @@ public static class DesktopCanvasService
             occupied.Add((nextCol, nextRow));
             savedPositions[key] = new DesktopIconPos
             {
-                X = workArea.X + margin + nextCol * cellWidth,
+                X = Math.Min(maxX, workArea.X + margin + nextCol * cellWidth),
                 Y = workArea.Y + margin + nextRow * cellHeight
             };
         }

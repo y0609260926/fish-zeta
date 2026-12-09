@@ -53,8 +53,12 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                 <Button Style="{StaticResource FluentCaptionButtonStyle}"
                         Content="&#xE921;"
+                        AutomationProperties.Name="{x:Static res:Strings.Common_Minimize}"
+                        ToolTip="{x:Static res:Strings.Common_Minimize}"
                         Click="MinimizeButton_Click" />
                 <Button Style="{StaticResource FluentCaptionButtonStyle}"
+                        AutomationProperties.Name="{x:Static res:Strings.Common_MaximizeRestore}"
+                        ToolTip="{x:Static res:Strings.Common_MaximizeRestore}"
                         Click="MaximizeRestoreButton_Click">
                     <Button.Content>
                         <TextBlock FontFamily="{StaticResource FluentIconFont}" FontSize="10">
@@ -73,6 +77,7 @@
                 </Button>
                 <Button Style="{StaticResource FluentCaptionCloseButtonStyle}"
                         Content="&#xE8BB;"
+                        AutomationProperties.Name="{x:Static res:Strings.Common_Close}"
                         ToolTip="{x:Static res:Strings.Common_Close}"
                         Click="CloseButton_Click" />
             </StackPanel>
@@ -104,6 +109,7 @@
                 <TextBox Grid.Column="0"
                          Text="{Binding BackupName, UpdateSourceTrigger=PropertyChanged}"
                          Style="{StaticResource FluentTextBoxStyle}"
+                         AutomationProperties.Name="{x:Static res:Strings.Backup_ColName}"
                          VerticalAlignment="Center"
                          Margin="0,0,8,0" />
                 <Button Grid.Column="1" Content="{x:Static res:Strings.Backup_CreateSnapshot}" Style="{StaticResource FluentPrimaryButtonStyle}" VerticalAlignment="Center" Margin="0,0,8,0" Command="{Binding CreateSnapshotCommand}" />
@@ -140,8 +146,8 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal">
-                <Button Content="{x:Static res:Strings.Backup_RestoreSelected}" Style="{StaticResource FluentSuccessButtonStyle}" Margin="0,0,10,0" Click="RestoreSelected_Click" />
-                <Button Content="{x:Static res:Strings.Common_DeleteSelected}" Style="{StaticResource FluentDangerButtonStyle}" Margin="0,0,12,0" Click="DeleteSelected_Click" />
+                <Button Content="{x:Static res:Strings.Backup_RestoreSelected}" Style="{StaticResource FluentSuccessButtonStyle}" IsEnabled="{Binding HasSelectedBackup}" Margin="0,0,10,0" Click="RestoreSelected_Click" />
+                <Button Content="{x:Static res:Strings.Common_DeleteSelected}" Style="{StaticResource FluentDangerButtonStyle}" IsEnabled="{Binding HasSelectedBackup}" Margin="0,0,12,0" Click="DeleteSelected_Click" />
                 <TextBlock Text="{Binding StatusText}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
             </StackPanel>
             <Button Grid.Column="1" Content="{x:Static res:Strings.Common_Close}" Width="84" Style="{StaticResource FluentSecondaryButtonStyle}" IsCancel="True" />

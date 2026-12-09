@@ -48,16 +48,26 @@ public sealed class ConfigService
             return CreateDefaultConfig();
 
         byte[]? bytes = null;
-        for (var attempt = 0; attempt < 3; attempt++)
+        for (var attempt = 0; attempt < 6; attempt++)
         {
             try
             {
-                bytes = File.ReadAllBytes(_configPath);
+                using var fs = new FileStream(_configPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                bytes = new byte[fs.Length];
+                fs.ReadExactly(bytes);
                 break;
             }
-            catch (IOException) when (attempt < 2)
+            catch (IOException ex) when (attempt < 5)
             {
-                Thread.Sleep(50);
+                if (attempt == 4)
+                    LogMessages.LogConfigLoadFailed(_logger, ex, _configPath);
+                Thread.Sleep(40 * (attempt + 1));
+            }
+            catch (IOException ex)
+            {
+                // Transient lock still held — do NOT quarantine or treat as corrupt JSON
+                LogMessages.LogConfigLoadFailed(_logger, ex, _configPath);
+                return CreateDefaultConfig();
             }
             catch (Exception ex)
             {
@@ -143,12 +153,28 @@ public sealed class ConfigService
         config.ToggleLockHotkey ??= "Alt+Shift+L";
         config.NextPageHotkey ??= "Alt+Shift+Right";
         config.PrevPageHotkey ??= "Alt+Shift+Left";
+        config.PeekFencesHotkey ??= "Alt+Shift+P";
         config.PageCount = Math.Clamp(config.PageCount, 1, 9);
         config.ActivePageIndex = Math.Clamp(config.ActivePageIndex, 0, config.PageCount - 1);
+        config.BackupMaxRetention = Math.Clamp(config.BackupMaxRetention <= 0 ? 30 : config.BackupMaxRetention, 5, 200);
+        config.AutoBackupIntervalHours = Math.Clamp(config.AutoBackupIntervalHours, 0, 168);
+        if (!Enum.IsDefined(config.ThemePreference))
+            config.ThemePreference = ThemePreference.System;
+        config.Language ??= string.Empty;
+        config.PageNames ??= [];
         config.AppFocusRules ??= [];
-        config.MonitorProfiles = new Dictionary<string, Dictionary<string, MonitorFenceBounds>>(
-            config.MonitorProfiles ?? [],
-            StringComparer.OrdinalIgnoreCase);
+
+        var normalizedProfiles = new Dictionary<string, Dictionary<string, MonitorFenceBounds>>(StringComparer.OrdinalIgnoreCase);
+        if (config.MonitorProfiles is not null)
+        {
+            foreach (var (sig, map) in config.MonitorProfiles)
+            {
+                if (string.IsNullOrWhiteSpace(sig) || map is null)
+                    continue;
+                normalizedProfiles[sig] = new Dictionary<string, MonitorFenceBounds>(map, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+        config.MonitorProfiles = normalizedProfiles;
 
         config.DesktopIconPositions = new Dictionary<string, DesktopIconPos>(
             config.DesktopIconPositions ?? [],
@@ -176,12 +202,50 @@ public sealed class ConfigService
                 fence.TextHex = ThemeService.DefaultDarkTextHex;
             if (string.IsNullOrWhiteSpace(fence.BorderHex))
                 fence.BorderHex = ThemeService.DefaultDarkBorderHex;
+            if (!Enum.IsDefined(fence.Kind))
+                fence.Kind = FenceKind.Virtual;
+            if (!Enum.IsDefined(fence.SortMode))
+                fence.SortMode = FenceSortMode.Manual;
             if (!Enum.IsDefined(fence.ViewMode))
                 fence.ViewMode = FenceViewMode.Icon;
             if (!Enum.IsDefined(fence.CornerStyle))
                 fence.CornerStyle = FenceCornerStyle.Round;
+            if (!Enum.IsDefined(fence.EdgeDockSide))
+                fence.EdgeDockSide = EdgeDockSide.None;
+            if (!Enum.IsDefined(fence.SmartQueryKind))
+                fence.SmartQueryKind = SmartQueryKind.RecentModified;
 
+            fence.PageIndex = Math.Clamp(fence.PageIndex, 0, config.PageCount - 1);
+            fence.Opacity = Math.Clamp(fence.Opacity <= 0 ? 0.78 : fence.Opacity, 0.2, 0.98);
+            fence.InactiveOpacity = Math.Clamp(fence.InactiveOpacity <= 0 ? 0.45 : fence.InactiveOpacity, 0.1, 0.95);
+            fence.Width = Math.Max(180, fence.Width);
+            fence.Height = Math.Max(32, fence.Height);
+            fence.ExpandedHeight = Math.Max(120, fence.ExpandedHeight);
+            fence.SmartQueryDays = Math.Clamp(fence.SmartQueryDays <= 0 ? 7 : fence.SmartQueryDays, 1, 365);
+            fence.SmartQueryFilter ??= string.Empty;
+            fence.SmartQueryRoots ??= string.Empty;
+            fence.PortalExtensionFilter ??= string.Empty;
+            fence.Items ??= [];
             fence.Items.RemoveAll(i => string.IsNullOrWhiteSpace(i.Path));
+
+            fence.Tabs ??= [];
+            foreach (var tab in fence.Tabs)
+            {
+                if (!Enum.IsDefined(tab.Kind))
+                    tab.Kind = FenceKind.Virtual;
+                if (!Enum.IsDefined(tab.SmartQueryKind))
+                    tab.SmartQueryKind = SmartQueryKind.RecentModified;
+                tab.SmartQueryDays = Math.Clamp(tab.SmartQueryDays <= 0 ? 7 : tab.SmartQueryDays, 1, 365);
+                tab.SmartQueryFilter ??= string.Empty;
+                tab.SmartQueryRoots ??= string.Empty;
+                tab.PortalExtensionFilter ??= string.Empty;
+                tab.Items ??= [];
+                tab.Items.RemoveAll(i => string.IsNullOrWhiteSpace(i.Path));
+            }
+            if (fence.Tabs.Count > 0)
+                fence.ActiveTabIndex = Math.Clamp(fence.ActiveTabIndex, 0, fence.Tabs.Count - 1);
+            else
+                fence.ActiveTabIndex = 0;
         }
 
         return config;
@@ -199,21 +263,21 @@ public sealed class ConfigService
 
         lock (_fileLock)
         {
-            if (sequence is long seq)
-            {
-                if (seq < _committedSequence)
-                    return false;
-                _committedSequence = seq;
-            }
+            if (sequence is long seq && seq < _committedSequence)
+                return false;
 
             if (_lastSavedHash == hash && File.Exists(_configPath))
             {
+                if (sequence is long s)
+                    _committedSequence = s;
                 LogMessages.LogConfigSaveSkippedUnchanged(_logger, sequence);
                 return false;
             }
 
             AtomicFileWriter.WriteBytes(_configPath, utf8JsonBytes);
             _lastSavedHash = hash;
+            if (sequence is long committedSeq)
+                _committedSequence = committedSeq;
             return true;
         }
     }

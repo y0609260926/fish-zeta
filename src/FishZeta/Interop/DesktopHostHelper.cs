@@ -341,10 +341,22 @@ public static unsafe class DesktopHostHelper
         var now = Environment.TickCount64;
         var cached = _cachedInsertAfterHwnd;
         if (cached != HWND.Null
-            && now - Volatile.Read(ref _cachedInsertAfterTick) < 1000
-            && (cached == HwndBottom || (PInvoke.IsWindow(cached) && PInvoke.IsWindowVisible(cached))))
+            && now - Volatile.Read(ref _cachedInsertAfterTick) < 150)
         {
-            return cached;
+            if (cached == HwndBottom)
+            {
+                if (Volatile.Read(ref _desktopCanvasHwnd) == IntPtr.Zero)
+                    return cached;
+            }
+            else if (PInvoke.IsWindow(cached) && PInvoke.IsWindowVisible(cached))
+            {
+                var exStyle = PInvoke.GetWindowLongPtr(cached, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+                var cloaked = 0;
+                var isCloaked = PInvoke.DwmGetWindowAttribute(cached, DWMWINDOWATTRIBUTE.DWMWA_CLOAKED, &cloaked, sizeof(int)).Succeeded
+                                && cloaked != 0;
+                if ((exStyle & (nint)WINDOW_EX_STYLE.WS_EX_TOPMOST) == 0 && !isCloaked)
+                    return cached;
+            }
         }
 
         return FindInsertAfterBeneathNormalApps(selfHwnd);
@@ -407,6 +419,11 @@ public static unsafe class DesktopHostHelper
         HWND found = HWND.Null;
         PInvoke.EnumWindows((hWnd, _) =>
         {
+            Span<char> clsBuf = stackalloc char[32];
+            ReadOnlySpan<char> cls = clsBuf[..CopyClassName(hWnd, clsBuf)];
+            if (!cls.SequenceEqual("WorkerW") && !cls.SequenceEqual("Progman"))
+                return true;
+
             var defView = PInvoke.FindWindowEx(hWnd, HWND.Null, "SHELLDLL_DefView", null);
             if (defView != HWND.Null)
             {
@@ -456,7 +473,8 @@ public static unsafe class DesktopHostHelper
 
     public static bool SetDesktopIconsVisible(bool visible)
     {
-        var listView = FindDesktopListView();
+        var defView = FindDesktopDefView();
+        var listView = FindDesktopListViewFromDefView(defView);
         if (listView != IntPtr.Zero)
         {
             var lvHwnd = new HWND(listView);
@@ -470,23 +488,48 @@ public static unsafe class DesktopHostHelper
         }
 
         // Fallback to Explorer SHELLDLL_DefView toggle command if ShowWindow did not change state
-        if (AreDesktopIconsVisible() != visible)
-            ToggleDesktopIcons();
+        if (defView != IntPtr.Zero)
+        {
+            var currentlyVisible = listView != IntPtr.Zero && PInvoke.IsWindowVisible(new HWND(listView));
+            if (currentlyVisible != visible)
+                ToggleDesktopIcons(defView);
+        }
 
-        return AreDesktopIconsVisible() == visible;
+        return listView != IntPtr.Zero
+            ? PInvoke.IsWindowVisible(new HWND(listView)) == visible
+            : AreDesktopIconsVisible() == visible;
+    }
+
+    private static IntPtr FindDesktopListViewFromDefView(IntPtr defView)
+    {
+        if (defView == IntPtr.Zero)
+            return IntPtr.Zero;
+
+        var defHwnd = new HWND(defView);
+        var listView = PInvoke.FindWindowEx(defHwnd, HWND.Null, "SysListView32", "FolderView");
+        if (listView == HWND.Null)
+            listView = PInvoke.FindWindowEx(defHwnd, HWND.Null, "SysListView32", null);
+
+        return (IntPtr)listView;
     }
 
     public static void ToggleDesktopIcons()
+        => ToggleDesktopIcons(FindDesktopDefView());
+
+    private static void ToggleDesktopIcons(IntPtr defView)
     {
-        var defView = FindDesktopDefView();
         if (defView == IntPtr.Zero)
             return;
 
-        PInvoke.SendMessage(
+        nuint result = 0;
+        PInvoke.SendMessageTimeout(
             new HWND(defView),
             PInvoke.WM_COMMAND,
             new WPARAM(Win32Supplemental.TOGGLE_DESKTOP_ICONS_CMD),
-            default);
+            default,
+            SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_ABORTIFHUNG | SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_NORMAL,
+            500,
+            &result);
     }
 
     public static bool IsPointOnDesktopSurface(int screenX, int screenY)
@@ -541,6 +584,7 @@ public static unsafe class DesktopHostHelper
 
         var structSize = (nuint)sizeof(LVHITTESTINFO);
         void* remoteMem = null;
+        var canFreeRemoteMem = true;
 
         try
         {
@@ -574,7 +618,11 @@ public static unsafe class DesktopHostHelper
                 250,
                 &hitResult);
             if (sendOk == 0)
+            {
+                // Message may still be queued in explorer.exe; do not free remoteMem to avoid UAF crash in Explorer.
+                canFreeRemoteMem = false;
                 return false;
+            }
 
             var hitIndex = unchecked((int)(nint)hitResult);
             if (hitIndex >= 0)
@@ -588,7 +636,7 @@ public static unsafe class DesktopHostHelper
         }
         finally
         {
-            if (remoteMem != null)
+            if (remoteMem != null && canFreeRemoteMem)
                 PInvoke.VirtualFreeEx(hProcess, remoteMem, 0, VIRTUAL_FREE_TYPE.MEM_RELEASE);
             PInvoke.CloseHandle(hProcess);
         }

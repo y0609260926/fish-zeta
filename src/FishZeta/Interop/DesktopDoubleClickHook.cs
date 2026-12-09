@@ -103,9 +103,17 @@ public sealed unsafe class DesktopDoubleClickHook : IDisposable
 
     private void RunHookMessageLoop(ManualResetEventSlim ready)
     {
+        var currentThread = Thread.CurrentThread;
         try
         {
-            _hookThreadId = PInvoke.GetCurrentThreadId();
+            lock (_lifecycleLock)
+            {
+                if (_disposed || !_enabled || !ReferenceEquals(_hookThread, currentThread))
+                    return;
+
+                _hookThreadId = PInvoke.GetCurrentThreadId();
+            }
+
             // Force creation of this thread's message queue before signaling ready so
             // PostThreadMessage(WM_QUIT) from UninstallHookLocked never fails with ERROR_INVALID_THREAD_ID.
             PInvoke.PeekMessage(out _, HWND.Null, 0, 0, PEEK_MESSAGE_REMOVE_TYPE.PM_NOREMOVE);
@@ -121,7 +129,12 @@ public sealed unsafe class DesktopDoubleClickHook : IDisposable
         {
             _hookHandle?.Dispose();
             _hookHandle = null;
-            _hookThreadId = 0;
+            lock (_lifecycleLock)
+            {
+                _hookThreadId = 0;
+                if (ReferenceEquals(_hookThread, currentThread))
+                    _hookThread = null;
+            }
             return;
         }
 
@@ -137,7 +150,12 @@ public sealed unsafe class DesktopDoubleClickHook : IDisposable
         {
             _hookHandle?.Dispose();
             _hookHandle = null;
-            _hookThreadId = 0;
+            lock (_lifecycleLock)
+            {
+                _hookThreadId = 0;
+                if (ReferenceEquals(_hookThread, currentThread))
+                    _hookThread = null;
+            }
         }
     }
 

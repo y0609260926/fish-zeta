@@ -14,7 +14,7 @@ namespace FishZeta.Interop;
 
 public static unsafe class ShellContextMenuHelper
 {
-    public static bool ShowForItems(Window ownerWindow, IReadOnlyList<string> paths)
+    public static bool ShowForItems(Window ownerWindow, IReadOnlyList<string> paths, ILogger? logger = null)
     {
         if (paths.Count == 0)
             return false;
@@ -24,14 +24,14 @@ public static unsafe class ShellContextMenuHelper
             return false;
 
         if (paths.Count == 1 && SystemShellIcons.IsShellVirtualPath(paths[0]))
-            return ShowForSingleParseName(hwnd, SystemShellIcons.ToShellParseName(paths[0]));
+            return ShowForSingleParseName(hwnd, SystemShellIcons.ToShellParseName(paths[0]), logger);
 
         var existingPaths = paths.Where(p => File.Exists(p) || Directory.Exists(p)).ToList();
         if (existingPaths.Count == 0)
             return false;
 
         if (existingPaths.Count == 1)
-            return ShowForSingleParseName(hwnd, existingPaths[0]);
+            return ShowForSingleParseName(hwnd, existingPaths[0], logger);
 
         var firstParent = Path.GetDirectoryName(FileOperationHelper.TrimTrailingSeparators(existingPaths[0]));
         var sameParent = existingPaths.All(p =>
@@ -41,8 +41,8 @@ public static unsafe class ShellContextMenuHelper
                 StringComparison.OrdinalIgnoreCase));
 
         return sameParent
-            ? ShowForMultipleInSameFolder(hwnd, existingPaths)
-            : ShowForSingleParseName(hwnd, existingPaths[0]);
+            ? ShowForMultipleInSameFolder(hwnd, existingPaths, logger)
+            : ShowForSingleParseName(hwnd, existingPaths[0], logger);
     }
 
     public static bool ShowForDesktopBackground(Window ownerWindow, ILogger? logger = null)
@@ -119,7 +119,7 @@ public static unsafe class ShellContextMenuHelper
         }
     }
 
-    private static bool ShowForMultipleInSameFolder(HWND hwnd, List<string> paths)
+    private static bool ShowForMultipleInSameFolder(HWND hwnd, List<string> paths, ILogger? logger = null)
     {
         var allocated = new List<IntPtr>(paths.Count);
         var childPidls = new IntPtr[paths.Count];
@@ -165,8 +165,10 @@ public static unsafe class ShellContextMenuHelper
             contextMenu = cm;
             return TrackAndInvoke(hwnd, contextMenu);
         }
-        catch
+        catch (Exception ex)
         {
+            if (logger is not null)
+                LogMessages.LogShellContextMenuFailed(logger, ex);
             return false;
         }
         finally
@@ -214,6 +216,7 @@ public static unsafe class ShellContextMenuHelper
             return IntPtr.Zero;
         }
 
+        var hookAdded = false;
         try
         {
             const uint idCmdFirst = 1;
@@ -222,7 +225,11 @@ public static unsafe class ShellContextMenuHelper
 
             PInvoke.GetCursorPos(out var pt);
             PInvoke.SetForegroundWindow(hwnd);
-            hwndSource?.AddHook(MenuMsgHook);
+            if (hwndSource is not null)
+            {
+                hwndSource.AddHook(MenuMsgHook);
+                hookAdded = true;
+            }
 
             var selected = PInvoke.TrackPopupMenuEx(
                 hMenu,
@@ -231,6 +238,13 @@ public static unsafe class ShellContextMenuHelper
                 pt.Y,
                 hwnd,
                 null);
+
+            if (hookAdded)
+            {
+                hwndSource?.RemoveHook(MenuMsgHook);
+                hookAdded = false;
+            }
+
             PInvoke.PostMessage(hwnd, PInvoke.WM_NULL, default, default);
 
             var cmdId = (uint)selected.Value;
@@ -266,7 +280,8 @@ public static unsafe class ShellContextMenuHelper
         }
         finally
         {
-            hwndSource?.RemoveHook(MenuMsgHook);
+            if (hookAdded)
+                hwndSource?.RemoveHook(MenuMsgHook);
             PInvoke.DestroyMenu(hMenu);
         }
     }

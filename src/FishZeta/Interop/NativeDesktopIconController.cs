@@ -390,6 +390,8 @@ public sealed class NativeDesktopIconController : IDisposable
             if (pendingVirtual.Count > 0 || pendingFiles.Count > 0)
                 persistBeforeHide?.Invoke();
 
+            var rolledBackAny = false;
+
             // Phase 2: apply registry & file attribute changes
             foreach (var (path, _) in pendingVirtual)
             {
@@ -402,6 +404,7 @@ public sealed class NativeDesktopIconController : IDisposable
                 {
                     config.NativeHiddenAttributes.Remove(path);
                     config.NativeIconPositions.Remove(path);
+                    rolledBackAny = true;
                 }
             }
 
@@ -425,6 +428,7 @@ public sealed class NativeDesktopIconController : IDisposable
                 {
                     config.NativeHiddenAttributes.Remove(path);
                     config.NativeIconPositions.Remove(path);
+                    rolledBackAny = true;
                     _accessDeniedPaths.Add(path);
                     LogMessages.LogPublicDesktopAccessDenied(_logger, path);
                     if (!_publicDesktopWarningSent)
@@ -442,9 +446,46 @@ public sealed class NativeDesktopIconController : IDisposable
                 {
                     config.NativeHiddenAttributes.Remove(path);
                     config.NativeIconPositions.Remove(path);
+                    rolledBackAny = true;
                     LogMessages.LogHideIconFailed(_logger, ex, path);
                 }
             }
+
+            // Prune re-hidden items from any in-flight pending position restore so stale async tasks cannot overwrite/delete their saved positions
+            if (hiddenCount > 0 && Volatile.Read(ref _pendingRestore) is { } activePending)
+            {
+                lock (_pendingRestoreExecLock)
+                {
+                    if (!activePending.Completed)
+                    {
+                        foreach (var (path, _) in pendingFiles)
+                        {
+                            if (config.NativeHiddenAttributes.ContainsKey(path))
+                            {
+                                activePending.RestoredKeys.Remove(path);
+                                activePending.TargetPositions.Remove(path);
+                            }
+                        }
+                        foreach (var (path, _) in pendingVirtual)
+                        {
+                            if (config.NativeHiddenAttributes.ContainsKey(path))
+                            {
+                                activePending.RestoredKeys.Remove(path);
+                                activePending.TargetPositions.Remove(path);
+                            }
+                        }
+                        if (activePending.RestoredKeys.Count == 0)
+                        {
+                            activePending.Completed = true;
+                            CancelPendingTask();
+                            Interlocked.CompareExchange(ref _pendingRestore, null, activePending);
+                        }
+                    }
+                }
+            }
+
+            if (rolledBackAny)
+                persistBeforeHide?.Invoke();
         }
 
         Dictionary<string, DesktopIconPos>? restoreTargets = null;
@@ -887,5 +928,6 @@ public sealed class NativeDesktopIconController : IDisposable
             return;
         _disposed = true;
         CancelPendingTask();
+        Interlocked.Exchange(ref _pendingRestore, null);
     }
 }

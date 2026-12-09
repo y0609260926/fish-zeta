@@ -134,9 +134,9 @@
                                                FontWeight="SemiBold"
                                                TextTrimming="CharacterEllipsis" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Opacity="0.55">
-                                        <Ellipse Width="3" Height="3" Fill="#FFFFFF" Margin="1.5,0" />
-                                        <Ellipse Width="3" Height="3" Fill="#FFFFFF" Margin="1.5,0" />
-                                        <Ellipse Width="3" Height="3" Fill="#FFFFFF" Margin="1.5,0" />
+                                        <Ellipse Width="3" Height="3" Fill="{Binding PreviewTextBrush}" Margin="1.5,0" />
+                                        <Ellipse Width="3" Height="3" Fill="{Binding PreviewTextBrush}" Margin="1.5,0" />
+                                        <Ellipse Width="3" Height="3" Fill="{Binding PreviewTextBrush}" Margin="1.5,0" />
                                     </StackPanel>
                                 </Grid>
                             </Border>
@@ -245,6 +245,53 @@
                                         Padding="12,6"
                                         Click="BrowsePortal_Click" />
                             </Grid>
+
+                            <TextBlock Text="{x:Static res:Strings.Fence_ContextPortalFilter}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,10,0,4" />
+                            <TextBox Style="{StaticResource FluentTextBoxStyle}"
+                                     ToolTip=".png;.jpg;.pdf"
+                                     Text="{Binding PortalExtensionFilter, UpdateSourceTrigger=PropertyChanged}" />
+
+                            <CheckBox Margin="0,10,0,0"
+                                      Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                      Content="{x:Static res:Strings.Fence_ContextShowHiddenFiles}"
+                                      IsChecked="{Binding PortalShowHidden, Mode=TwoWay}" />
+                        </StackPanel>
+
+                        <!-- SmartQuery Configuration -->
+                        <StackPanel Margin="0,10,0,0" Visibility="{Binding IsSmartQuery, Converter={StaticResource BoolToVis}}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Static res:Strings.FenceSettings_SmartQueryMode}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="1" Width="200" MinHeight="30" Padding="8,4" FontSize="12" AutomationProperties.Name="{x:Static res:Strings.FenceSettings_SmartQueryMode}" SelectedIndex="{Binding SmartQueryKindIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="{x:Static res:Strings.FenceSettings_SmartQueryRecent}" />
+                                    <ComboBoxItem Content="{x:Static res:Strings.FenceSettings_SmartQueryBroken}" />
+                                    <ComboBoxItem Content="{x:Static res:Strings.FenceSettings_SmartQueryByExt}" />
+                                </ComboBox>
+                            </Grid>
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="90" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{x:Static res:Strings.FenceSettings_SmartQueryExtensions}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                    <TextBox Style="{StaticResource FluentTextBoxStyle}" AutomationProperties.Name="{x:Static res:Strings.FenceSettings_SmartQueryExtensions}" Text="{Binding SmartQueryFilter, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="{x:Static res:Strings.FenceSettings_SmartQueryDays}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                    <TextBox Style="{StaticResource FluentTextBoxStyle}" AutomationProperties.Name="{x:Static res:Strings.FenceSettings_SmartQueryDays}" Text="{Binding SmartQueryDays, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="{x:Static res:Strings.FenceSettings_SmartQueryRoots}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,8,0,4" />
+                            <TextBox Style="{StaticResource FluentTextBoxStyle}" AutomationProperties.Name="{x:Static res:Strings.FenceSettings_SmartQueryRoots}" Text="{Binding SmartQueryRoots, UpdateSourceTrigger=PropertyChanged}" />
+                            <CheckBox Margin="0,8,0,0"
+                                      Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                      Content="{x:Static res:Strings.FenceSettings_SmartQueryRecursive}"
+                                      IsChecked="{Binding SmartQueryRecursive, Mode=TwoWay}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -269,7 +316,7 @@
                                              Grid.Column="0"
                                              Style="{StaticResource FluentSegmentedRadioStyle}"
                                              GroupName="FenceViewModeGroup"
-                                             Checked="IconViewRadio_Checked">
+                                             IsChecked="{Binding IsIconView, Mode=TwoWay}">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Path Data="M 0,0 H 5 V 5 H 0 Z M 7,0 H 12 V 5 H 7 Z M 0,7 H 5 V 12 H 0 Z M 7,7 H 12 V 12 H 7 Z"
                                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
@@ -348,6 +395,34 @@
                         <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
                                   Content="{x:Static res:Strings.FenceSettings_CheckHoverPeek}"
                                   IsChecked="{Binding HoverPeekEnabled, Mode=TwoWay}" />
+
+                        <Border Height="1" Background="{DynamicResource DividerStrokeBrush}" Margin="0,10" />
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Fence_ContextEdgeDock}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <ComboBox Grid.Column="1" Width="180" MinHeight="32" Padding="10,4" FontSize="12.5" SelectedIndex="{Binding EdgeDockSideIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="{x:Static res:Strings.Fence_ContextEdgeDockNone}" />
+                                <ComboBoxItem Content="{x:Static res:Strings.Fence_ContextEdgeDockLeft}" />
+                                <ComboBoxItem Content="{x:Static res:Strings.Fence_ContextEdgeDockRight}" />
+                                <ComboBoxItem Content="{x:Static res:Strings.Fence_ContextEdgeDockTop}" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Border Height="1" Background="{DynamicResource DividerStrokeBrush}" Margin="0,10" />
+
+                        <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                  Content="{x:Static res:Strings.FenceSettings_FadeWhenInactive}"
+                                  IsChecked="{Binding FadeWhenInactive, Mode=TwoWay}" />
+                        <Slider Minimum="0.15"
+                                Maximum="0.90"
+                                TickFrequency="0.05"
+                                Visibility="{Binding FadeWhenInactive, Converter={StaticResource BoolToVis}}"
+                                Value="{Binding InactiveOpacity, Mode=TwoWay}"
+                                Margin="0,6,0,0" />
                     </StackPanel>
                 </Border>
 

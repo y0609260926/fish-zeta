@@ -177,25 +177,36 @@ public static class SmoothScroll
     private sealed class SmoothScrollState
     {
         private ScrollViewer? _scrollViewer;
+        private IDisposable? _motionHold;
         private double _currentOffset;
         private double _targetOffset;
         private double _velocity;
         private double _lastAppliedOffset;
+        private double _previousObservedOffset;
         private long _lastTimestamp;
 
         public bool IsAnimating { get; private set; }
         public double TargetOffset => _targetOffset;
 
+        private bool IsExternalChange(double observedOffset)
+        {
+            // ScrollToVerticalOffset updates ScrollViewer.VerticalOffset asynchronously on the next measure pass.
+            // Treat either the newly applied offset OR the previous pre-layout offset as our own motion.
+            return Math.Abs(observedOffset - _lastAppliedOffset) > ExternalChangeTolerance
+                   && Math.Abs(observedOffset - _previousObservedOffset) > ExternalChangeTolerance;
+        }
+
         public void EnqueueDelta(ScrollViewer sv, double deltaOffset, double maxOffset)
         {
             _scrollViewer = sv;
 
-            if (!IsAnimating || Math.Abs(sv.VerticalOffset - _lastAppliedOffset) > ExternalChangeTolerance)
+            if (!IsAnimating || IsExternalChange(sv.VerticalOffset))
             {
                 _currentOffset = sv.VerticalOffset;
                 _targetOffset = sv.VerticalOffset;
                 _velocity = 0.0;
                 _lastAppliedOffset = sv.VerticalOffset;
+                _previousObservedOffset = sv.VerticalOffset;
             }
 
             _targetOffset = Math.Clamp(_targetOffset + deltaOffset, 0.0, maxOffset);
@@ -211,6 +222,7 @@ public static class SmoothScroll
             {
                 IsAnimating = true;
                 _lastTimestamp = Stopwatch.GetTimestamp();
+                _motionHold ??= MotionHoldCoordinator.BeginHold();
                 CompositionTarget.Rendering += OnRendering;
             }
         }
@@ -225,7 +237,7 @@ public static class SmoothScroll
             }
 
             // Cancel immediately if user dragged the scrollbar thumb or scrolled via keyboard/code
-            if (Math.Abs(sv.VerticalOffset - _lastAppliedOffset) > ExternalChangeTolerance)
+            if (IsExternalChange(sv.VerticalOffset))
             {
                 Stop();
                 return;
@@ -243,6 +255,7 @@ public static class SmoothScroll
             if (_currentOffset <= 0.0 && _velocity < 0.0 || _currentOffset >= maxOffset && _velocity > 0.0)
                 _velocity = 0.0;
 
+            _previousObservedOffset = sv.VerticalOffset;
             _lastAppliedOffset = _currentOffset;
             sv.ScrollToVerticalOffset(_currentOffset);
 
@@ -262,6 +275,8 @@ public static class SmoothScroll
                 IsAnimating = false;
             }
 
+            _motionHold?.Dispose();
+            _motionHold = null;
             _velocity = 0.0;
             _scrollViewer = null;
         }

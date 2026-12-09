@@ -1255,7 +1255,7 @@
     <value>正在下载 v{0}（{1:F0}%）</value>
   </data>
   <data name="Update_StatusVerifying" xml:space="preserve">
-    <value>正在验证 SHA-256 </value>
+    <value>正在验证 SHA-256</value>
   </data>
   <data name="Update_StatusReadyFormat" xml:space="preserve">
     <value>v{0} 准备完成。</value>
@@ -1291,7 +1291,7 @@
     <value>FishZeta 发现新版本</value>
   </data>
   <data name="Update_ToastBodyFormat" xml:space="preserve">
-    <value> v{0} 已发布。</value>
+    <value>v{0} 已发布。</value>
   </data>
   <data name="Update_ToastActionView" xml:space="preserve">
     <value>查看更新</value>
@@ -1330,7 +1330,7 @@
     <value>检查更新</value>
   </data>
   <data name="Tray_UpdateAvailableTooltipFormat" xml:space="preserve">
-    <value> v{0} 已发布</value>
+    <value>v{0} 已发布</value>
   </data>
   <data name="FenceSettings_CheckFollowSystemTheme" xml:space="preserve">
     <value>跟随 Windows 深浅主题自动切换外观</value>
@@ -1383,5 +1383,209 @@
     <value>即将安装 FishZeta v{0}。
 
 即将请求提升并重新启动程序。</value>
+  </data>
+  <data name="Tray_PrevPage" xml:space="preserve">
+    <value>上一页</value>
+  </data>
+  <data name="Tray_RemovePage" xml:space="preserve">
+    <value>删除当前页</value>
+  </data>
+  <data name="Tray_RenamePage" xml:space="preserve">
+    <value>重命名当前页</value>
+  </data>
+  <data name="Tray_PeekFences" xml:space="preserve">
+    <value>快速透视</value>
+  </data>
+  <data name="Rules_HotkeyNextPage" xml:space="preserve">
+    <value>切换到下一页</value>
+  </data>
+  <data name="Rules_HotkeyPrevPage" xml:space="preserve">
+    <value>切换到上一页</value>
+  </data>
+  <data name="Rules_HotkeyPeekFences" xml:space="preserve">
+    <value>快速透视/弹出栅栏</value>
+  </data>
+  <data name="Rules_TabAppFocus" xml:space="preserve">
+    <value>前台应用规则</value>
+  </data>
+  <data name="QuickSearch_NoResults" xml:space="preserve">
+    <value>未找到匹配的项目</value>
+  </data>
+  <data name="Fence_EmptyFilterHint" xml:space="preserve">
+    <value>没有符合筛选条件的项目</value>
+  </data>
+  <data name="Fence_ContextMoveToFence" xml:space="preserve">
+    <value>移动到其他栅栏</value>
+  </data>
+  <data name="Fence_ContextQuickPreview" xml:space="preserve">
+    <value>快速预览 (Space)</value>
+  </data>
+  <data name="Fence_ContextEdgeDock" xml:space="preserve">
+    <value>贴边自动隐藏</value>
+  </data>
+  <data name="Fence_ContextEdgeDockNone" xml:space="preserve">
+    <value>关闭贴边隐藏</value>
+  </data>
+  <data name="Fence_ContextEdgeDockLeft" xml:space="preserve">
+    <value>贴靠左边缘</value>
+  </data>
+  <data name="Fence_ContextEdgeDockRight" xml:space="preserve">
+    <value>贴靠右边缘</value>
+  </data>
+  <data name="Fence_ContextEdgeDockTop" xml:space="preserve">
+    <value>贴靠顶边缘</value>
+  </data>
+  <data name="Fence_ContextSortSizeDesc" xml:space="preserve">
+    <value>按大小（从大到小）</value>
+  </data>
+  <data name="Fence_ContextSortSizeAsc" xml:space="preserve">
+    <value>按大小（从小到大）</value>
+  </data>
+  <data name="Fence_ContextSortCreatedDesc" xml:space="preserve">
+    <value>按创建时间（最新）</value>
+  </data>
+  <data name="Fence_ContextSortModifiedAsc" xml:space="preserve">
+    <value>按修改时间（最早）</value>
+  </data>
+  <data name="Fence_ContextSortTypeDesc" xml:space="preserve">
+    <value>按类型（Z-A）</value>
+  </data>
+  <data name="Fence_ContextNewFolder" xml:space="preserve">
+    <value>新建文件夹</value>
+  </data>
+  <data name="Fence_ContextNewTextFile" xml:space="preserve">
+    <value>新建文本文档</value>
+  </data>
+  <data name="Fence_ContextShowHiddenFiles" xml:space="preserve">
+    <value>显示隐藏文件</value>
+  </data>
+  <data name="Fence_ContextPortalFilter" xml:space="preserve">
+    <value>设置扩展名过滤...</value>
+  </data>
+  <data name="Fence_ContextRefresh" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+  <data name="Fence_ContextCopy" xml:space="preserve">
+    <value>复制 (Ctrl+C)</value>
+  </data>
+  <data name="Fence_ContextCut" xml:space="preserve">
+    <value>剪切 (Ctrl+X)</value>
+  </data>
+  <data name="Fence_ContextPaste" xml:space="preserve">
+    <value>粘贴 (Ctrl+V)</value>
+  </data>
+  <data name="Fence_ContextRenameFile" xml:space="preserve">
+    <value>重命名文件</value>
+  </data>
+  <data name="QuickPreview_Title" xml:space="preserve">
+    <value>快速预览</value>
+  </data>
+  <data name="QuickPreview_Unsupported" xml:space="preserve">
+    <value>此文件类型暂不支持内置预览，可按 Enter 使用默认程序打开。</value>
+  </data>
+  <data name="QuickPreview_OpenDefault" xml:space="preserve">
+    <value>默认程序打开</value>
+  </data>
+  <data name="QuickPreview_OpenLocation" xml:space="preserve">
+    <value>打开所在位置</value>
+  </data>
+  <data name="QuickPreview_CopyPath" xml:space="preserve">
+    <value>复制路径</value>
+  </data>
+  <data name="QuickPreview_Loading" xml:space="preserve">
+    <value>正在加载预览…</value>
+  </data>
+  <data name="QuickPreview_TruncatedNotice" xml:space="preserve">
+    <value>文件较大，仅展示前 128 KB 文本内容。</value>
+  </data>
+  <data name="QuickPreview_PdfNotice" xml:space="preserve">
+    <value>PDF 缩略图预览 · 按 Enter 使用默认阅读器打开完整文档。</value>
+  </data>
+  <data name="QuickPreview_FooterHint" xml:space="preserve">
+    <value>Space / Esc 关闭 · Enter 打开 · Shift+Enter 定位</value>
+  </data>
+  <data name="QuickPreview_FileNotFound" xml:space="preserve">
+    <value>文件或文件夹已不存在。</value>
+  </data>
+  <data name="QuickPreview_DirectoryCountFormat" xml:space="preserve">
+    <value>文件夹 · {0} 个项目</value>
+  </data>
+  <data name="Fence_PortalClearExtFilterTooltip" xml:space="preserve">
+    <value>清除扩展名过滤</value>
+  </data>
+  <data name="Settings_ThemeLabel" xml:space="preserve">
+    <value>应用主题</value>
+  </data>
+  <data name="Settings_ThemeSystem" xml:space="preserve">
+    <value>跟随系统</value>
+  </data>
+  <data name="Settings_ThemeLight" xml:space="preserve">
+    <value>浅色</value>
+  </data>
+  <data name="Settings_ThemeDark" xml:space="preserve">
+    <value>深色</value>
+  </data>
+  <data name="Settings_LanguageLabel" xml:space="preserve">
+    <value>界面语言（重启后完全生效）</value>
+  </data>
+  <data name="Settings_LanguageSystem" xml:space="preserve">
+    <value>跟随系统</value>
+  </data>
+  <data name="Settings_ShowStartupSplash" xml:space="preserve">
+    <value>启动时显示欢迎过渡动画</value>
+  </data>
+  <data name="Settings_EnableQuickLook" xml:space="preserve">
+    <value>空格预览优先联动 QuickLook（若已安装）</value>
+  </data>
+  <data name="Settings_BackupRetention" xml:space="preserve">
+    <value>自动保留快照数量</value>
+  </data>
+  <data name="Common_Minimize" xml:space="preserve">
+    <value>最小化</value>
+  </data>
+  <data name="Common_MaximizeRestore" xml:space="preserve">
+    <value>最大化 / 还原</value>
+  </data>
+  <data name="Rules_MoveRuleUp" xml:space="preserve">
+    <value>上移规则优先级</value>
+  </data>
+  <data name="Rules_MoveRuleDown" xml:space="preserve">
+    <value>下移规则优先级</value>
+  </data>
+  <data name="Rules_ColProcessName" xml:space="preserve">
+    <value>进程名 (.exe)</value>
+  </data>
+  <data name="Rules_ColHideAll" xml:space="preserve">
+    <value>隐藏全部</value>
+  </data>
+  <data name="FenceSettings_SmartQueryMode" xml:space="preserve">
+    <value>查询模式</value>
+  </data>
+  <data name="FenceSettings_SmartQueryRecent" xml:space="preserve">
+    <value>最近修改的文件</value>
+  </data>
+  <data name="FenceSettings_SmartQueryBroken" xml:space="preserve">
+    <value>失效的快捷方式 (.lnk)</value>
+  </data>
+  <data name="FenceSettings_SmartQueryByExt" xml:space="preserve">
+    <value>按扩展名筛选</value>
+  </data>
+  <data name="FenceSettings_SmartQueryExtensions" xml:space="preserve">
+    <value>扩展名（如 .pdf;.docx）</value>
+  </data>
+  <data name="FenceSettings_SmartQueryDays" xml:space="preserve">
+    <value>天数 (1–365)</value>
+  </data>
+  <data name="FenceSettings_SmartQueryRoots" xml:space="preserve">
+    <value>扫描目录（用 ; 分隔，留空则扫描桌面与文档）</value>
+  </data>
+  <data name="FenceSettings_SmartQueryRecursive" xml:space="preserve">
+    <value>递归扫描子目录</value>
+  </data>
+  <data name="FenceSettings_FadeWhenInactive" xml:space="preserve">
+    <value>非活动时自动淡出（悬停恢复）</value>
+  </data>
+  <data name="QuickSearch_SearchInputName" xml:space="preserve">
+    <value>快速搜索输入框</value>
   </data>
 </root>

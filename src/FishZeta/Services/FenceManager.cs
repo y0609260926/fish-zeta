@@ -47,6 +47,10 @@ public sealed class FenceManager :
     IRecipient<DetachFenceTabMessage>,
     IRecipient<UndoRequestedMessage>,
     IRecipient<RedoRequestedMessage>,
+    IRecipient<FencePageChangedMessage>,
+    IRecipient<CreateSmartQueryFenceMessage>,
+    IRecipient<TogglePeekFencesMessage>,
+    IRecipient<QuickPreviewRequestedMessage>,
     IRecipient<ToastActionActivatedMessage>
 {
     private const string UserDesktopWatchKey = "__desktop_user__";
@@ -80,21 +84,38 @@ public sealed class FenceManager :
     private DesktopCanvasWindow? _desktopCanvas;
     private AboutWindow? _aboutWindow;
     private QuickSearchWindow? _quickSearchWindow;
+    private QuickPreviewWindow? _quickPreviewWindow;
     private bool _fencesVisible = true;
     private bool _hiddenByAppFocus;
+    private bool _isPeekModeActive;
+    private UpdateStage _lastNotifiedUpdateStage = UpdateStage.Idle;
     private string _currentTopologySignature = "default";
     private bool _nativeDesktopHiddenByUs;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public AppConfig Config { get; private set; }
     public bool AreFencesVisible => _fencesVisible;
+    public bool IsPeekModeActive => _isPeekModeActive;
     public bool IsLocked => Config.IsLocked;
     public int FenceCount => Config.Fences.Count;
-    public bool AreAllFencesRolledUp => _windows.Count > 0 && _windows.All(w => w.ViewModel.IsRolledUp);
+    public bool AreAllFencesRolledUp
+    {
+        get
+        {
+            var pageWindows = _windows.Where(w => w.ViewModel.PageIndex == Config.ActivePageIndex).ToList();
+            if (pageWindows.Count == 0)
+                pageWindows = _windows;
+            return pageWindows.Count > 0 && pageWindows.All(w => w.ViewModel.IsRolledUp);
+        }
+    }
     public int ActivePageIndex => Config.ActivePageIndex;
     public int PageCount => Config.PageCount;
     public bool CanUndo => _undoService.CanUndo;
     public bool CanRedo => _undoService.CanRedo;
+    public int UndoCount => _undoService.UndoCount;
+    public int RedoCount => _undoService.RedoCount;
+    public string? PeekUndoLabel => _undoService.PeekUndoLabel;
+    public string? PeekRedoLabel => _undoService.PeekRedoLabel;
     public bool HasAvailableUpdate => _updateService?.HasAvailableUpdate == true;
     public string? AvailableUpdateVersion => _updateService?.CurrentState.LatestManifest?.DisplayVersionWithBuild;
 
@@ -177,6 +198,9 @@ public sealed class FenceManager :
     {
         _ = _dispatcher.BeginInvoke(() =>
         {
+            if (_disposed)
+                return;
+
             LogMessages.LogExplorerRestarted(_logger);
             _iconService.InvalidateIcons();
             ApplyDesktopTakeoverMode();
@@ -193,6 +217,9 @@ public sealed class FenceManager :
     {
         _ = _dispatcher.BeginInvoke(() =>
         {
+            if (_disposed)
+                return;
+
             if (message.IncludeRecycleBin)
                 _iconService.InvalidateVirtualIcons();
             else
@@ -254,6 +281,9 @@ public sealed class FenceManager :
         if (win.ViewModel.IsRolledUp)
             win.ViewModel.IsRolledUp = false;
 
+        if (message.TabIndex is int tabIdx && win.ViewModel.HasTabs && tabIdx != win.ViewModel.ActiveTabIndex)
+            win.ViewModel.SelectTab(tabIdx);
+
         var key = DesktopCanvasService.NormalizeKey(message.ItemPath);
         var match = win.ViewModel.Items.FirstOrDefault(i => i.NormalizedKey.Equals(key, StringComparison.OrdinalIgnoreCase));
         if (match is not null)
@@ -279,6 +309,8 @@ public sealed class FenceManager :
 
         if (dst.ViewModel.IsPortal && !string.IsNullOrWhiteSpace(dst.ViewModel.ActivePortalPath))
             WatchPortal(dst.ViewModel, dst.ViewModel.ActivePortalPath);
+        else
+            _watcherService.Unwatch(dst.ViewModel.Id);
 
         _desktopCanvas?.RefreshIcons();
         SyncNativeIconsAndSave();
@@ -297,8 +329,15 @@ public sealed class FenceManager :
         if (detached is null)
             return;
 
+        if (win.ViewModel.IsPortal && !string.IsNullOrWhiteSpace(win.ViewModel.ActivePortalPath))
+            WatchPortal(win.ViewModel, win.ViewModel.ActivePortalPath);
+        else
+            _watcherService.Unwatch(win.ViewModel.Id);
+
         Config.Fences.Add(detached);
         CreateAndShowWindow(detached);
+        _desktopCanvas?.RefreshIcons();
+        SyncNativeIconsAndSave();
         ScheduleSave();
         StateUpdated?.Invoke();
     }
@@ -306,10 +345,23 @@ public sealed class FenceManager :
     public void Receive(UndoRequestedMessage message) => UndoLayoutAction();
     public void Receive(RedoRequestedMessage message) => RedoLayoutAction();
 
+    public void Receive(FencePageChangedMessage message)
+    {
+        ApplyPageAndVisibilityToWindows();
+        StateUpdated?.Invoke();
+    }
+
+    public void Receive(CreateSmartQueryFenceMessage message)
+        => CreateSmartQueryFence(message.Kind, message.Title, message.Filter, message.Days, message.Roots, message.Recursive);
+
+    public void Receive(TogglePeekFencesMessage message) => TogglePeekFences();
+
     public void Receive(ToastActionActivatedMessage message)
     {
         _ = _dispatcher.BeginInvoke(() =>
         {
+            if (_disposed)
+                return;
             switch (message.ActionId)
             {
                 case "restart_admin":
@@ -404,11 +456,15 @@ public sealed class FenceManager :
 
         ConfigureDesktopWatchers();
 
+        var organizedCount = 0;
         if (Config.AutoOrganizeEnabled)
-            OrganizeDesktopNow();
+            organizedCount = OrganizeDesktopNow();
 
-        _desktopCanvas?.RefreshIcons();
-        SyncNativeIconsAndSave();
+        if (organizedCount == 0)
+        {
+            _desktopCanvas?.RefreshIcons();
+            SyncNativeIconsAndSave();
+        }
         StartupService.RepairStalePathIfNeeded(_logger);
 
         if (DesktopHostHelper.FindDesktopDefView() == IntPtr.Zero
@@ -431,10 +487,16 @@ public sealed class FenceManager :
         }
     }
 
-    private void OnUpdateStateChanged(UpdateStateSnapshot _)
+    private void OnUpdateStateChanged(UpdateStateSnapshot snapshot)
     {
         if (_disposed)
             return;
+
+        // Skip high-frequency Downloading progress ticks for tray state refresh unless the stage changed
+        if (snapshot.Stage == UpdateStage.Downloading && _lastNotifiedUpdateStage == UpdateStage.Downloading)
+            return;
+
+        _lastNotifiedUpdateStage = snapshot.Stage;
         StateUpdated?.Invoke();
     }
 
@@ -472,15 +534,19 @@ public sealed class FenceManager :
         if (_updateService is null)
             return;
 
+        var autoCheckEnabled = Config.AutoCheckUpdatesEnabled;
+        var lastCheckUtc = Config.LastUpdateCheckUtc;
+        var customFeedUrl = Config.CustomUpdateFeedUrl;
+
         await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
         if (_disposed || cancellationToken.IsCancellationRequested)
             return;
 
-        if (!UpdateService.ShouldRunAutoCheck(Config.AutoCheckUpdatesEnabled, Config.LastUpdateCheckUtc, DateTimeOffset.UtcNow))
+        if (!UpdateService.ShouldRunAutoCheck(autoCheckEnabled, lastCheckUtc, DateTimeOffset.UtcNow))
             return;
 
         var result = await _updateService
-            .CheckForUpdatesAsync(Config.CustomUpdateFeedUrl, isManual: false, cancellationToken)
+            .CheckForUpdatesAsync(customFeedUrl, isManual: false, cancellationToken)
             .ConfigureAwait(false);
 
         if (_disposed || cancellationToken.IsCancellationRequested)
@@ -509,7 +575,11 @@ public sealed class FenceManager :
     }
 
     private void OnDesktopDoubleClicked()
-        => _ = _dispatcher.BeginInvoke(ToggleFencesVisibility);
+        => _ = _dispatcher.BeginInvoke(() =>
+        {
+            if (!_disposed)
+                ToggleFencesVisibility();
+        });
 
     private void OnHotkeyPressed(HotkeyAction action)
     {
@@ -533,12 +603,27 @@ public sealed class FenceManager :
             case HotkeyAction.PrevPage:
                 PrevPage();
                 break;
+            case HotkeyAction.PeekFences:
+                TogglePeekFences();
+                break;
         }
     }
 
     private void OnHotkeyConflictsDetected(IReadOnlyDictionary<HotkeyAction, string> conflicts)
     {
-        var summary = string.Join(", ", conflicts.Select(kv => $"{kv.Key}={kv.Value}"));
+        static string LocalizeAction(HotkeyAction action) => action switch
+        {
+            HotkeyAction.ToggleFences => Strings.Rules_LabelHotkeyToggleFences,
+            HotkeyAction.QuickSearch => Strings.Rules_LabelHotkeyQuickSearch,
+            HotkeyAction.ToggleRollUpAll => Strings.Rules_LabelHotkeyRollUpAll,
+            HotkeyAction.ToggleLock => Strings.Rules_LabelHotkeyToggleLock,
+            HotkeyAction.NextPage => Strings.Tray_NextPage,
+            HotkeyAction.PrevPage => Strings.Tray_PrevPage,
+            HotkeyAction.PeekFences => Strings.Rules_HotkeyPeekFences,
+            _ => action.ToString()
+        };
+
+        var summary = string.Join(", ", conflicts.Select(kv => $"{LocalizeAction(kv.Key)} ({kv.Value})"));
         _messenger.Send(new TrayNotificationMessage(
             Strings.Notify_HotkeyConflictTitle,
             string.Format(Strings.Notify_HotkeyConflictBodyFormat, summary),
@@ -571,6 +656,9 @@ public sealed class FenceManager :
     {
         _ = _dispatcher.BeginInvoke(() =>
         {
+            if (_disposed)
+                return;
+
             var newTopology = MonitorHelper.GetMonitorTopologySignature();
             if (Config.EnableMonitorProfiles && !string.Equals(_currentTopologySignature, newTopology, StringComparison.OrdinalIgnoreCase))
             {
@@ -580,14 +668,7 @@ public sealed class FenceManager :
                 if (MonitorProfileService.TryApplyTopologyLayout(Config, newTopology, out var applied))
                 {
                     foreach (var win in _windows)
-                    {
-                        var m = win.ViewModel.Model;
-                        win.ViewModel.X = m.X;
-                        win.ViewModel.Y = m.Y;
-                        win.ViewModel.Width = m.Width;
-                        win.ViewModel.Height = m.IsRolledUp ? FenceViewModel.HeaderHeight : m.Height;
-                        win.ViewModel.PageIndex = m.PageIndex;
-                    }
+                        win.ViewModel.SyncFromModelLayout();
 
                     _messenger.Send(new TrayNotificationMessage(
                         Strings.Notify_DesktopLayoutTitle,
@@ -631,14 +712,7 @@ public sealed class FenceManager :
                 changed = true;
 
                 var openWin = _windows.FirstOrDefault(w => w.ViewModel.Id.Equals(fence.Id, StringComparison.OrdinalIgnoreCase));
-                if (openWin is not null)
-                {
-                    openWin.ViewModel.X = fence.X;
-                    openWin.ViewModel.Y = fence.Y;
-                    openWin.ViewModel.Width = fence.Width;
-                    if (!fence.IsRolledUp)
-                        openWin.ViewModel.Height = fence.Height;
-                }
+                openWin?.ViewModel.SyncFromModelLayout();
             }
         }
 
@@ -846,7 +920,9 @@ public sealed class FenceManager :
         SmartQueryKind kind = SmartQueryKind.RecentModified,
         string? title = null,
         string? filter = null,
-        int days = 7)
+        int days = 7,
+        string? roots = null,
+        bool recursive = false)
     {
         var wa = SystemParameters.WorkArea;
         var offset = (_windows.Count % 6) * 28;
@@ -867,6 +943,8 @@ public sealed class FenceManager :
             SmartQueryKind = kind,
             SmartQueryFilter = filter ?? string.Empty,
             SmartQueryDays = Math.Clamp(days, 1, 365),
+            SmartQueryRoots = roots?.Trim() ?? string.Empty,
+            SmartQueryRecursive = recursive,
             PageIndex = Config.ActivePageIndex,
             X = Math.Min(wa.Left + 520 + offset, Math.Max(wa.Left, wa.Right - 360)),
             Y = Math.Min(wa.Top + 100 + offset, Math.Max(wa.Top, wa.Bottom - 260)),
@@ -887,6 +965,94 @@ public sealed class FenceManager :
         ScheduleSave();
         StateUpdated?.Invoke();
         return window;
+    }
+
+    public string GetPageDisplayName(int pageIndex)
+    {
+        if (Config.PageNames.TryGetValue(pageIndex, out var name) && !string.IsNullOrWhiteSpace(name))
+            return name.Trim();
+        return string.Format(Strings.Fence_PageLabelFormat, pageIndex + 1);
+    }
+
+    public void RenamePage(int pageIndex, string? name)
+    {
+        if (pageIndex < 0 || pageIndex >= Config.PageCount)
+            return;
+
+        if (string.IsNullOrWhiteSpace(name))
+            Config.PageNames.Remove(pageIndex);
+        else
+            Config.PageNames[pageIndex] = name.Trim();
+
+        ScheduleSave();
+        StateUpdated?.Invoke();
+    }
+
+    public bool RemoveCurrentPage()
+    {
+        if (Config.PageCount <= 1)
+            return false;
+
+        var removedIdx = Config.ActivePageIndex;
+        _undoService.PushUndoPoint(Config, $"RemovePage({removedIdx + 1})");
+
+        // Reassign fences on removed page to page 0 (or previous page) and shift higher pages down
+        var fallbackPage = Math.Max(0, removedIdx - 1);
+        foreach (var fence in Config.Fences)
+        {
+            if (fence.PageIndex == removedIdx)
+                fence.PageIndex = fallbackPage;
+            else if (fence.PageIndex > removedIdx)
+                fence.PageIndex--;
+        }
+
+        // Shift PageNames
+        var updatedNames = new Dictionary<int, string>();
+        foreach (var (idx, title) in Config.PageNames)
+        {
+            if (idx == removedIdx)
+                continue;
+            updatedNames[idx > removedIdx ? idx - 1 : idx] = title;
+        }
+        Config.PageNames = updatedNames;
+
+        Config.PageCount = Math.Max(1, Config.PageCount - 1);
+        Config.ActivePageIndex = Math.Clamp(fallbackPage, 0, Config.PageCount - 1);
+
+        foreach (var win in _windows)
+            win.ViewModel.SyncFromModelLayout();
+
+        ApplyPageAndVisibilityToWindows();
+        ScheduleSave();
+        StateUpdated?.Invoke();
+        return true;
+    }
+
+    public void TogglePeekFences()
+    {
+        _isPeekModeActive = !_isPeekModeActive;
+        var currentPageWindows = _windows.Where(w => w.ViewModel.PageIndex == Config.ActivePageIndex).ToList();
+        var targets = currentPageWindows.Where(w => w.ViewModel.EdgeAutoHideEnabled && w.ViewModel.EdgeDockSide != EdgeDockSide.None).ToList();
+        if (targets.Count == 0)
+            targets = currentPageWindows;
+
+        foreach (var win in targets)
+        {
+            if (_isPeekModeActive)
+            {
+                win.Visibility = Visibility.Visible;
+                win.SetPeekOverlayMode(true);
+            }
+            else
+            {
+                win.SetPeekOverlayMode(false);
+            }
+        }
+
+        if (!_isPeekModeActive)
+            ApplyPageAndVisibilityToWindows();
+
+        StateUpdated?.Invoke();
     }
 
     public void SwitchToPage(int pageIndex)
@@ -976,8 +1142,12 @@ public sealed class FenceManager :
         if (_windows.Count == 0)
             return;
 
-        var shouldRollUp = _windows.Any(w => !w.ViewModel.IsRolledUp);
-        foreach (var win in _windows)
+        var targets = _windows.Where(w => w.ViewModel.PageIndex == Config.ActivePageIndex).ToList();
+        if (targets.Count == 0)
+            targets = _windows;
+
+        var shouldRollUp = targets.Any(w => !w.ViewModel.IsRolledUp);
+        foreach (var win in targets)
             win.ViewModel.IsRolledUp = shouldRollUp;
 
         if (!_fencesVisible)
@@ -1022,20 +1192,25 @@ public sealed class FenceManager :
         return ok;
     }
 
-    public void OrganizeDesktopNow(IReadOnlyList<AutoRuleModel>? overrideRules = null)
+    public int OrganizeDesktopNow(IReadOnlyList<AutoRuleModel>? overrideRules = null)
     {
         using var scope = _logger.BeginScope("OrganizeDesktop");
         var sw = Stopwatch.StartNew();
 
         var entries = AutoRuleEngine.ScanDesktopEntries(Config.IncludePublicDesktop, Config.NativeHiddenAttributes);
         if (entries.Count == 0)
-            return;
+            return 0;
 
-        _backupService.CreateBackupIfChanged(Config, string.Format(Strings.Backup_AutoBackupBeforeOrganizeFormat, DateTime.Now));
+        // Dry-run check before taking backup/undo snapshots so no-op runs do not serialize config or wipe Redo stack
+        var preview = AutoRuleEngine.PreviewOrganize(entries, Config, overrideRules, _ruleMatchers);
+        if (!preview.Any(p => !p.IsExcluded))
+            return 0;
+
+        _backupService.CreateBackupIfChanged(Config, string.Format(Strings.Backup_AutoBackupBeforeOrganizeFormat, DateTime.Now), Config.BackupMaxRetention);
         _undoService.PushUndoPoint(Config, "OrganizeDesktop");
 
         var wa = SystemParameters.WorkArea;
-        var result = AutoRuleEngine.OrganizeEntries(entries, Config, wa.Width, wa.Height, overrideRules, _ruleMatchers);
+        var result = AutoRuleEngine.OrganizeEntries(entries, Config, wa.Width, wa.Height, overrideRules, _ruleMatchers, wa.Left, wa.Top);
 
         foreach (var created in result.CreatedFences)
             CreateAndShowWindow(created);
@@ -1059,6 +1234,7 @@ public sealed class FenceManager :
         }
 
         LogMessages.LogOperationTiming(_logger, "OrganizeDesktopNow", sw.Elapsed.TotalMilliseconds);
+        return result.AddedItems.Count;
     }
 
     public void PruneAllBrokenItems()
@@ -1129,9 +1305,40 @@ public sealed class FenceManager :
             _quickSearchWindow = null;
         }
 
-        var entries = _windows
-            .SelectMany(w => w.ViewModel.Items.Select(item => new QuickSearchEntry(w.ViewModel.Title, item, w.ViewModel.Id)))
-            .ToList();
+        var entries = new List<QuickSearchEntry>();
+        foreach (var w in _windows)
+        {
+            var activeTabIdx = w.ViewModel.HasTabs ? (int?)w.ViewModel.ActiveTabIndex : null;
+            foreach (var item in w.ViewModel.Items)
+                entries.Add(new QuickSearchEntry(w.ViewModel.Title, item, w.ViewModel.Id, activeTabIdx));
+
+            // Also include items stored in inactive tabs of merged multi-tab fences
+            if (w.ViewModel.HasTabs)
+            {
+                var tabs = w.ViewModel.Model.Tabs;
+                for (var t = 0; t < tabs.Count; t++)
+                {
+                    if (t == w.ViewModel.ActiveTabIndex)
+                        continue;
+
+                    var tab = tabs[t];
+                    if (tab.Kind != FenceKind.Virtual || tab.Items.Count == 0)
+                        continue;
+
+                    var tabTitle = string.IsNullOrWhiteSpace(tab.Title) ? w.ViewModel.Title : $"{w.ViewModel.Title} · {tab.Title}";
+                    foreach (var tabItem in tab.Items)
+                    {
+                        if (string.IsNullOrWhiteSpace(tabItem.Path))
+                            continue;
+                        entries.Add(new QuickSearchEntry(
+                            tabTitle,
+                            new FenceItemViewModel(tabItem, preferJumbo: false),
+                            w.ViewModel.Id,
+                            TabIndex: t));
+                    }
+                }
+            }
+        }
 
         var seenKeys = entries.Select(e => e.Item.NormalizedKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var desktopPaths = DesktopCanvasService.FilterUncategorized(
@@ -1166,6 +1373,9 @@ public sealed class FenceManager :
             _iconService.PauseInFullScreen = Config.PauseInFullScreen;
             _iconService.EnableDiskThumbnailCache = Config.EnableDiskThumbnailCache;
             _hotkeyService.ReloadBindings(Config);
+            ThemeService.Current?.SetPreference(Config.ThemePreference);
+            App.ApplyLanguagePreference(Config.Language);
+            _appFocusMonitor.SyncMonitoringState();
 
             if (prevTakeOver != Config.TakeOverDesktopIcons)
             {
@@ -1254,6 +1464,8 @@ public sealed class FenceManager :
         _iconService.EnableDiskThumbnailCache = Config.EnableDiskThumbnailCache;
         _fileLoggerProvider?.SetMinimumLevel(Config.VerboseLoggingEnabled ? LogLevel.Debug : LogLevel.Information);
         _hotkeyService.ReloadBindings(Config);
+        ThemeService.Current?.SetPreference(Config.ThemePreference);
+        _appFocusMonitor.SyncMonitoringState();
 
         ApplyDesktopTakeoverMode(syncIcons: false);
         RebuildAllFenceWindows(refreshCanvas: false);
@@ -1266,7 +1478,7 @@ public sealed class FenceManager :
 
     private IReadOnlyList<(string Id, string Title)> GetVirtualFenceSummaries()
         => _windows
-            .Where(w => !w.ViewModel.IsPortal)
+            .Where(w => w.ViewModel.Kind == FenceKind.Virtual)
             .Select(w => (w.ViewModel.Id, w.ViewModel.Title))
             .ToList();
 
@@ -1282,7 +1494,7 @@ public sealed class FenceManager :
     private void RemoveItemsFromFence(string sourceFenceId, IReadOnlyList<string> paths)
     {
         var src = _windows.FirstOrDefault(w => w.ViewModel.Id.Equals(sourceFenceId, StringComparison.OrdinalIgnoreCase));
-        if (src is null || src.ViewModel.IsPortal)
+        if (src is null || src.ViewModel.Kind != FenceKind.Virtual)
             return;
 
         var keySet = paths.Select(DesktopCanvasService.NormalizeKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -1319,7 +1531,11 @@ public sealed class FenceManager :
         _watcherService.Watch(
             vm.Id,
             path,
-            () => _ = _dispatcher.BeginInvoke(() => vm.RequestBackgroundReload()),
+            () => _ = _dispatcher.BeginInvoke(() =>
+            {
+                if (!_disposed)
+                    vm.RequestBackgroundReload();
+            }),
             debounceMs: 400,
             watchLastWrite: false);
     }
@@ -1333,12 +1549,26 @@ public sealed class FenceManager :
         {
             _ = _dispatcher.BeginInvoke(() =>
             {
+                if (_disposed)
+                    return;
+
+                var organizedCount = 0;
                 if (Config.AutoOrganizeEnabled)
-                    OrganizeDesktopNow();
-                foreach (var win in _windows.Where(w => !w.ViewModel.IsPortal))
-                    win.ViewModel.RequestBackgroundExistenceRefresh();
-                _desktopCanvas?.RefreshIcons();
-                SyncNativeIconsAndSave();
+                    organizedCount = OrganizeDesktopNow();
+
+                foreach (var win in _windows)
+                {
+                    if (win.ViewModel.IsSmartQuery)
+                        win.ViewModel.RequestBackgroundReload();
+                    else if (!win.ViewModel.IsPortal)
+                        win.ViewModel.RequestBackgroundExistenceRefresh();
+                }
+
+                if (organizedCount == 0)
+                {
+                    _desktopCanvas?.RefreshIcons();
+                    SyncNativeIconsAndSave();
+                }
             });
         }
 
@@ -1385,6 +1615,21 @@ public sealed class FenceManager :
                 dialog.ResultCenterIconsHorizontally,
                 dialog.ResultFollowSystemTheme);
             window.ViewModel.HoverPeekEnabled = dialog.ResultHoverPeekEnabled;
+            window.ViewModel.PortalExtensionFilter = dialog.ResultPortalExtensionFilter;
+            window.ViewModel.PortalShowHidden = dialog.ResultPortalShowHidden;
+            window.ViewModel.EdgeDockSide = dialog.ResultEdgeDockSide;
+            window.ViewModel.EdgeAutoHideEnabled = dialog.ResultEdgeDockSide != EdgeDockSide.None;
+            window.ViewModel.FadeWhenInactive = dialog.ResultFadeWhenInactive;
+            window.ViewModel.InactiveOpacity = dialog.ResultInactiveOpacity;
+            if (window.ViewModel.IsSmartQuery)
+            {
+                window.ViewModel.SmartQueryKind = dialog.ResultSmartQueryKind;
+                window.ViewModel.SmartQueryFilter = dialog.ResultSmartQueryFilter;
+                window.ViewModel.SmartQueryDays = dialog.ResultSmartQueryDays;
+                window.ViewModel.SmartQueryRoots = dialog.ResultSmartQueryRoots;
+                window.ViewModel.SmartQueryRecursive = dialog.ResultSmartQueryRecursive;
+            }
+            window.ApplyEdgeDockState();
 
             if (dialog.ApplyAppearanceToAll)
             {
@@ -1400,6 +1645,11 @@ public sealed class FenceManager :
                         dialog.ResultCornerStyle,
                         dialog.ResultCenterIconsHorizontally,
                         dialog.ResultFollowSystemTheme);
+                    other.ViewModel.IconSize = dialog.ResultIconSize;
+                    other.ViewModel.ViewMode = dialog.ResultViewMode;
+                    other.ViewModel.HoverPeekEnabled = dialog.ResultHoverPeekEnabled;
+                    other.ViewModel.FadeWhenInactive = dialog.ResultFadeWhenInactive;
+                    other.ViewModel.InactiveOpacity = dialog.ResultInactiveOpacity;
                 }
             }
 
@@ -1632,6 +1882,84 @@ public sealed class FenceManager :
                 PrevPage();
                 response = new IpcCommandResponse(true, $"Page {Config.ActivePageIndex + 1}/{Config.PageCount}.");
                 break;
+            case "go-page":
+            {
+                if (!int.TryParse(request.Arg, out var oneBasedPage) || oneBasedPage < 1 || oneBasedPage > Config.PageCount)
+                {
+                    response = new IpcCommandResponse(false, $"Invalid page number. Valid range: 1-{Config.PageCount}.");
+                    break;
+                }
+                SwitchToPage(oneBasedPage - 1);
+                response = new IpcCommandResponse(true, $"Page {Config.ActivePageIndex + 1}/{Config.PageCount}.");
+                break;
+            }
+            case "peek":
+                TogglePeekFences();
+                response = new IpcCommandResponse(true, _isPeekModeActive ? "Peek mode enabled." : "Peek mode disabled.");
+                break;
+            case "focus":
+            {
+                if (string.IsNullOrWhiteSpace(request.Arg))
+                {
+                    response = new IpcCommandResponse(false, "Fence title is required.");
+                    break;
+                }
+                var target = _windows.FirstOrDefault(w => w.ViewModel.Title.Equals(request.Arg.Trim(), StringComparison.OrdinalIgnoreCase))
+                    ?? _windows.FirstOrDefault(w => w.ViewModel.Title.Contains(request.Arg.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (target is null)
+                {
+                    response = new IpcCommandResponse(false, $"Fence not found: {request.Arg}");
+                    break;
+                }
+                if (target.ViewModel.PageIndex != Config.ActivePageIndex)
+                    SwitchToPage(target.ViewModel.PageIndex);
+                if (!_fencesVisible)
+                    SetFencesVisibility(true);
+                if (target.ViewModel.IsRolledUp)
+                    target.ViewModel.IsRolledUp = false;
+                target.FlashFocusHighlight();
+                response = new IpcCommandResponse(true, $"Focused fence: {target.ViewModel.Title}");
+                break;
+            }
+            case "status":
+            {
+                var statusJson = $"{{\"visible\":{(_fencesVisible ? "true" : "false")},\"locked\":{(IsLocked ? "true" : "false")},\"peek\":{(_isPeekModeActive ? "true" : "false")},\"page\":{Config.ActivePageIndex + 1},\"pageCount\":{Config.PageCount},\"fenceCount\":{Config.Fences.Count}}}";
+                response = new IpcCommandResponse(true, statusJson);
+                break;
+            }
+            case "list-fences":
+            {
+                var lines = Config.Fences.Select(f => $"[P{f.PageIndex + 1}] {f.Title} ({f.Kind}, {f.Items.Count} items)");
+                response = new IpcCommandResponse(true, string.Join(Environment.NewLine, lines));
+                break;
+            }
+            case "restore-backup":
+            {
+                if (string.IsNullOrWhiteSpace(request.Arg))
+                {
+                    response = new IpcCommandResponse(false, "Backup name or filename is required.");
+                    break;
+                }
+                var query = request.Arg.Trim();
+                var backups = _backupService.ListBackups();
+                var match = backups.FirstOrDefault(b =>
+                    b.FileName.Equals(query, StringComparison.OrdinalIgnoreCase)
+                    || b.Name.Equals(query, StringComparison.OrdinalIgnoreCase));
+                if (match is null)
+                {
+                    response = new IpcCommandResponse(false, $"Backup not found: {query}");
+                    break;
+                }
+                var cfg = _backupService.LoadBackupConfig(match.FullPath);
+                if (cfg is null)
+                {
+                    response = new IpcCommandResponse(false, $"Failed to load backup: {match.FileName}");
+                    break;
+                }
+                ApplyRestoredConfig(cfg);
+                response = new IpcCommandResponse(true, $"Backup restored: {match.Name}");
+                break;
+            }
             case "undo":
                 response = UndoLayoutAction()
                     ? new IpcCommandResponse(true, "Undo applied.")
@@ -1647,7 +1975,7 @@ public sealed class FenceManager :
                 var name = string.IsNullOrWhiteSpace(request.Arg)
                     ? string.Format(Strings.Backup_CliSnapshotNameFormat, DateTime.Now)
                     : request.Arg.Trim();
-                var meta = _backupService.CreateBackup(Config, name);
+                var meta = _backupService.CreateBackup(Config, name, Config.BackupMaxRetention);
                 response = new IpcCommandResponse(true, $"Backup created: {meta.FileName}");
                 break;
             }
@@ -1692,7 +2020,14 @@ public sealed class FenceManager :
 
         try
         {
-            var full = Path.GetFullPath(rawPath);
+            var trimmed = rawPath.Trim();
+            // Reject UNC / network paths (prevents NTLM hash leak and UI stalls)
+            if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal))
+                return false;
+
+            var full = Path.GetFullPath(trimmed);
+            if (full.StartsWith(@"\\", StringComparison.Ordinal))
+                return false;
             if (!full.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 return false;
 
@@ -1701,12 +2036,23 @@ public sealed class FenceManager :
                 Environment.GetFolderPath(Environment.SpecialFolder.Windows),
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.Startup),
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup),
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
             };
 
             foreach (var root in forbiddenRoots)
             {
                 if (!string.IsNullOrWhiteSpace(root) && FileOperationHelper.IsSameOrSubPath(root, full))
+                    return false;
+            }
+
+            // Reject reparse points / symlinks in parent directory
+            var parentDir = Path.GetDirectoryName(full);
+            if (!string.IsNullOrEmpty(parentDir) && Directory.Exists(parentDir))
+            {
+                if ((File.GetAttributes(parentDir) & FileAttributes.ReparsePoint) != 0)
                     return false;
             }
 
@@ -1759,7 +2105,43 @@ public sealed class FenceManager :
         _quickSearchWindow?.Close();
         _quickSearchWindow = null;
 
+        _quickPreviewWindow?.Close();
+        _quickPreviewWindow = null;
+
         _aboutWindow?.Close();
         _aboutWindow = null;
+    }
+
+    public void Receive(QuickPreviewRequestedMessage message)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(message.Path))
+            return;
+
+        if (Config.EnableQuickLookIntegration && QuickPreviewService.TryToggleQuickLook(message.Path))
+            return;
+
+        if (_quickPreviewWindow is { IsLoaded: true, IsVisible: true } existing)
+        {
+            if (string.Equals(existing.CurrentPath, message.Path, StringComparison.OrdinalIgnoreCase))
+            {
+                existing.Close();
+                return;
+            }
+
+            existing.ShowFile(message.Path);
+            existing.Activate();
+            return;
+        }
+
+        var preview = new QuickPreviewWindow(_iconService);
+        preview.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_quickPreviewWindow, preview))
+                _quickPreviewWindow = null;
+        };
+        _quickPreviewWindow = preview;
+        preview.ShowFile(message.Path);
+        preview.Show();
+        preview.Activate();
     }
 }

@@ -65,15 +65,15 @@ public sealed class ThumbnailDiskCache
             return null;
 
         var path = GetCacheFilePath(cacheKey);
-        if (!File.Exists(path))
-            return null;
-
         try
         {
             using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             var decoder = new PngBitmapDecoder(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             if (decoder.Frames.Count == 0)
+            {
+                TryDeleteCorruptFile(path);
                 return null;
+            }
 
             var frame = decoder.Frames[0];
             frame.Freeze();
@@ -81,9 +81,9 @@ public sealed class ThumbnailDiskCache
             try
             {
                 var nowUtc = DateTime.UtcNow;
-                var lastAccess = File.GetLastAccessTimeUtc(path);
+                var lastAccess = File.GetLastAccessTimeUtc(fs.SafeFileHandle);
                 if (nowUtc - lastAccess > TimeSpan.FromHours(1))
-                    File.SetLastAccessTimeUtc(path, nowUtc);
+                    File.SetLastAccessTimeUtc(fs.SafeFileHandle, nowUtc);
             }
             catch
             {
@@ -92,10 +92,40 @@ public sealed class ThumbnailDiskCache
 
             return frame;
         }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
         catch (Exception ex)
         {
             LogMessages.LogThumbnailExtractionFailed(_logger, ex, path);
+            TryDeleteCorruptFile(path);
             return null;
+        }
+    }
+
+    private void TryDeleteCorruptFile(string path)
+    {
+        try
+        {
+            var len = File.Exists(path) ? new FileInfo(path).Length : 0;
+            File.Delete(path);
+            lock (_statsLock)
+            {
+                if (_statsInitialized)
+                {
+                    _cachedFileCount = Math.Max(0, _cachedFileCount - 1);
+                    _cachedTotalBytes = Math.Max(0, _cachedTotalBytes - len);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore cleanup failure on locked files
         }
     }
 
@@ -106,7 +136,6 @@ public sealed class ThumbnailDiskCache
 
         try
         {
-            Directory.CreateDirectory(_cacheDir);
             var targetPath = GetCacheFilePath(cacheKey);
             if (File.Exists(targetPath))
                 return;
@@ -146,9 +175,14 @@ public sealed class ThumbnailDiskCache
             if (!Directory.Exists(_cacheDir))
                 return;
 
-            foreach (var file in new DirectoryInfo(_cacheDir).EnumerateFiles("*.png"))
+            var dirInfo = new DirectoryInfo(_cacheDir);
+            foreach (var file in dirInfo.EnumerateFiles("*.png"))
             {
                 try { file.Delete(); } catch { }
+            }
+            foreach (var tmp in dirInfo.EnumerateFiles("*.tmp"))
+            {
+                try { tmp.Delete(); } catch { }
             }
 
             lock (_statsLock)
@@ -221,9 +255,25 @@ public sealed class ThumbnailDiskCache
             if (!Directory.Exists(_cacheDir))
                 return;
 
-            var files = new DirectoryInfo(_cacheDir)
+            var dirInfo = new DirectoryInfo(_cacheDir);
+            var staleThreshold = DateTime.UtcNow.AddMinutes(-5);
+            foreach (var tmp in dirInfo.EnumerateFiles("*.tmp"))
+            {
+                try
+                {
+                    if (tmp.LastWriteTimeUtc < staleThreshold)
+                        tmp.Delete();
+                }
+                catch { }
+            }
+
+            var files = dirInfo
                 .EnumerateFiles("*.png")
-                .OrderByDescending(f => f.LastAccessTimeUtc > f.LastWriteTimeUtc ? f.LastAccessTimeUtc : f.LastWriteTimeUtc)
+                .OrderByDescending(f =>
+                {
+                    try { return f.LastAccessTimeUtc > f.LastWriteTimeUtc ? f.LastAccessTimeUtc : f.LastWriteTimeUtc; }
+                    catch { return DateTime.MinValue; }
+                })
                 .ToList();
 
             long running = 0;
@@ -231,7 +281,10 @@ public sealed class ThumbnailDiskCache
             long keptBytes = 0;
             foreach (var f in files)
             {
-                var len = f.Length;
+                long len;
+                try { len = f.Length; }
+                catch { continue; }
+
                 running += len;
                 if (running > _maxTotalBytes)
                 {

@@ -113,6 +113,7 @@
                     Content="&#xE8BB;"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
+                    AutomationProperties.Name="{x:Static res:Strings.Common_Close}"
                     ToolTip="{x:Static res:Strings.Common_Close}"
                     Click="CloseButton_Click" />
         </Grid>
@@ -198,7 +199,8 @@
                     </StackPanel>
 
                     <!-- Clean Geometric Brand Emblem (clockwise accent cycle) -->
-                    <Border Grid.Column="1"
+                    <Border x:Name="BrandEmblemHost"
+                            Grid.Column="1"
                             Width="56"
                             Height="56"
                             CornerRadius="12"
@@ -207,80 +209,76 @@
                             BorderThickness="1"
                             VerticalAlignment="Center"
                             Margin="16,0,0,0">
-                        <Border.Triggers>
-                            <EventTrigger RoutedEvent="FrameworkElement.Loaded">
-                                <BeginStoryboard>
-                                    <Storyboard RepeatBehavior="Forever" Duration="0:0:3.6">
-                                        <!-- Clockwise: BR (Cell3) -> BL (Cell2) -> TL (Cell0) -> TR (Cell1) -->
-                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent3" Storyboard.TargetProperty="Opacity">
-                                            <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="1" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:0.65" Value="1" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:1.05" Value="0">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <CubicEase EasingMode="EaseInOut" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
-                                            <EasingDoubleKeyFrame KeyTime="0:0:3.25" Value="0" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="1">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <CubicEase EasingMode="EaseInOut" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
-                                        </DoubleAnimationUsingKeyFrames>
+                        <Border.Resources>
+                            <Storyboard x:Key="BrandEmblemStoryboard" RepeatBehavior="Forever" Duration="0:0:3.6">
+                                <!-- Clockwise: BR (Cell3) -> BL (Cell2) -> TL (Cell0) -> TR (Cell1) -->
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent3" Storyboard.TargetProperty="Opacity">
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="1" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.65" Value="1" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:1.05" Value="0">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <CubicEase EasingMode="EaseInOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:3.25" Value="0" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="1">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <CubicEase EasingMode="EaseInOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                </DoubleAnimationUsingKeyFrames>
 
-                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent2" Storyboard.TargetProperty="Opacity">
-                                            <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:0.65" Value="0" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:1.05" Value="1">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <CubicEase EasingMode="EaseInOut" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
-                                            <EasingDoubleKeyFrame KeyTime="0:0:1.55" Value="1" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:1.95" Value="0">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <CubicEase EasingMode="EaseInOut" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
-                                            <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0" />
-                                        </DoubleAnimationUsingKeyFrames>
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent2" Storyboard.TargetProperty="Opacity">
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.65" Value="0" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:1.05" Value="1">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <CubicEase EasingMode="EaseInOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:1.55" Value="1" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:1.95" Value="0">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <CubicEase EasingMode="EaseInOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0" />
+                                </DoubleAnimationUsingKeyFrames>
 
-                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent0" Storyboard.TargetProperty="Opacity">
-                                            <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:1.55" Value="0" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:1.95" Value="1">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <CubicEase EasingMode="EaseInOut" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
-                                            <EasingDoubleKeyFrame KeyTime="0:0:2.45" Value="1" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:2.85" Value="0">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <CubicEase EasingMode="EaseInOut" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
-                                            <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0" />
-                                        </DoubleAnimationUsingKeyFrames>
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent0" Storyboard.TargetProperty="Opacity">
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:1.55" Value="0" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:1.95" Value="1">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <CubicEase EasingMode="EaseInOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:2.45" Value="1" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:2.85" Value="0">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <CubicEase EasingMode="EaseInOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0" />
+                                </DoubleAnimationUsingKeyFrames>
 
-                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent1" Storyboard.TargetProperty="Opacity">
-                                            <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:2.45" Value="0" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:2.85" Value="1">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <CubicEase EasingMode="EaseInOut" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
-                                            <EasingDoubleKeyFrame KeyTime="0:0:3.25" Value="1" />
-                                            <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0">
-                                                <EasingDoubleKeyFrame.EasingFunction>
-                                                    <CubicEase EasingMode="EaseInOut" />
-                                                </EasingDoubleKeyFrame.EasingFunction>
-                                            </EasingDoubleKeyFrame>
-                                        </DoubleAnimationUsingKeyFrames>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </EventTrigger>
-                        </Border.Triggers>
+                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent1" Storyboard.TargetProperty="Opacity">
+                                    <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:2.45" Value="0" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:2.85" Value="1">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <CubicEase EasingMode="EaseInOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                    <EasingDoubleKeyFrame KeyTime="0:0:3.25" Value="1" />
+                                    <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0">
+                                        <EasingDoubleKeyFrame.EasingFunction>
+                                            <CubicEase EasingMode="EaseInOut" />
+                                        </EasingDoubleKeyFrame.EasingFunction>
+                                    </EasingDoubleKeyFrame>
+                                </DoubleAnimationUsingKeyFrames>
+                            </Storyboard>
+                        </Border.Resources>
                         <UniformGrid Columns="2" Rows="2" Margin="12">
                             <Grid Margin="2">
                                 <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2.5" />

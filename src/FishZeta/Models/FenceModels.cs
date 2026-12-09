@@ -27,7 +27,29 @@ public enum FenceSortMode
     NameAsc = 1,
     NameDesc = 2,
     TypeAsc = 3,
-    ModifiedDesc = 4
+    ModifiedDesc = 4,
+    SizeDesc = 5,
+    SizeAsc = 6,
+    CreatedDesc = 7,
+    ModifiedAsc = 8,
+    TypeDesc = 9
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<ThemePreference>))]
+public enum ThemePreference
+{
+    System = 0,
+    Light = 1,
+    Dark = 2
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<EdgeDockSide>))]
+public enum EdgeDockSide
+{
+    None = 0,
+    Left = 1,
+    Right = 2,
+    Top = 3
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<FenceViewMode>))]
@@ -70,9 +92,13 @@ public sealed class FenceTabModel
     public string Title { get; set; } = Strings.Fence_DefaultTabTitle;
     public FenceKind Kind { get; set; } = FenceKind.Virtual;
     public string? PortalPath { get; set; }
+    public string PortalExtensionFilter { get; set; } = string.Empty;
+    public bool PortalShowHidden { get; set; }
     public SmartQueryKind SmartQueryKind { get; set; } = SmartQueryKind.RecentModified;
     public string SmartQueryFilter { get; set; } = string.Empty;
     public int SmartQueryDays { get; set; } = 7;
+    public string SmartQueryRoots { get; set; } = string.Empty;
+    public bool SmartQueryRecursive { get; set; }
     public List<FenceItemModel> Items { get; set; } = [];
 }
 
@@ -102,9 +128,13 @@ public sealed class FenceModel
     public string Title { get; set; } = Strings.Fence_DefaultTitle;
     public FenceKind Kind { get; set; } = FenceKind.Virtual;
     public string? PortalPath { get; set; }
+    public string PortalExtensionFilter { get; set; } = string.Empty;
+    public bool PortalShowHidden { get; set; }
     public SmartQueryKind SmartQueryKind { get; set; } = SmartQueryKind.RecentModified;
     public string SmartQueryFilter { get; set; } = string.Empty;
     public int SmartQueryDays { get; set; } = 7;
+    public string SmartQueryRoots { get; set; } = string.Empty;
+    public bool SmartQueryRecursive { get; set; }
     public int PageIndex { get; set; }
 
     public double X { get; set; } = 80;
@@ -114,6 +144,10 @@ public sealed class FenceModel
     public double ExpandedHeight { get; set; } = 240;
     public bool IsRolledUp { get; set; }
     public bool HoverPeekEnabled { get; set; } = true;
+    public EdgeDockSide EdgeDockSide { get; set; } = EdgeDockSide.None;
+    public bool EdgeAutoHideEnabled { get; set; }
+    public bool FadeWhenInactive { get; set; }
+    public double InactiveOpacity { get; set; } = 0.45;
 
     public bool FollowSystemTheme { get; set; } = true;
     public string BackgroundHex { get; set; } = ThemeService.DefaultDarkBgHex;
@@ -140,6 +174,12 @@ public sealed class AutoRuleModel
     public string TargetFenceTitle { get; set; } = Strings.Rules_DefaultTargetFenceTitle;
     public string Extensions { get; set; } = string.Empty;
     public string NamePattern { get; set; } = string.Empty;
+    public string ShortcutTargetPattern { get; set; } = string.Empty;
+    public long? MinSizeBytes { get; set; }
+    public long? MaxSizeBytes { get; set; }
+    public int? MinAgeDays { get; set; }
+    public int? MaxAgeDays { get; set; }
+    public bool MatchAllConditions { get; set; }
     public bool MatchFolders { get; set; }
     public bool MatchAllFallback { get; set; }
     public bool IsExclude { get; set; }
@@ -172,8 +212,15 @@ public sealed class AppConfig
     public string ToggleLockHotkey { get; set; } = "Alt+Shift+L";
     public string NextPageHotkey { get; set; } = "Alt+Shift+Right";
     public string PrevPageHotkey { get; set; } = "Alt+Shift+Left";
+    public string PeekFencesHotkey { get; set; } = "Alt+Shift+P";
     public int ActivePageIndex { get; set; }
     public int PageCount { get; set; } = 1;
+    public ThemePreference ThemePreference { get; set; } = ThemePreference.System;
+    public string Language { get; set; } = string.Empty;
+    public bool ShowStartupSplash { get; set; } = true;
+    public int BackupMaxRetention { get; set; } = 30;
+    public int AutoBackupIntervalHours { get; set; }
+    public bool EnableQuickLookIntegration { get; set; } = true;
     public bool EnableMonitorProfiles { get; set; } = true;
     public bool AutoHideOnFocusApp { get; set; }
     public bool AutoCheckUpdatesEnabled { get; set; } = true;
@@ -183,6 +230,8 @@ public sealed class AppConfig
     public List<FenceModel> Fences { get; set; } = [];
     public List<AutoRuleModel> Rules { get; set; } = [];
     public List<AppFocusRuleModel> AppFocusRules { get; set; } = [];
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
+    public Dictionary<int, string> PageNames { get; set; } = [];
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<string, Dictionary<string, MonitorFenceBounds>> MonitorProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -223,6 +272,8 @@ public sealed class LayoutBackupPackage
     public string Name { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public string? ContentHash { get; set; }
+    public int? FenceCount { get; set; }
+    public int? TotalItemCount { get; set; }
     public AppConfig Config { get; set; } = new();
 }
 

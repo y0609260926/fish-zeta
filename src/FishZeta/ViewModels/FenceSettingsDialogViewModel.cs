@@ -27,6 +27,37 @@ public sealed partial class FenceSettingsDialogViewModel : ValidatableViewModelB
     ];
 
     public bool IsPortal { get; }
+    public bool IsSmartQuery { get; }
+
+    [ObservableProperty]
+    private string _portalExtensionFilter = string.Empty;
+
+    [ObservableProperty]
+    private bool _portalShowHidden;
+
+    [ObservableProperty]
+    private int _smartQueryKindIndex;
+
+    [ObservableProperty]
+    private string _smartQueryFilter = string.Empty;
+
+    [ObservableProperty]
+    private int _smartQueryDays = 7;
+
+    [ObservableProperty]
+    private string _smartQueryRoots = string.Empty;
+
+    [ObservableProperty]
+    private bool _smartQueryRecursive;
+
+    [ObservableProperty]
+    private int _edgeDockSideIndex;
+
+    [ObservableProperty]
+    private bool _fadeWhenInactive;
+
+    [ObservableProperty]
+    private double _inactiveOpacity = 0.45;
 
     [ObservableProperty]
     [NotifyDataErrorInfo]
@@ -79,6 +110,7 @@ public sealed partial class FenceSettingsDialogViewModel : ValidatableViewModelB
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsListView))]
+    [NotifyPropertyChangedFor(nameof(IsIconView))]
     [NotifyPropertyChangedFor(nameof(IconSizeText))]
     private FenceViewMode _viewMode = FenceViewMode.Icon;
 
@@ -161,6 +193,17 @@ public sealed partial class FenceSettingsDialogViewModel : ValidatableViewModelB
         }
     }
 
+    public bool IsIconView
+    {
+        get => ViewMode == FenceViewMode.Icon;
+        set
+        {
+            var next = value ? FenceViewMode.Icon : FenceViewMode.List;
+            if (ViewMode != next)
+                ViewMode = next;
+        }
+    }
+
     public int CornerStyleIndex
     {
         get => (int)CornerStyle;
@@ -210,8 +253,19 @@ public sealed partial class FenceSettingsDialogViewModel : ValidatableViewModelB
     public FenceSettingsDialogViewModel(FenceViewModel vm)
     {
         IsPortal = vm.IsPortal;
+        IsSmartQuery = vm.IsSmartQuery;
         _title = vm.Title;
         _portalPath = vm.PortalPath;
+        _portalExtensionFilter = vm.PortalExtensionFilter;
+        _portalShowHidden = vm.PortalShowHidden;
+        _smartQueryKindIndex = (int)vm.SmartQueryKind;
+        _smartQueryFilter = vm.SmartQueryFilter;
+        _smartQueryDays = vm.SmartQueryDays;
+        _smartQueryRoots = vm.SmartQueryRoots;
+        _smartQueryRecursive = vm.SmartQueryRecursive;
+        _edgeDockSideIndex = vm.EdgeAutoHideEnabled ? (int)vm.EdgeDockSide : 0;
+        _fadeWhenInactive = vm.FadeWhenInactive;
+        _inactiveOpacity = vm.InactiveOpacity;
         _followSystemTheme = vm.FollowSystemTheme;
         if (_followSystemTheme)
         {
@@ -249,10 +303,17 @@ public sealed partial class FenceSettingsDialogViewModel : ValidatableViewModelB
             : new ValidationResult(string.Format(Strings.FenceSettings_ValidationHexInvalidFormat, value));
     }
 
+    public bool IsPortalPathMissing => IsPortal && !string.IsNullOrWhiteSpace(PortalPath) && !System.IO.Directory.Exists(PortalPath.Trim());
+
     public static ValidationResult? ValidatePortalPath(string? value, ValidationContext context)
     {
-        if (context.ObjectInstance is FenceSettingsDialogViewModel vm && vm.IsPortal && string.IsNullOrWhiteSpace(value))
-            return new ValidationResult(Strings.FenceSettings_ValidationPortalPathRequired);
+        if (context.ObjectInstance is FenceSettingsDialogViewModel vm && vm.IsPortal)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return new ValidationResult(Strings.FenceSettings_ValidationPortalPathRequired);
+            if (value.IndexOfAny(System.IO.Path.GetInvalidPathChars()) >= 0)
+                return new ValidationResult(Strings.FenceSettings_ValidationPortalPathRequired);
+        }
 
         return ValidationResult.Success;
     }

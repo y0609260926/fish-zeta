@@ -50,7 +50,7 @@ public partial class TrayFlyoutWindow : Window
 
     public void ShowAtScreenPoint(int cursorScreenX, int cursorScreenY)
     {
-        _viewModel.RefreshState(collapseTools: true);
+        _viewModel.RefreshState(collapseTools: true, refreshStartup: true);
 
         _currentWorkArea = MonitorHelper.GetWorkAreaForScreenPointInDips(cursorScreenX, cursorScreenY);
         var (scaleX, scaleY) = MonitorHelper.GetDpiScaleForPoint(new System.Drawing.Point(cursorScreenX, cursorScreenY));

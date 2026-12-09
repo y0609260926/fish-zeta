@@ -31,17 +31,37 @@ public partial class RulesWindow : Window
     private void CloseButton_Click(object sender, RoutedEventArgs e)
         => Close();
 
+    private void CommitAllEdits()
+    {
+        RulesGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+        RulesGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        FocusRulesGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+        FocusRulesGrid.CommitEdit(DataGridEditingUnit.Row, true);
+    }
+
     private void PreviewOrganize_Click(object sender, RoutedEventArgs e)
     {
-        RulesGrid.CommitEdit();
+        CommitAllEdits();
         var summary = _vm.BuildOrganizePreviewText();
         FluentMessageBox.Show(this, summary, Strings.Rules_PreviewDialogTitle, MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OrganizeNow_Click(object sender, RoutedEventArgs e)
     {
-        RulesGrid.CommitEdit();
+        CommitAllEdits();
         _vm.OrganizeNowCommand.Execute(null);
+    }
+
+    private void ResetDefaults_Click(object sender, RoutedEventArgs e)
+    {
+        var confirm = FluentMessageBox.Show(
+            this,
+            Strings.Rules_ResetDefaults,
+            Strings.App_Name,
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm == MessageBoxResult.Yes)
+            _vm.ResetDefaultsCommand.Execute(null);
     }
 
     private void HotkeyBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -80,12 +100,19 @@ public partial class RulesWindow : Window
         {
             >= Key.A and <= Key.Z => key.ToString(),
             >= Key.D0 and <= Key.D9 => ((char)('0' + (key - Key.D0))).ToString(),
-            >= Key.F1 and <= Key.F12 => key.ToString(),
+            >= Key.NumPad0 and <= Key.NumPad9 => $"NumPad{key - Key.NumPad0}",
+            >= Key.F1 and <= Key.F24 => key.ToString(),
             Key.Space => "Space",
             Key.Left => "Left",
             Key.Right => "Right",
             Key.Up => "Up",
             Key.Down => "Down",
+            Key.Home => "Home",
+            Key.End => "End",
+            Key.PageUp => "PageUp",
+            Key.PageDown => "PageDown",
+            Key.Insert => "Insert",
+            Key.Oem3 => "Oem3",
             _ => null
         };
 
@@ -100,7 +127,14 @@ public partial class RulesWindow : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        RulesGrid.CommitEdit();
+        CommitAllEdits();
+        var ruleError = _vm.ValidateRulesBeforeSave();
+        if (!string.IsNullOrEmpty(ruleError))
+        {
+            FluentMessageBox.Show(this, ruleError, Strings.App_Name, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         if (!_vm.ApplyToConfig())
             return;
 

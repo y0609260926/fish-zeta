@@ -28,6 +28,7 @@
           MouseLeftButtonDown="RootGrid_MouseLeftButtonDown"
           MouseMove="RootGrid_MouseMove"
           MouseLeftButtonUp="RootGrid_MouseLeftButtonUp"
+          LostMouseCapture="RootGrid_LostMouseCapture"
           MouseRightButtonUp="RootGrid_MouseRightButtonUp">
 
         <ItemsControl x:Name="IconsControl">

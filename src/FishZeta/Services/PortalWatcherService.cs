@@ -24,44 +24,71 @@ public sealed class PortalWatcherService : IDisposable
         int debounceMs = 250,
         bool watchLastWrite = false)
     {
+        if (_disposed)
+            return;
+
+        if (string.IsNullOrWhiteSpace(directoryPath) || !Directory.Exists(directoryPath))
+        {
+            Unwatch(key);
+            return;
+        }
+
+        WatcherEntry? created = null;
+        try
+        {
+            created = new WatcherEntry(key, directoryPath, onChanged, debounceMs, watchLastWrite, _logger, RebuildEntry);
+        }
+        catch (Exception ex)
+        {
+            LogMessages.LogPortalWatcherError(_logger, ex, key, directoryPath);
+            Unwatch(key);
+            return;
+        }
+
+        WatcherEntry? displaced = null;
         lock (_syncRoot)
         {
-            UnwatchCore(key);
-
-            if (_disposed || string.IsNullOrWhiteSpace(directoryPath) || !Directory.Exists(directoryPath))
-                return;
-
-            try
+            if (_disposed)
             {
-                var entry = new WatcherEntry(key, directoryPath, onChanged, debounceMs, watchLastWrite, _logger, RebuildEntry);
-                _watchers[key] = entry;
+                displaced = created;
             }
-            catch (Exception ex)
+            else
             {
-                LogMessages.LogPortalWatcherError(_logger, ex, key, directoryPath);
+                _watchers.TryRemove(key, out displaced);
+                _watchers[key] = created;
             }
         }
+
+        displaced?.Dispose();
     }
 
     private void RebuildEntry(WatcherEntry failedEntry, string key, string directoryPath, Action onChanged, int debounceMs, bool watchLastWrite)
     {
+        if (_disposed)
+            return;
+
         lock (_syncRoot)
         {
             if (_disposed || !_watchers.TryGetValue(key, out var current) || !ReferenceEquals(current, failedEntry))
                 return;
+        }
 
-            Watch(key, directoryPath, onChanged, debounceMs, watchLastWrite);
-            if (_watchers.ContainsKey(key))
-                LogMessages.LogPortalWatcherRebuilt(_logger, key, directoryPath);
+        Watch(key, directoryPath, onChanged, debounceMs, watchLastWrite);
+        if (_watchers.ContainsKey(key))
+        {
+            LogMessages.LogPortalWatcherRebuilt(_logger, key, directoryPath);
+            try { onChanged(); } catch (Exception ex) { LogMessages.LogPortalWatcherError(_logger, ex, key, directoryPath); }
         }
     }
 
     public void Unwatch(string key)
     {
+        WatcherEntry? existing;
         lock (_syncRoot)
         {
-            UnwatchCore(key);
+            _watchers.TryRemove(key, out existing);
         }
+        existing?.Dispose();
     }
 
     private void UnwatchCore(string key)
@@ -74,17 +101,19 @@ public sealed class PortalWatcherService : IDisposable
 
     public void Dispose()
     {
+        List<WatcherEntry> toDispose;
         lock (_syncRoot)
         {
             if (_disposed)
                 return;
             _disposed = true;
 
-            foreach (var key in _watchers.Keys.ToList())
-            {
-                UnwatchCore(key);
-            }
+            toDispose = _watchers.Values.ToList();
+            _watchers.Clear();
         }
+
+        foreach (var entry in toDispose)
+            entry.Dispose();
     }
 
     private sealed class WatcherEntry : IDisposable
@@ -120,8 +149,16 @@ public sealed class PortalWatcherService : IDisposable
             _rebuild = rebuild;
             _timer = new System.Threading.Timer(_ =>
             {
-                if (!_disposed)
+                if (_disposed)
+                    return;
+                try
+                {
                     _callback();
+                }
+                catch (Exception ex)
+                {
+                    LogMessages.LogPortalWatcherError(_logger, ex, _key, _path);
+                }
             }, null, Timeout.Infinite, Timeout.Infinite);
 
             var filter = NotifyFilters.FileName | NotifyFilters.DirectoryName;
@@ -132,8 +169,7 @@ public sealed class PortalWatcherService : IDisposable
             {
                 IncludeSubdirectories = false,
                 InternalBufferSize = 65536,
-                NotifyFilter = filter,
-                EnableRaisingEvents = true
+                NotifyFilter = filter
             };
 
             _watcher.Created += OnEvent;
@@ -142,6 +178,9 @@ public sealed class PortalWatcherService : IDisposable
             _watcher.Error += OnError;
             if (watchLastWrite)
                 _watcher.Changed += OnEvent;
+
+            // Enable events only after all handlers are subscribed
+            _watcher.EnableRaisingEvents = true;
         }
 
         private void OnEvent(object sender, FileSystemEventArgs e) => Schedule();
@@ -153,17 +192,26 @@ public sealed class PortalWatcherService : IDisposable
                 return;
 
             LogMessages.LogPortalWatcherError(_logger, e.GetException(), _key, _path);
-            if (Directory.Exists(_path))
-            {
-                RebuildAfterDelayAsync().SafeFireAndForget(_logger, "PortalWatcherRebuild");
-            }
+            RebuildAfterDelayAsync().SafeFireAndForget(_logger, "PortalWatcherRebuild");
         }
 
         private async Task RebuildAfterDelayAsync()
         {
-            await Task.Delay(500).ConfigureAwait(false);
-            if (!_disposed)
-                _rebuild(this, _key, _path, _callback, _debounceMs, _watchLastWrite);
+            int[] delaysMs = [500, 2000, 5000];
+            foreach (var delay in delaysMs)
+            {
+                await Task.Delay(delay).ConfigureAwait(false);
+                if (_disposed)
+                    return;
+
+                if (Directory.Exists(_path))
+                {
+                    _rebuild(this, _key, _path, _callback, _debounceMs, _watchLastWrite);
+                    return;
+                }
+            }
+
+            Volatile.Write(ref _rebuildScheduled, 0);
         }
 
         private void Schedule()

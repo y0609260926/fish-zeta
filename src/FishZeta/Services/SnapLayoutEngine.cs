@@ -166,16 +166,22 @@ public static class SnapLayoutEngine
 
         var centerX = box.X + box.Width / 2;
         var centerY = box.Y + box.Height / 2;
-        var nearest = monitorWorkAreas
-            .OrderBy(wa =>
+        var nearest = monitorWorkAreas[0];
+        var bestDistSq = double.MaxValue;
+        for (var i = 0; i < monitorWorkAreas.Count; i++)
+        {
+            var wa = monitorWorkAreas[i];
+            var cx = Math.Clamp(centerX, wa.X, wa.Right);
+            var cy = Math.Clamp(centerY, wa.Y, wa.Bottom);
+            var dx = centerX - cx;
+            var dy = centerY - cy;
+            var distSq = dx * dx + dy * dy;
+            if (distSq < bestDistSq)
             {
-                var cx = Math.Clamp(centerX, wa.X, wa.Right);
-                var cy = Math.Clamp(centerY, wa.Y, wa.Bottom);
-                var dx = centerX - cx;
-                var dy = centerY - cy;
-                return dx * dx + dy * dy;
-            })
-            .First();
+                bestDistSq = distSq;
+                nearest = wa;
+            }
+        }
 
         var width = Math.Min(box.Width, nearest.Width);
         var height = Math.Min(box.Height, nearest.Height);
@@ -183,5 +189,22 @@ public static class SnapLayoutEngine
         var y = Math.Clamp(box.Y, nearest.Y, Math.Max(nearest.Y, nearest.Bottom - Math.Min(height, 48)));
 
         return new RectBox(x, y, width, height);
+    }
+
+    public static Models.EdgeDockSide DetectDockEdge(RectBox box, RectBox workArea, double threshold = 10.0)
+    {
+        var distLeft = Math.Abs(box.X - workArea.X);
+        var distRight = Math.Abs(box.Right - workArea.Right);
+        var distTop = Math.Abs(box.Y - workArea.Y);
+
+        var minDist = Math.Min(distLeft, Math.Min(distRight, distTop));
+        if (minDist > threshold)
+            return Models.EdgeDockSide.None;
+
+        if (distLeft <= distRight && distLeft <= distTop)
+            return Models.EdgeDockSide.Left;
+        if (distRight <= distTop)
+            return Models.EdgeDockSide.Right;
+        return Models.EdgeDockSide.Top;
     }
 }

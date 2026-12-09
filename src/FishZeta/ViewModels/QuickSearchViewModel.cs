@@ -7,10 +7,12 @@ using FishZeta.Services;
 
 namespace FishZeta.ViewModels;
 
-public sealed record QuickSearchEntry(string FenceTitle, FenceItemViewModel Item, string? FenceId = null)
+public sealed record QuickSearchEntry(string FenceTitle, FenceItemViewModel Item, string? FenceId = null, int? TabIndex = null)
 {
     public string DisplayName => Item.DisplayName;
     public string FullPath => Item.FullPath;
+    internal string[] DisplayNameInitials { get; } = PinyinSearchHelper.GetInitialVariants(Item.DisplayName);
+    internal string[] FenceTitleInitials { get; } = PinyinSearchHelper.GetInitialVariants(FenceTitle);
 }
 
 public sealed partial class QuickSearchViewModel : ObservableObject
@@ -28,9 +30,15 @@ public sealed partial class QuickSearchViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(OpenSelectedLocationCommand))]
     [NotifyCanExecuteChangedFor(nameof(LocateSelectedCommand))]
     [NotifyCanExecuteChangedFor(nameof(RunSelectedAsAdminCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CopySelectedPathCommand))]
     public partial QuickSearchEntry? SelectedResult { get; set; }
 
     public bool HasResults => Results.Count > 0;
+    public bool IsEmpty => Results.Count == 0;
+    public int TotalMatchCount { get; private set; }
+    public string ResultCountText => TotalMatchCount > Results.Count
+        ? $"{Results.Count}/{TotalMatchCount}"
+        : Results.Count.ToString();
 
     public event Action? RequestClose;
 
@@ -50,13 +58,22 @@ public sealed partial class QuickSearchViewModel : ObservableObject
 
         if (string.IsNullOrEmpty(trimmed))
         {
+            TotalMatchCount = _allEntries.Count;
             filtered = _allEntries.Take(40).ToList();
         }
         else
         {
-            filtered = _allEntries
-                .Select(e => (Entry: e, Score: ScoreEntry(e, trimmed)))
-                .Where(x => x.Score > 0)
+            var matched = new List<(QuickSearchEntry Entry, int Score)>();
+            for (var i = 0; i < _allEntries.Count; i++)
+            {
+                var entry = _allEntries[i];
+                var score = ScoreEntry(entry, trimmed);
+                if (score > 0)
+                    matched.Add((entry, score));
+            }
+
+            TotalMatchCount = matched.Count;
+            filtered = matched
                 .OrderByDescending(x => x.Score)
                 .ThenBy(x => x.Entry.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .Take(60)
@@ -67,15 +84,18 @@ public sealed partial class QuickSearchViewModel : ObservableObject
         Results.ReplaceAll(filtered);
         SelectedResult = Results.FirstOrDefault();
         OnPropertyChanged(nameof(HasResults));
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(TotalMatchCount));
+        OnPropertyChanged(nameof(ResultCountText));
     }
 
     internal static int ScoreEntry(QuickSearchEntry entry, string query)
     {
-        var nameScore = PinyinSearchHelper.ScoreMatch(entry.DisplayName, query);
+        var nameScore = PinyinSearchHelper.ScoreMatch(entry.DisplayName, entry.DisplayNameInitials, query);
         if (nameScore > 0)
             return nameScore;
 
-        var fenceScore = PinyinSearchHelper.ScoreMatch(entry.FenceTitle, query);
+        var fenceScore = PinyinSearchHelper.ScoreMatch(entry.FenceTitle, entry.FenceTitleInitials, query);
         if (fenceScore > 0)
             return Math.Min(35, fenceScore / 2);
 
@@ -130,7 +150,24 @@ public sealed partial class QuickSearchViewModel : ObservableObject
         if (SelectedResult is null)
             return;
 
-        _messenger.Send(new LocateItemInFenceMessage(SelectedResult.FenceId, SelectedResult.FullPath));
+        if (string.IsNullOrWhiteSpace(SelectedResult.FenceId))
+        {
+            SelectedResult.Item.OpenLocation();
+            RequestClose?.Invoke();
+            return;
+        }
+
+        _messenger.Send(new LocateItemInFenceMessage(SelectedResult.FenceId, SelectedResult.FullPath, SelectedResult.TabIndex));
+        RequestClose?.Invoke();
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSelected))]
+    public void CopySelectedPath()
+    {
+        if (SelectedResult is null)
+            return;
+
+        try { System.Windows.Clipboard.SetText(SelectedResult.FullPath); } catch { }
         RequestClose?.Invoke();
     }
 

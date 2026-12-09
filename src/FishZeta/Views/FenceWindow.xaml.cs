@@ -228,6 +228,8 @@ public partial class FenceWindow : Window
             _rollUpVelocity = 0.0;
             _rollUpLastTimestamp = Stopwatch.GetTimestamp();
             _rollUpMotionHold ??= _vm.BeginMotionHold();
+            // Lock BodyContainer height during spring animation so BitmapCache stays valid and VirtualizingWrapPanel avoids per-frame re-measure
+            BodyContainer.Height = Math.Max(0.0, _vm.Model.ExpandedHeight - FenceViewModel.HeaderHeight);
             BodyContainer.CacheMode = new BitmapCache { EnableClearType = true };
             DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: true);
             CompositionTarget.Rendering += OnRollUpRendering;
@@ -275,6 +277,7 @@ public partial class FenceWindow : Window
             _isAnimatingRollUp = false;
             _rollUpVelocity = 0.0;
             BodyContainer.CacheMode = null;
+            BodyContainer.Height = double.NaN;
             DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
         }
 
@@ -318,13 +321,21 @@ public partial class FenceWindow : Window
         _filterDebounceTimer.Stop();
         _hoverPeekExpandTimer.Stop();
         _hoverPeekCollapseTimer.Stop();
+        _edgeRevealTimer?.Stop();
+        _edgeCollapseTimer?.Stop();
         _focusFlashTimer?.Stop();
         StopRollUpSpring(applyTarget: false);
         _dragMotionHold?.Dispose();
         _dragMotionHold = null;
         _resizeMotionHold?.Dispose();
         _resizeMotionHold = null;
-        _isDraggingWindow = false;
+        if (_isDraggingWindow)
+        {
+            HeaderBar.MouseMove -= HeaderBar_MouseMove;
+            HeaderBar.MouseLeftButtonUp -= HeaderBar_MouseLeftButtonUp;
+            HeaderBar.LostMouseCapture -= HeaderBar_LostMouseCapture;
+            _isDraggingWindow = false;
+        }
         _isResizingWindow = false;
         _vm.CancelPendingReload();
         _vm.PropertyChanged -= OnViewModelPropertyChanged;
@@ -357,6 +368,17 @@ public partial class FenceWindow : Window
     private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
         _hoverPeekCollapseTimer.Stop();
+        _edgeCollapseTimer?.Stop();
+        UpdateInactiveFade(isActive: true);
+
+        if (_vm.IsEdgeDocked && _isEdgeCollapsed && !_isDraggingWindow && !_isResizingWindow)
+        {
+            EnsureEdgeTimers();
+            _edgeRevealTimer!.Stop();
+            _edgeRevealTimer.Start();
+            return;
+        }
+
         if (_vm.IsRolledUp && _vm.HoverPeekEnabled && !_vm.IsPeekExpanded && !_isDraggingWindow && !_isResizingWindow)
             _hoverPeekExpandTimer.Start();
     }
@@ -364,8 +386,19 @@ public partial class FenceWindow : Window
     private void Window_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
     {
         _hoverPeekExpandTimer.Stop();
-        if (_vm.IsPeekExpanded)
+        _edgeRevealTimer?.Stop();
+
+        if (_vm.IsEdgeDocked && !_isEdgeCollapsed && !_isPeekOverlayActive && !_isDraggingWindow && !_isResizingWindow && !_vm.IsRenaming)
+        {
+            EnsureEdgeTimers();
+            _edgeCollapseTimer!.Stop();
+            _edgeCollapseTimer.Start();
+        }
+
+        if (_vm.IsPeekExpanded && !_isPeekOverlayActive)
             _hoverPeekCollapseTimer.Start();
+
+        UpdateInactiveFade(isActive: false);
     }
 
     private void TabChip_Click(object sender, RoutedEventArgs e)
@@ -402,9 +435,24 @@ public partial class FenceWindow : Window
     private void TabStripHost_SizeChanged(object sender, SizeChangedEventArgs e)
         => ScheduleActiveTabIndicatorUpdate(animate: false);
 
+    private bool _tabIndicatorUpdateQueued;
+    private bool _tabIndicatorUpdateAnimate;
+
     private void ScheduleActiveTabIndicatorUpdate(bool animate)
     {
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => UpdateActiveTabIndicator(animate));
+        if (animate)
+            _tabIndicatorUpdateAnimate = true;
+        if (_tabIndicatorUpdateQueued)
+            return;
+        _tabIndicatorUpdateQueued = true;
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            _tabIndicatorUpdateQueued = false;
+            var shouldAnimate = _tabIndicatorUpdateAnimate;
+            _tabIndicatorUpdateAnimate = false;
+            if (IsLoaded)
+                UpdateActiveTabIndicator(shouldAnimate);
+        });
     }
 
     private void UpdateActiveTabIndicator(bool animate)
@@ -467,9 +515,13 @@ public partial class FenceWindow : Window
             System.Windows.Threading.DispatcherPriority.Loaded,
             () =>
             {
+                if (!IsLoaded)
+                    return;
                 UpdateContentClip();
                 UpdateActiveTabIndicator(animate: false);
                 DesktopHostHelper.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
+                ApplyEdgeDockState();
+                UpdateInactiveFade(isActive: IsMouseOver);
             });
     }
 
@@ -481,8 +533,8 @@ public partial class FenceWindow : Window
 
     private void UpdateResizeHandles()
     {
-        var canResizeW = !_vm.IsLocked;
-        var canResizeH = !_vm.IsLocked && !_vm.IsRolledUp;
+        var canResizeW = !_vm.IsLocked && !_isEdgeCollapsed;
+        var canResizeH = !_vm.IsLocked && !_vm.IsRolledUp && !_isEdgeCollapsed;
 
         LeftThumb.Visibility = canResizeW ? Visibility.Visible : Visibility.Collapsed;
         RightThumb.Visibility = canResizeW ? Visibility.Visible : Visibility.Collapsed;
@@ -606,7 +658,26 @@ public partial class FenceWindow : Window
         _dragMotionHold?.Dispose();
         _dragMotionHold = null;
         if (commitBounds)
+        {
+            if (_vm.IsEdgeDocked)
+            {
+                var dpi = GetDpiScale();
+                var centerX = (int)Math.Round((Left + Width / 2.0) * dpi.X);
+                var centerY = (int)Math.Round((Top + Height / 2.0) * dpi.Y);
+                var (_, wa) = MonitorHelper.GetMonitorBoundsAndWorkAreaInWindowDips(centerX, centerY, dpi.X, dpi.Y);
+                var detected = SnapLayoutEngine.DetectDockEdge(new RectBox(Left, Top, Width, Height), wa, threshold: 24.0);
+                if (detected == EdgeDockSide.None)
+                {
+                    _vm.EdgeDockSide = EdgeDockSide.None;
+                    _vm.EdgeAutoHideEnabled = false;
+                }
+                else if (detected != _vm.EdgeDockSide)
+                {
+                    _vm.EdgeDockSide = detected;
+                }
+            }
             _vm.NotifyBoundsCommitted();
+        }
     }
 
     private RectBox GetCachedResizeWorkArea(int screenX, int screenY)
@@ -706,6 +777,9 @@ public partial class FenceWindow : Window
 
     private void Resize_DragCompleted(object sender, DragCompletedEventArgs e)
     {
+        if (!_isResizingWindow)
+            return;
+
         _isResizingWindow = false;
         _cachedResizeWorkArea = null;
         DesktopHostHelper.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
@@ -762,11 +836,15 @@ public partial class FenceWindow : Window
         FenceMarqueeRect.Height = h;
 
         var marquee = new Rect(x, y, w, h);
-        var gen = ItemsList.ItemContainerGenerator;
-        for (var i = 0; i < ItemsList.Items.Count; i++)
+        var itemsPanel = FindVisualDescendant<System.Windows.Controls.Panel>(ItemsList);
+        if (itemsPanel is not null)
         {
-            if (gen.ContainerFromIndex(i) is FrameworkElement container && ItemsList.Items[i] is FenceItemViewModel item)
+            var realized = new HashSet<FenceItemViewModel>();
+            foreach (UIElement child in itemsPanel.Children)
             {
+                if (child is not FrameworkElement container || container.DataContext is not FenceItemViewModel item)
+                    continue;
+                realized.Add(item);
                 if (container.ActualWidth <= 0 || container.ActualHeight <= 0)
                     continue;
                 try
@@ -781,6 +859,13 @@ public partial class FenceWindow : Window
                 {
                     // Container not in visual tree
                 }
+            }
+
+            // Ensure off-screen previously-selected items revert if not in pre-selected Ctrl set
+            foreach (var item in _vm.Items)
+            {
+                if (item.IsSelected && !realized.Contains(item) && _fenceMarqueePreSelected?.Contains(item) != true)
+                    item.IsSelected = false;
             }
         }
     }
@@ -836,9 +921,33 @@ public partial class FenceWindow : Window
             _messenger.Send(new RedoRequestedMessage());
             e.Handled = true;
         }
-        else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
+        else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End)
         {
             NavigateSelectionByArrow(e.Key, extendRange: (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && FilterBar.Visibility != Visibility.Visible)
+        {
+            var selected = _vm.GetSelectedItems();
+            if (selected.Count == 1 && !selected[0].IsShellVirtual)
+            {
+                _messenger.Send(new QuickPreviewRequestedMessage(selected[0].FullPath));
+                e.Handled = true;
+            }
+        }
+        else if (_vm.IsPortal && e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            CopyPortalSelectionToClipboard(isCut: false);
+            e.Handled = true;
+        }
+        else if (_vm.IsPortal && e.Key == Key.X && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            CopyPortalSelectionToClipboard(isCut: true);
+            e.Handled = true;
+        }
+        else if (_vm.IsPortal && e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            PasteClipboardIntoPortalAsync().SafeFireAndForget(_logger, "PortalPaste");
             e.Handled = true;
         }
         else if (e.Key == Key.Back && _vm.CanNavigatePortalUp)
@@ -897,21 +1006,39 @@ public partial class FenceWindow : Window
             return;
         }
 
-        var delta = key switch
+        var nextIdx = key switch
         {
-            Key.Left => -1,
-            Key.Right => 1,
-            Key.Up => -cols,
-            Key.Down => cols,
-            _ => 0
+            Key.Home => 0,
+            Key.End => visible.Count - 1,
+            _ => Math.Clamp(currentIdx + (key switch
+            {
+                Key.Left => -1,
+                Key.Right => 1,
+                Key.Up => -cols,
+                Key.Down => cols,
+                _ => 0
+            }), 0, visible.Count - 1)
         };
 
-        var nextIdx = Math.Clamp(currentIdx + delta, 0, visible.Count - 1);
         var target = visible[nextIdx];
         if (extendRange)
             _vm.SelectRangeTo(target);
         else
             _vm.SelectSingle(target);
+
+        BringItemIndexIntoView(nextIdx);
+    }
+
+    private void BringItemIndexIntoView(int itemIndex)
+    {
+        if (FindVisualDescendant<VirtualizingWrapPanel>(ItemsList) is { } wrapPanel)
+        {
+            wrapPanel.ScrollToIndex(itemIndex);
+            return;
+        }
+
+        if (ItemsList.ItemContainerGenerator.ContainerFromIndex(itemIndex) is FrameworkElement fe)
+            fe.BringIntoView();
     }
 
     private void ShowFenceContextMenu()
@@ -949,8 +1076,20 @@ public partial class FenceWindow : Window
         AddSortOption(sortMenu, Strings.FenceMenu_SortNameAsc, FenceSortMode.NameAsc);
         AddSortOption(sortMenu, Strings.FenceMenu_SortNameDesc, FenceSortMode.NameDesc);
         AddSortOption(sortMenu, Strings.FenceMenu_SortTypeAsc, FenceSortMode.TypeAsc);
+        AddSortOption(sortMenu, Strings.Fence_ContextSortTypeDesc, FenceSortMode.TypeDesc);
         AddSortOption(sortMenu, Strings.FenceMenu_SortModifiedDesc, FenceSortMode.ModifiedDesc);
+        AddSortOption(sortMenu, Strings.Fence_ContextSortModifiedAsc, FenceSortMode.ModifiedAsc);
+        AddSortOption(sortMenu, Strings.Fence_ContextSortCreatedDesc, FenceSortMode.CreatedDesc);
+        AddSortOption(sortMenu, Strings.Fence_ContextSortSizeDesc, FenceSortMode.SizeDesc);
+        AddSortOption(sortMenu, Strings.Fence_ContextSortSizeAsc, FenceSortMode.SizeAsc);
         menu.Items.Add(sortMenu);
+
+        var edgeDockMenu = new MenuItem { Header = Strings.Fence_ContextEdgeDock };
+        AddEdgeDockOption(edgeDockMenu, Strings.Fence_ContextEdgeDockNone, EdgeDockSide.None);
+        AddEdgeDockOption(edgeDockMenu, Strings.Fence_ContextEdgeDockLeft, EdgeDockSide.Left);
+        AddEdgeDockOption(edgeDockMenu, Strings.Fence_ContextEdgeDockRight, EdgeDockSide.Right);
+        AddEdgeDockOption(edgeDockMenu, Strings.Fence_ContextEdgeDockTop, EdgeDockSide.Top);
+        menu.Items.Add(edgeDockMenu);
 
         var settingsItem = new MenuItem { Header = Strings.FenceMenu_Settings };
         settingsItem.Click += (_, _) => _messenger.Send(new FenceSettingsRequestedMessage(_vm.Id));
@@ -964,13 +1103,51 @@ public partial class FenceWindow : Window
             refreshItem.Click += (_, _) => _vm.ReloadItemsAsync().SafeFireAndForget(_logger, "PortalManualRefresh");
             menu.Items.Add(refreshItem);
 
+            var newFolderItem = new MenuItem { Header = Strings.Fence_ContextNewFolder };
+            newFolderItem.Click += (_, _) => CreatePortalItem(isDirectory: true);
+            menu.Items.Add(newFolderItem);
+
+            var newTextItem = new MenuItem { Header = Strings.Fence_ContextNewTextFile };
+            newTextItem.Click += (_, _) => CreatePortalItem(isDirectory: false);
+            menu.Items.Add(newTextItem);
+
+            if (System.Windows.Clipboard.ContainsFileDropList())
+            {
+                var pasteItem = new MenuItem { Header = Strings.Fence_ContextPaste };
+                pasteItem.Click += (_, _) => PasteClipboardIntoPortalAsync().SafeFireAndForget(_logger, "PortalPaste");
+                menu.Items.Add(pasteItem);
+            }
+
+            var showHiddenItem = new MenuItem
+            {
+                Header = Strings.Fence_ContextShowHiddenFiles,
+                IsCheckable = true,
+                IsChecked = _vm.PortalShowHidden
+            };
+            showHiddenItem.Click += (_, _) => _vm.PortalShowHidden = !_vm.PortalShowHidden;
+            menu.Items.Add(showHiddenItem);
+
+            var extFilterItem = new MenuItem { Header = Strings.Fence_ContextPortalFilter };
+            extFilterItem.Click += (_, _) => PromptPortalExtensionFilter();
+            menu.Items.Add(extFilterItem);
+
             var openPortalDir = new MenuItem { Header = Strings.FenceMenu_OpenPortalInExplorer };
             openPortalDir.Click += (_, _) =>
             {
-                if (!string.IsNullOrWhiteSpace(_vm.PortalPath) && Directory.Exists(_vm.PortalPath))
-                    Process.Start(new ProcessStartInfo { FileName = _vm.PortalPath, UseShellExecute = true });
+                var targetDir = _vm.ActivePortalPath;
+                if (!string.IsNullOrWhiteSpace(targetDir) && Directory.Exists(targetDir))
+                {
+                    using var proc = Process.Start(new ProcessStartInfo { FileName = targetDir, UseShellExecute = true });
+                }
             };
             menu.Items.Add(openPortalDir);
+        }
+        else if (_vm.IsSmartQuery)
+        {
+            menu.Items.Add(new Separator());
+            var refreshSmartItem = new MenuItem { Header = Strings.Fence_ContextRefresh };
+            refreshSmartItem.Click += (_, _) => _vm.ReloadItemsAsync().SafeFireAndForget(_logger, "SmartQueryManualRefresh");
+            menu.Items.Add(refreshSmartItem);
         }
         else
         {
@@ -1060,6 +1237,24 @@ public partial class FenceWindow : Window
             IsChecked = _vm.SortMode == mode
         };
         item.Click += (_, _) => _vm.SortMode = mode;
+        parent.Items.Add(item);
+    }
+
+    private void AddEdgeDockOption(MenuItem parent, string label, EdgeDockSide side)
+    {
+        var item = new MenuItem
+        {
+            Header = label,
+            IsCheckable = true,
+            IsChecked = (side == EdgeDockSide.None && !_vm.EdgeAutoHideEnabled)
+                        || (_vm.EdgeAutoHideEnabled && _vm.EdgeDockSide == side)
+        };
+        item.Click += (_, _) =>
+        {
+            _vm.EdgeDockSide = side;
+            _vm.EdgeAutoHideEnabled = side != EdgeDockSide.None;
+            ApplyEdgeDockState();
+        };
         parent.Items.Add(item);
     }
 
@@ -1381,6 +1576,10 @@ public partial class FenceWindow : Window
 
         if (selected.Count == 1 && !item.IsShellVirtual)
         {
+            var previewItem = new MenuItem { Header = Strings.Fence_ContextQuickPreview };
+            previewItem.Click += (_, _) => _messenger.Send(new QuickPreviewRequestedMessage(item.FullPath));
+            menu.Items.Add(previewItem);
+
             var openLoc = new MenuItem { Header = Strings.ItemMenu_OpenLocation };
             openLoc.Click += (_, _) => item.OpenLocation();
             menu.Items.Add(openLoc);
@@ -1399,7 +1598,7 @@ public partial class FenceWindow : Window
         var nativeMenu = new MenuItem { Header = Strings.ItemMenu_NativeMenu };
         nativeMenu.Click += (_, _) =>
         {
-            ShellContextMenuHelper.ShowForItems(this, paths);
+            ShellContextMenuHelper.ShowForItems(this, paths, _logger);
             _ = Dispatcher.BeginInvoke(() => _vm.ReloadItemsAsync().SafeFireAndForget(_logger, "ReloadAfterNativeMenu"));
         };
         menu.Items.Add(nativeMenu);
@@ -1408,9 +1607,34 @@ public partial class FenceWindow : Window
 
         if (_vm.IsPortal)
         {
+            var copyItem = new MenuItem { Header = Strings.Fence_ContextCopy };
+            copyItem.Click += (_, _) => CopyPortalSelectionToClipboard(isCut: false);
+            menu.Items.Add(copyItem);
+
+            var cutItem = new MenuItem { Header = Strings.Fence_ContextCut };
+            cutItem.Click += (_, _) => CopyPortalSelectionToClipboard(isCut: true);
+            menu.Items.Add(cutItem);
+
+            if (selected.Count == 1 && !item.IsShellVirtual)
+            {
+                var renameFileItem = new MenuItem { Header = Strings.Fence_ContextRenameFile };
+                renameFileItem.Click += (_, _) => PromptRenamePortalFile(item);
+                menu.Items.Add(renameFileItem);
+            }
+
             var deleteFile = new MenuItem { Header = selected.Count > 1 ? string.Format(Strings.ItemMenu_PortalDeleteMultiFormat, selected.Count) : Strings.ItemMenu_PortalDeleteSingle };
             deleteFile.Click += (_, _) => ConfirmAndRemoveItems(selected, sendToRecycleBin: true);
             menu.Items.Add(deleteFile);
+        }
+        else if (_vm.IsSmartQuery)
+        {
+            var deletable = selected.Where(s => !s.IsShellVirtual).ToList();
+            if (deletable.Count > 0)
+            {
+                var recycleItem = new MenuItem { Header = deletable.Count > 1 ? string.Format(Strings.ItemMenu_RecycleOriginalMultiFormat, deletable.Count) : Strings.ItemMenu_RecycleOriginalSingle };
+                recycleItem.Click += (_, _) => ConfirmAndRemoveItems(deletable, sendToRecycleBin: true);
+                menu.Items.Add(recycleItem);
+            }
         }
         else
         {
@@ -1420,6 +1644,35 @@ public partial class FenceWindow : Window
                 renameAliasItem.Click += (_, _) => PromptRenameDisplayName(item);
                 menu.Items.Add(renameAliasItem);
             }
+
+            // Move selected items directly to another virtual fence
+            try
+            {
+                var vfReq = _messenger.Send(new GetVirtualFencesRequestMessage());
+                if (vfReq.HasReceivedResponse)
+                {
+                    var others = vfReq.Response
+                        .Where(f => !f.Id.Equals(_vm.Id, StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+                    if (others.Count > 0)
+                    {
+                        var moveMenu = new MenuItem { Header = Strings.Fence_ContextMoveToFence };
+                        foreach (var other in others)
+                        {
+                            var targetId = other.Id;
+                            var moveTarget = new MenuItem { Header = other.Title };
+                            moveTarget.Click += (_, _) =>
+                            {
+                                _messenger.Send(new MoveItemsToFenceMessage(targetId, paths));
+                                _vm.RemoveItemsAsync(selected, sendToRecycleBin: false).SafeFireAndForget(_logger, "MoveItemsToOtherFence");
+                            };
+                            moveMenu.Items.Add(moveTarget);
+                        }
+                        menu.Items.Add(moveMenu);
+                    }
+                }
+            }
+            catch { }
 
             var removeItem = new MenuItem { Header = selected.Count > 1 ? string.Format(Strings.ItemMenu_RemoveFromFenceMultiFormat, selected.Count) : Strings.ItemMenu_RemoveFromFenceSingle };
             removeItem.Click += (_, _) => _vm.RemoveItemsAsync(selected, sendToRecycleBin: false).SafeFireAndForget(_logger, "RemoveItems");
@@ -1459,9 +1712,15 @@ public partial class FenceWindow : Window
         => data.GetDataPresent(DesktopCanvasWindow.DragSourceItemPathsFormat) ||
            data.GetDataPresent(System.Windows.DataFormats.FileDrop);
 
+    private void ItemTile_ToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: FenceItemViewModel item })
+            item.RequestShortcutTargetResolution();
+    }
+
     private void Window_DragEnter(object sender, System.Windows.DragEventArgs e)
     {
-        if (CanAcceptDrop(e.Data))
+        if (!_vm.IsSmartQuery && CanAcceptDrop(e.Data))
         {
             _vm.IsDragOver = true;
             e.Effects = e.Data.GetDataPresent(DragSourceFenceFormat) || e.Data.GetDataPresent(DesktopCanvasWindow.DragSourceCanvasFormat)
@@ -1477,7 +1736,7 @@ public partial class FenceWindow : Window
 
     private void Window_DragOver(object sender, System.Windows.DragEventArgs e)
     {
-        e.Effects = CanAcceptDrop(e.Data)
+        e.Effects = !_vm.IsSmartQuery && CanAcceptDrop(e.Data)
             ? (e.Data.GetDataPresent(DragSourceFenceFormat) || e.Data.GetDataPresent(DesktopCanvasWindow.DragSourceCanvasFormat)
                 ? System.Windows.DragDropEffects.Move
                 : System.Windows.DragDropEffects.Copy)
@@ -1576,27 +1835,210 @@ public partial class FenceWindow : Window
 
     private void ClearFilterButton_Click(object sender, RoutedEventArgs e) => CloseFilterBar();
 
+    private void CreatePortalItem(bool isDirectory)
+    {
+        var dir = _vm.ActivePortalPath;
+        if (!_vm.IsPortal || string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+            return;
+
+        var defaultName = isDirectory ? "New Folder" : "New Text Document.txt";
+        var name = PromptSimpleInput(
+            isDirectory ? Strings.Fence_ContextNewFolder : Strings.Fence_ContextNewTextFile,
+            defaultName,
+            allowReset: false,
+            out _);
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+
+        var invalid = Path.GetInvalidFileNameChars();
+        if (name.IndexOfAny(invalid) >= 0)
+            return;
+
+        try
+        {
+            var dest = FileOperationHelper.GetUniquePath(dir, name.Trim(), isDirectory);
+            if (isDirectory)
+                Directory.CreateDirectory(dest);
+            else
+                File.WriteAllText(dest, string.Empty);
+
+            _vm.ReloadItemsAsync().SafeFireAndForget(_logger, "PortalCreateItem");
+        }
+        catch (Exception ex)
+        {
+            LogMessages.LogFileOperationFailed(_logger, ex, "CreatePortalItem", dir);
+        }
+    }
+
+    private void PromptRenamePortalFile(FenceItemViewModel item)
+    {
+        var dir = Path.GetDirectoryName(FileOperationHelper.TrimTrailingSeparators(item.FullPath));
+        if (string.IsNullOrWhiteSpace(dir))
+            return;
+
+        var currentName = Path.GetFileName(FileOperationHelper.TrimTrailingSeparators(item.FullPath));
+        var nextName = PromptSimpleInput(Strings.Fence_ContextRenameFile, currentName, allowReset: false, out _);
+        if (string.IsNullOrWhiteSpace(nextName) || string.Equals(nextName.Trim(), currentName, StringComparison.Ordinal))
+            return;
+
+        var trimmed = nextName.Trim();
+        if (trimmed.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            return;
+
+        var dest = Path.Combine(dir, trimmed);
+        try
+        {
+            if (item.IsDirectory)
+                Directory.Move(item.FullPath, dest);
+            else
+                File.Move(item.FullPath, dest);
+
+            _vm.ReloadItemsAsync().SafeFireAndForget(_logger, "PortalRenameFile");
+        }
+        catch (Exception ex)
+        {
+            LogMessages.LogFileOperationFailed(_logger, ex, "RenamePortalFile", item.FullPath);
+        }
+    }
+
+    private void PromptPortalExtensionFilter()
+    {
+        var input = PromptSimpleInput(
+            Strings.Fence_ContextPortalFilter,
+            _vm.PortalExtensionFilter,
+            allowReset: true,
+            out var resetRequested,
+            promptHint: ".png;.jpg;.pdf");
+        if (resetRequested)
+            _vm.PortalExtensionFilter = string.Empty;
+        else if (input is not null)
+            _vm.PortalExtensionFilter = input;
+    }
+
+    private void CopyPortalSelectionToClipboard(bool isCut)
+    {
+        var selected = _vm.GetSelectedItems().Where(i => !i.IsShellVirtual).Select(i => i.FullPath).ToList();
+        if (selected.Count == 0)
+            return;
+
+        try
+        {
+            var data = new System.Windows.DataObject();
+            var dropList = new System.Collections.Specialized.StringCollection();
+            foreach (var p in selected)
+                dropList.Add(p);
+            data.SetFileDropList(dropList);
+            var effectBytes = BitConverter.GetBytes(isCut ? 2 : 5); // DROPEFFECT_MOVE : DROPEFFECT_COPY | DROPEFFECT_LINK
+            data.SetData("Preferred DropEffect", new MemoryStream(effectBytes));
+            System.Windows.Clipboard.SetDataObject(data, copy: true);
+        }
+        catch
+        {
+            // Ignore clipboard contention
+        }
+    }
+
+    private async Task PasteClipboardIntoPortalAsync()
+    {
+        var dir = _vm.ActivePortalPath;
+        if (!_vm.IsPortal || string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+            return;
+
+        List<string> sources = [];
+        var isCut = false;
+        try
+        {
+            if (!System.Windows.Clipboard.ContainsFileDropList())
+                return;
+
+            var list = System.Windows.Clipboard.GetFileDropList();
+            foreach (var p in list)
+            {
+                if (!string.IsNullOrWhiteSpace(p))
+                    sources.Add(p);
+            }
+
+            if (System.Windows.Clipboard.GetDataObject()?.GetData("Preferred DropEffect") is MemoryStream ms && ms.Length >= 4)
+            {
+                var buf = ms.ToArray();
+                isCut = (BitConverter.ToInt32(buf, 0) & 2) != 0;
+            }
+        }
+        catch
+        {
+            return;
+        }
+
+        if (sources.Count == 0)
+            return;
+
+        var copied = await FileOperationHelper.CopyEntriesWithMappingAsync(
+            sources,
+            dir,
+            p => SystemShellIcons.IsShellVirtualPath(p) || AutoRuleEngine.ShouldIgnore(p),
+            _logger);
+
+        if (isCut && copied.Count > 0)
+        {
+            var toDelete = copied.Select(c => c.Source).ToList();
+            await FileOperationHelper.DeleteToRecycleBinAsync(toDelete, _logger);
+        }
+
+        if (copied.Count > 0)
+            await _vm.ReloadItemsAsync();
+    }
+
     private void PromptRenameDisplayName(FenceItemViewModel item)
     {
+        var result = PromptSimpleInput(
+            Strings.RenameAlias_DialogTitle,
+            item.DisplayName,
+            allowReset: true,
+            out var resetRequested,
+            promptHint: Strings.RenameAlias_Prompt);
+
+        if (resetRequested)
+            _vm.RenameItemDisplayName(item, null);
+        else if (result is not null)
+            _vm.RenameItemDisplayName(item, result);
+    }
+
+    private string? PromptSimpleInput(
+        string title,
+        string initialValue,
+        bool allowReset,
+        out bool resetRequested,
+        string? promptHint = null)
+    {
+        resetRequested = false;
         var inputBox = new System.Windows.Controls.TextBox
         {
-            Text = item.DisplayName,
+            Text = initialValue ?? string.Empty,
             Style = (Style)FindResource("FluentTextBoxStyle"),
             Margin = new Thickness(0, 8, 0, 16)
         };
 
         var dialog = new Window
         {
-            Title = Strings.RenameAlias_DialogTitle,
+            Title = title,
             Width = 380,
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            WindowStyle = WindowStyle.None,
             ResizeMode = ResizeMode.NoResize,
             Topmost = true,
             FontSize = 12.5,
             UseLayoutRounding = true,
             SnapsToDevicePixels = true
         };
+        System.Windows.Shell.WindowChrome.SetWindowChrome(dialog, new System.Windows.Shell.WindowChrome
+        {
+            CaptionHeight = 36,
+            CornerRadius = new CornerRadius(8),
+            GlassFrameThickness = new Thickness(-1),
+            ResizeBorderThickness = new Thickness(0),
+            UseAeroCaptionButtons = false
+        });
         System.Windows.Media.TextOptions.SetTextFormattingMode(dialog, System.Windows.Media.TextFormattingMode.Display);
         System.Windows.Media.TextOptions.SetTextRenderingMode(dialog, System.Windows.Media.TextRenderingMode.ClearType);
         dialog.SetResourceReference(BackgroundProperty, "SurfaceWindowBrush");
@@ -1607,7 +2049,8 @@ public partial class FenceWindow : Window
         {
             Content = Strings.RenameAlias_ResetDefault,
             Style = (Style)FindResource("FluentSecondaryButtonStyle"),
-            Margin = new Thickness(0, 0, 8, 0)
+            Margin = new Thickness(0, 0, 8, 0),
+            Visibility = allowReset ? Visibility.Visible : Visibility.Collapsed
         };
         var cancelBtn = new System.Windows.Controls.Button
         {
@@ -1625,8 +2068,8 @@ public partial class FenceWindow : Window
             IsDefault = true
         };
 
-        var resetRequested = false;
-        resetBtn.Click += (_, _) => { resetRequested = true; dialog.DialogResult = true; };
+        var localReset = false;
+        resetBtn.Click += (_, _) => { localReset = true; dialog.DialogResult = true; };
         okBtn.Click += (_, _) => dialog.DialogResult = true;
 
         var buttons = new StackPanel
@@ -1638,18 +2081,225 @@ public partial class FenceWindow : Window
         buttons.Children.Add(cancelBtn);
         buttons.Children.Add(okBtn);
 
-        var root = new StackPanel { Margin = new Thickness(18) };
-        var promptBlock = new TextBlock { Text = Strings.RenameAlias_Prompt, FontSize = 12 };
-        promptBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-        root.Children.Add(promptBlock);
+        var outer = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
+        outer.SetResourceReference(Border.BorderBrushProperty, "OuterRimBorderBrush");
+
+        var root = new StackPanel { Margin = new Thickness(18, 14, 18, 18) };
+        var titleBlock = new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) };
+        root.Children.Add(titleBlock);
+        if (!string.IsNullOrWhiteSpace(promptHint))
+        {
+            var promptBlock = new TextBlock { Text = promptHint, FontSize = 12 };
+            promptBlock.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+            root.Children.Add(promptBlock);
+        }
         root.Children.Add(inputBox);
         root.Children.Add(buttons);
-        dialog.Content = root;
+        outer.Child = root;
+        dialog.Content = outer;
         dialog.Loaded += (_, _) => { inputBox.Focus(); inputBox.SelectAll(); };
 
         if (dialog.ShowDialog() == true)
         {
-            _vm.RenameItemDisplayName(item, resetRequested ? null : inputBox.Text);
+            resetRequested = localReset;
+            return inputBox.Text;
+        }
+        return null;
+    }
+
+    private DispatcherTimer? _edgeRevealTimer;
+    private DispatcherTimer? _edgeCollapseTimer;
+    private bool _isEdgeCollapsed;
+    private bool _isPeekOverlayActive;
+
+    private void EnsureEdgeTimers()
+    {
+        _edgeRevealTimer ??= new DispatcherTimer(
+            TimeSpan.FromMilliseconds(140),
+            DispatcherPriority.Normal,
+            (_, _) =>
+            {
+                _edgeRevealTimer?.Stop();
+                if (_vm.IsEdgeDocked && _isEdgeCollapsed && IsMouseOver)
+                    ExpandFromEdgeDock(animate: true);
+            },
+            Dispatcher);
+
+        _edgeCollapseTimer ??= new DispatcherTimer(
+            TimeSpan.FromMilliseconds(360),
+            DispatcherPriority.Normal,
+            (_, _) =>
+            {
+                _edgeCollapseTimer?.Stop();
+                if (_vm.IsEdgeDocked && !_isEdgeCollapsed && !IsMouseOver && !_isPeekOverlayActive && !_isDraggingWindow && !_isResizingWindow && !_vm.IsRenaming)
+                    CollapseToEdgeDock();
+            },
+            Dispatcher);
+    }
+
+    private RectBox GetCurrentMonitorWorkAreaForEdgeDock()
+    {
+        var dpi = GetDpiScale();
+        var centerScreenX = (int)Math.Round((_vm.Model.X + _vm.Model.Width / 2.0) * dpi.X);
+        var centerScreenY = (int)Math.Round((_vm.Model.Y + _vm.Model.Height / 2.0) * dpi.Y);
+        var (_, workArea) = MonitorHelper.GetMonitorBoundsAndWorkAreaInWindowDips(centerScreenX, centerScreenY, dpi.X, dpi.Y);
+        return workArea;
+    }
+
+    private void ApplyWindowGeometryWithoutMutatingModel(RectBox rect)
+    {
+        _vm.SuppressModelBoundsSync = true;
+        try
+        {
+            SetCurrentValue(LeftProperty, rect.X);
+            SetCurrentValue(TopProperty, rect.Y);
+            SetCurrentValue(WidthProperty, rect.Width);
+            SetCurrentValue(HeightProperty, rect.Height);
+        }
+        finally
+        {
+            _vm.SuppressModelBoundsSync = false;
+        }
+    }
+
+    internal void ApplyEdgeDockState()
+    {
+        if (!_vm.IsEdgeDocked)
+        {
+            _edgeRevealTimer?.Stop();
+            _edgeCollapseTimer?.Stop();
+            _isEdgeCollapsed = false;
+            EdgeDockStripOverlay.Visibility = Visibility.Collapsed;
+            ContentHostGrid.Visibility = Visibility.Visible;
+            if (!_isPeekOverlayActive)
+            {
+                Topmost = false;
+                var restored = new RectBox(
+                    _vm.Model.X,
+                    _vm.Model.Y,
+                    _vm.Model.Width,
+                    _vm.IsRolledUp ? FenceViewModel.HeaderHeight : _vm.Model.ExpandedHeight);
+                ApplyWindowGeometryWithoutMutatingModel(restored);
+                DesktopHostHelper.SendToFenceLayer(new WindowInteropHelper(this).Handle);
+            }
+            UpdateResizeHandles();
+            UpdateInactiveFade(isActive: IsMouseOver);
+            return;
+        }
+
+        if (_isPeekOverlayActive || IsMouseOver)
+            ExpandFromEdgeDock(animate: false);
+        else
+            CollapseToEdgeDock();
+    }
+
+    private void CollapseToEdgeDock()
+    {
+        if (!_vm.IsEdgeDocked)
+            return;
+
+        _isEdgeCollapsed = true;
+        var wa = GetCurrentMonitorWorkAreaForEdgeDock();
+        var expanded = new RectBox(_vm.Model.X, _vm.Model.Y, _vm.Model.Width, Math.Max(FenceViewModel.MinExpandedHeight, _vm.Model.ExpandedHeight));
+        var strip = EdgeAutoHideLayout.ComputeCollapsedStripRect(expanded, wa, _vm.EdgeDockSide);
+
+        Topmost = true;
+        ContentHostGrid.Visibility = Visibility.Collapsed;
+        EdgeDockStripOverlay.Visibility = Visibility.Visible;
+        ApplyWindowGeometryWithoutMutatingModel(strip);
+        UpdateResizeHandles();
+        BeginAnimation(OpacityProperty, null);
+        Opacity = 1.0;
+    }
+
+    private void ExpandFromEdgeDock(bool animate)
+    {
+        if (!_vm.IsEdgeDocked)
+            return;
+
+        _isEdgeCollapsed = false;
+        var wa = GetCurrentMonitorWorkAreaForEdgeDock();
+        var expanded = new RectBox(_vm.Model.X, _vm.Model.Y, _vm.Model.Width, Math.Max(FenceViewModel.MinExpandedHeight, _vm.Model.ExpandedHeight));
+        var drawer = EdgeAutoHideLayout.ComputeExpandedDrawerRect(expanded, wa, _vm.EdgeDockSide);
+
+        Topmost = true;
+        EdgeDockStripOverlay.Visibility = Visibility.Collapsed;
+        ContentHostGrid.Visibility = Visibility.Visible;
+        ApplyWindowGeometryWithoutMutatingModel(drawer);
+        UpdateContentClip();
+        UpdateResizeHandles();
+
+        if (animate)
+        {
+            var (ox, oy) = _vm.EdgeDockSide switch
+            {
+                EdgeDockSide.Left => (-14.0, 0.0),
+                EdgeDockSide.Right => (14.0, 0.0),
+                EdgeDockSide.Top => (0.0, -14.0),
+                _ => (0.0, 0.0)
+            };
+            FluentMotion.RunEntrance(ContentHostGrid, fromOpacity: 0.4, offsetX: ox, offsetY: oy, durationMs: 160);
+        }
+    }
+
+    private void UpdateInactiveFade(bool isActive)
+    {
+        if (_isEdgeCollapsed || _isPeekOverlayActive || !_vm.FadeWhenInactive)
+        {
+            BeginAnimation(OpacityProperty, null);
+            Opacity = 1.0;
+            return;
+        }
+
+        var target = (isActive || _isDraggingWindow || _isResizingWindow)
+            ? 1.0
+            : Math.Clamp(_vm.InactiveOpacity, 0.1, 0.95);
+
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            BeginAnimation(OpacityProperty, null);
+            Opacity = target;
+            return;
+        }
+
+        var anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(180))
+        {
+            EasingFunction = TabAndFlipEase
+        };
+        BeginAnimation(OpacityProperty, anim);
+    }
+
+    public void SetPeekOverlayMode(bool enabled)
+    {
+        _isPeekOverlayActive = enabled;
+        if (_vm.IsEdgeDocked)
+        {
+            if (enabled)
+            {
+                ExpandFromEdgeDock(animate: true);
+                Activate();
+            }
+            else
+            {
+                CollapseToEdgeDock();
+            }
+            return;
+        }
+
+        Topmost = enabled;
+        if (enabled)
+        {
+            UpdateInactiveFade(isActive: true);
+            if (_vm.IsRolledUp)
+                _vm.IsPeekExpanded = true;
+            Activate();
+        }
+        else
+        {
+            if (_vm.IsPeekExpanded)
+                _vm.IsPeekExpanded = false;
+            DesktopHostHelper.SendToFenceLayer(new WindowInteropHelper(this).Handle);
+            UpdateInactiveFade(isActive: IsMouseOver);
         }
     }
 

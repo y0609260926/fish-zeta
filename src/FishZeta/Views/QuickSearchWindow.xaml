@@ -31,7 +31,7 @@
     </WindowChrome.WindowChrome>
 
     <Grid x:Name="SearchRootGrid">
-        <Grid Background="{DynamicResource FlyoutSurfaceBrush}">
+        <Grid x:Name="SearchContentGrid" Background="{DynamicResource FlyoutSurfaceBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -47,6 +47,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0"
                                FontFamily="{StaticResource FluentIconFont}"
@@ -58,6 +59,7 @@
                     <Grid Grid.Column="1">
                         <TextBox x:Name="QueryBox"
                                  Style="{StaticResource FluentBorderlessTextBoxStyle}"
+                                 AutomationProperties.Name="{x:Static res:Strings.QuickSearch_SearchInputName}"
                                  FontSize="15"
                                  MinHeight="24"
                                  Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" />
@@ -78,17 +80,38 @@
                             </TextBlock.Style>
                         </TextBlock>
                     </Grid>
+                    <Border Grid.Column="2"
+                            Margin="10,0,0,0"
+                            Padding="7,2"
+                            CornerRadius="4"
+                            VerticalAlignment="Center"
+                            Background="{DynamicResource ControlFillDefaultBrush}"
+                            BorderBrush="{DynamicResource ControlStrokeDefaultBrush}"
+                            BorderThickness="1">
+                        <TextBlock Text="{Binding ResultCountText}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextMutedBrush}" />
+                    </Border>
                 </Grid>
             </Border>
 
-            <!-- Results List -->
-            <ListBox x:Name="ResultsList"
-                     Grid.Row="1"
-                     Margin="6,6,6,0"
-                     MaxHeight="320"
-                     Background="Transparent"
-                     BorderThickness="0"
-                     ItemsSource="{Binding Results}"
+            <!-- Results List + Empty State -->
+            <Grid Grid.Row="1">
+                <TextBlock Text="{x:Static res:Strings.QuickSearch_NoResults}"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           FontSize="12.5"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Margin="0,28"
+                           Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+
+                <ListBox x:Name="ResultsList"
+                         Margin="6,6,6,0"
+                         MaxHeight="320"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Visibility="{Binding HasResults, Converter={StaticResource BoolToVis}}"
+                         ItemsSource="{Binding Results}"
                      SelectedItem="{Binding SelectedResult, Mode=TwoWay}"
                      VirtualizingPanel.ScrollUnit="Pixel"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -99,7 +122,7 @@
                         <Setter Property="Margin" Value="0,1" />
                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                         <Setter Property="Background" Value="Transparent" />
-                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                        <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisualStyle}" />
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem">
@@ -175,6 +198,7 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+            </Grid>
 
             <!-- Footer Hints -->
             <Border Grid.Row="2"
@@ -185,7 +209,7 @@
                     Padding="14,8">
                 <TextBlock FontSize="11"
                            Foreground="{DynamicResource TextMutedBrush}"
-                           Text="{x:Static res:Strings.QuickSearch_FooterHint}" />
+                           Text="{Binding Source={x:Static res:Strings.QuickSearch_FooterHint}, StringFormat='{}{0} · Ctrl+Enter Locate · Ctrl+Shift+Enter Admin · Ctrl+C Copy'}" />
             </Border>
         </Grid>
 

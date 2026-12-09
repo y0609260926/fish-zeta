@@ -72,6 +72,24 @@ public sealed class LayoutBackupService
         }
     }
 
+    public static int CountTotalItems(AppConfig config)
+    {
+        var total = 0;
+        foreach (var fence in config.Fences)
+        {
+            if (fence.Tabs is { Count: > 0 })
+            {
+                foreach (var tab in fence.Tabs)
+                    total += tab.Items.Count;
+            }
+            else
+            {
+                total += fence.Items.Count;
+            }
+        }
+        return total;
+    }
+
     public LayoutBackupMetadata? CreateBackupIfChanged(AppConfig config, string name, int maxRetention = 30)
     {
         var currentHash = ComputeConfigHash(config);
@@ -82,9 +100,9 @@ public sealed class LayoutBackupService
             {
                 using var fs = File.OpenRead(latestPath);
                 var pkg = JsonSerializer.Deserialize(fs, FishZetaJsonContext.Default.LayoutBackupPackage);
-                var latestHash = pkg?.Config is not null
-                    ? ComputeConfigHash(pkg.Config)
-                    : pkg?.ContentHash;
+                var latestHash = !string.IsNullOrWhiteSpace(pkg?.ContentHash)
+                    ? pkg.ContentHash
+                    : (pkg?.Config is not null ? ComputeConfigHash(pkg.Config) : null);
 
                 if (string.Equals(latestHash, currentHash, StringComparison.OrdinalIgnoreCase))
                 {
@@ -112,12 +130,20 @@ public sealed class LayoutBackupService
         var safeName = string.IsNullOrWhiteSpace(name) ? Strings.Backup_ManualSnapshotDefaultName : name.Trim();
         var fileName = $"backup_{now:yyyyMMdd_HHmmss_fff}.json";
         var fullPath = Path.Combine(_backupDir, fileName);
+        if (File.Exists(fullPath))
+        {
+            fileName = $"backup_{now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid().ToString("N")[..4]}.json";
+            fullPath = Path.Combine(_backupDir, fileName);
+        }
 
+        var totalItems = CountTotalItems(config);
         var package = new LayoutBackupPackage
         {
             Name = safeName,
             CreatedAt = now,
             ContentHash = contentHash,
+            FenceCount = config.Fences.Count,
+            TotalItemCount = totalItems,
             Config = config
         };
 
@@ -133,7 +159,7 @@ public sealed class LayoutBackupService
             Name = safeName,
             CreatedAt = now,
             FenceCount = config.Fences.Count,
-            TotalItemCount = config.Fences.Sum(f => f.Items.Count)
+            TotalItemCount = totalItems
         };
     }
 
@@ -181,8 +207,8 @@ public sealed class LayoutBackupService
                     FullPath = file,
                     Name = string.IsNullOrWhiteSpace(pkg.Name) ? Path.GetFileNameWithoutExtension(file) : pkg.Name,
                     CreatedAt = pkg.CreatedAt == default ? File.GetLastWriteTime(file) : pkg.CreatedAt,
-                    FenceCount = pkg.Config.Fences.Count,
-                    TotalItemCount = pkg.Config.Fences.Sum(f => f.Items.Count)
+                    FenceCount = pkg.FenceCount ?? pkg.Config.Fences.Count,
+                    TotalItemCount = pkg.TotalItemCount ?? CountTotalItems(pkg.Config)
                 });
             }
             catch (Exception ex)
@@ -227,6 +253,30 @@ public sealed class LayoutBackupService
         }
     }
 
+    public bool RenameBackup(string fullPath, string newName)
+    {
+        if (string.IsNullOrWhiteSpace(fullPath) || !File.Exists(fullPath) || string.IsNullOrWhiteSpace(newName))
+            return false;
+
+        try
+        {
+            var bytes = File.ReadAllBytes(fullPath);
+            var pkg = JsonSerializer.Deserialize(bytes, FishZetaJsonContext.Default.LayoutBackupPackage);
+            if (pkg?.Config is null)
+                return false;
+
+            pkg.Name = newName.Trim();
+            AtomicFileWriter.WriteStream(fullPath, fs =>
+                JsonSerializer.Serialize(fs, pkg, FishZetaJsonContext.Default.LayoutBackupPackage));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LogMessages.LogBackupLoadFailed(_logger, ex, fullPath);
+            return false;
+        }
+    }
+
     public void DeleteBackup(string fullPath)
     {
         if (!string.IsNullOrWhiteSpace(fullPath) && File.Exists(fullPath))
@@ -244,6 +294,8 @@ public sealed class LayoutBackupService
             Name = string.IsNullOrWhiteSpace(name) ? string.Format(Strings.Backup_ExportDefaultNameFormat, DateTime.Now) : name.Trim(),
             CreatedAt = DateTime.Now,
             ContentHash = ComputeConfigHash(config),
+            FenceCount = config.Fences.Count,
+            TotalItemCount = CountTotalItems(config),
             Config = config
         };
 
@@ -259,7 +311,8 @@ public sealed class LayoutBackupService
             return;
 
         var files = new DirectoryInfo(_backupDir).EnumerateFiles("backup_*.json")
-            .OrderByDescending(fi => fi.CreationTimeUtc)
+            .OrderByDescending(fi => fi.LastWriteTimeUtc)
+            .ThenByDescending(fi => fi.Name, StringComparer.OrdinalIgnoreCase)
             .Skip(maxRetention);
 
         foreach (var old in files)

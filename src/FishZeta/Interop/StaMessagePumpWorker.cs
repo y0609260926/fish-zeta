@@ -11,6 +11,7 @@ internal sealed class StaMessagePumpWorker
     private readonly string _threadName;
     private readonly ConcurrentQueue<Action> _queue = new();
     private readonly AutoResetEvent _signal = new(false);
+    private Thread? _workerThread;
     private int _started;
 
     public StaMessagePumpWorker(string threadName)
@@ -32,6 +33,7 @@ internal sealed class StaMessagePumpWorker
             Name = _threadName
         };
         thread.SetApartmentState(ApartmentState.STA);
+        Volatile.Write(ref _workerThread, thread);
         thread.Start();
     }
 
@@ -65,7 +67,9 @@ internal sealed class StaMessagePumpWorker
 
     public T? Run<T>(Func<T?> action, int timeoutMs = 2000)
     {
-        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+        // Only run inline when already on this worker thread (reentrancy).
+        // UI-thread (STA) callers still route through the background STA worker so timeoutMs protects the UI thread.
+        if (ReferenceEquals(Thread.CurrentThread, Volatile.Read(ref _workerThread)))
             return action();
 
         EnsureStarted();

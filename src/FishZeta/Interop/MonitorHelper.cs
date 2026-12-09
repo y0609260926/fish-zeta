@@ -11,19 +11,44 @@ public static unsafe class MonitorHelper
 {
     public static List<RectBox> GetAllMonitorWorkAreasInDips()
     {
+        var (primaryScaleX, primaryScaleY) = GetPrimaryMonitorDpiScale();
         var list = new List<RectBox>();
         PInvoke.EnumDisplayMonitors(HDC.Null, (RECT*)null, (hMonitor, _, _, _) =>
         {
             var info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
             if (PInvoke.GetMonitorInfo(hMonitor, ref info))
             {
-                var (scaleX, scaleY) = GetDpiScaleForMonitor(hMonitor);
-                list.Add(ToWorkAreaDips(info.rcWork, scaleX, scaleY));
+                // Convert virtual-screen physical rects using the unified primary DPI scale
+                // so mixed-DPI monitors stay contiguous and non-overlapping in WPF virtual DIPs.
+                list.Add(ToWorkAreaDips(info.rcWork, primaryScaleX, primaryScaleY));
             }
             return true;
         }, default);
 
         return list;
+    }
+
+    public static List<Rect> GetAllMonitorWorkAreasInPixels()
+    {
+        var list = new List<Rect>();
+        PInvoke.EnumDisplayMonitors(HDC.Null, (RECT*)null, (hMonitor, _, _, _) =>
+        {
+            var info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
+            if (PInvoke.GetMonitorInfo(hMonitor, ref info))
+            {
+                var wa = info.rcWork;
+                list.Add(new Rect(wa.left, wa.top, wa.right - wa.left, wa.bottom - wa.top));
+            }
+            return true;
+        }, default);
+
+        return list;
+    }
+
+    public static (double X, double Y) GetPrimaryMonitorDpiScale()
+    {
+        var hPrimary = PInvoke.MonitorFromPoint(new Point(0, 0), MONITOR_FROM_FLAGS.MONITOR_DEFAULTTOPRIMARY);
+        return GetDpiScaleForMonitor(hPrimary);
     }
 
     public static string GetMonitorTopologySignature()
@@ -62,7 +87,11 @@ public static unsafe class MonitorHelper
 
         var fallback = System.Windows.SystemParameters.WorkArea;
         return (
-            new Rect((int)fallback.Left, (int)fallback.Top, (int)fallback.Width, (int)fallback.Height),
+            new Rect(
+                (int)Math.Round(fallback.Left * safeX),
+                (int)Math.Round(fallback.Top * safeY),
+                (int)Math.Round(fallback.Width * safeX),
+                (int)Math.Round(fallback.Height * safeY)),
             new RectBox(fallback.Left, fallback.Top, fallback.Width, fallback.Height));
     }
 

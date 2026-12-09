@@ -16,7 +16,8 @@ public enum HotkeyAction
     ToggleRollUpAll = 0x5A03,
     ToggleLock = 0x5A04,
     NextPage = 0x5A05,
-    PrevPage = 0x5A06
+    PrevPage = 0x5A06,
+    PeekFences = 0x5A07
 }
 
 public sealed class GlobalHotkeyService : IDisposable
@@ -61,6 +62,7 @@ public sealed class GlobalHotkeyService : IDisposable
         RegisterSingle(HotkeyAction.ToggleLock, config.ToggleLockHotkey);
         RegisterSingle(HotkeyAction.NextPage, config.NextPageHotkey);
         RegisterSingle(HotkeyAction.PrevPage, config.PrevPageHotkey);
+        RegisterSingle(HotkeyAction.PeekFences, config.PeekFencesHotkey);
 
         if (_failedBindings.Count > 0)
             RegistrationConflictsDetected?.Invoke(new Dictionary<HotkeyAction, string>(_failedBindings));
@@ -168,10 +170,25 @@ public sealed class GlobalHotkeyService : IDisposable
         if (keyToken.Equals("Up", StringComparison.OrdinalIgnoreCase)) { vk = 0x26; return true; }
         if (keyToken.Equals("Right", StringComparison.OrdinalIgnoreCase)) { vk = 0x27; return true; }
         if (keyToken.Equals("Down", StringComparison.OrdinalIgnoreCase)) { vk = 0x28; return true; }
+        if (keyToken.Equals("Home", StringComparison.OrdinalIgnoreCase)) { vk = 0x24; return true; }
+        if (keyToken.Equals("End", StringComparison.OrdinalIgnoreCase)) { vk = 0x23; return true; }
+        if (keyToken.Equals("PageUp", StringComparison.OrdinalIgnoreCase) || keyToken.Equals("PgUp", StringComparison.OrdinalIgnoreCase)) { vk = 0x21; return true; }
+        if (keyToken.Equals("PageDown", StringComparison.OrdinalIgnoreCase) || keyToken.Equals("PgDn", StringComparison.OrdinalIgnoreCase)) { vk = 0x22; return true; }
+        if (keyToken.Equals("Insert", StringComparison.OrdinalIgnoreCase)) { vk = 0x2D; return true; }
+        if (keyToken.Equals("Delete", StringComparison.OrdinalIgnoreCase)) { vk = 0x2E; return true; }
+        if (keyToken.Equals("`", StringComparison.Ordinal) || keyToken.Equals("Oem3", StringComparison.OrdinalIgnoreCase) || keyToken.Equals("Backtick", StringComparison.OrdinalIgnoreCase)) { vk = 0xC0; return true; }
+
+        if (keyToken.StartsWith("NumPad", StringComparison.OrdinalIgnoreCase)
+            && int.TryParse(keyToken[6..], out var numPadDigit)
+            && numPadDigit is >= 0 and <= 9)
+        {
+            vk = (uint)(0x60 + numPadDigit);
+            return true;
+        }
 
         if ((keyToken.StartsWith('F') || keyToken.StartsWith('f'))
             && int.TryParse(keyToken[1..], out var fNum)
-            && fNum is >= 1 and <= 12)
+            && fNum is >= 1 and <= 24)
         {
             vk = (uint)(0x70 + (fNum - 1));
             return true;

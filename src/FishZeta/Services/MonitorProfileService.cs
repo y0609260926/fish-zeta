@@ -29,6 +29,29 @@ public static class MonitorProfileService
         }
 
         config.MonitorProfiles[topologySignature] = map;
+
+        // Prune stale fence IDs across existing topologies and cap stored topology count
+        var validIds = new HashSet<string>(config.Fences.Select(f => f.Id), StringComparer.OrdinalIgnoreCase);
+        foreach (var (sig, saved) in config.MonitorProfiles)
+        {
+            if (string.Equals(sig, topologySignature, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var staleIds = saved.Keys.Where(id => !validIds.Contains(id)).ToList();
+            foreach (var staleId in staleIds)
+                saved.Remove(staleId);
+        }
+
+        const int maxTopologies = 16;
+        if (config.MonitorProfiles.Count > maxTopologies)
+        {
+            var toDrop = config.MonitorProfiles.Keys
+                .Where(k => !string.Equals(k, topologySignature, StringComparison.OrdinalIgnoreCase))
+                .Take(config.MonitorProfiles.Count - maxTopologies)
+                .ToList();
+            foreach (var key in toDrop)
+                config.MonitorProfiles.Remove(key);
+        }
+
         return map.Count;
     }
 

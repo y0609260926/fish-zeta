@@ -87,9 +87,26 @@ public sealed partial class FenceViewModel : ObservableObject
             {
                 Model.PageIndex = clamped;
                 OnPropertyChanged();
+                _messenger.Send(new FencePageChangedMessage(Id, clamped));
                 NotifyConfigChanged();
             }
         }
+    }
+
+    /// <summary>
+    /// Refreshes layout bindings after external model mutations (e.g. monitor profile restore or screen clamping).
+    /// </summary>
+    public void SyncFromModelLayout()
+    {
+        if (IsPeekExpanded)
+            IsPeekExpanded = false;
+        OnPropertyChanged(nameof(X));
+        OnPropertyChanged(nameof(Y));
+        OnPropertyChanged(nameof(Width));
+        OnPropertyChanged(nameof(Height));
+        OnPropertyChanged(nameof(IsRolledUp));
+        OnPropertyChanged(nameof(IsBodyVisible));
+        OnPropertyChanged(nameof(PageIndex));
     }
 
     public bool HoverPeekEnabled
@@ -102,12 +119,177 @@ public sealed partial class FenceViewModel : ObservableObject
         }
     }
 
+    public EdgeDockSide EdgeDockSide
+    {
+        get => Model.EdgeDockSide;
+        set
+        {
+            if (SetProperty(Model.EdgeDockSide, value, Model, static (m, v) => m.EdgeDockSide = v))
+            {
+                OnPropertyChanged(nameof(IsEdgeDocked));
+                NotifyConfigChanged();
+            }
+        }
+    }
+
+    public bool EdgeAutoHideEnabled
+    {
+        get => Model.EdgeAutoHideEnabled;
+        set
+        {
+            if (SetProperty(Model.EdgeAutoHideEnabled, value, Model, static (m, v) => m.EdgeAutoHideEnabled = v))
+            {
+                OnPropertyChanged(nameof(IsEdgeDocked));
+                NotifyConfigChanged();
+            }
+        }
+    }
+
+    public bool IsEdgeDocked => EdgeAutoHideEnabled && EdgeDockSide != EdgeDockSide.None;
+
+    public bool FadeWhenInactive
+    {
+        get => Model.FadeWhenInactive;
+        set
+        {
+            if (SetProperty(Model.FadeWhenInactive, value, Model, static (m, v) => m.FadeWhenInactive = v))
+                NotifyConfigChanged();
+        }
+    }
+
+    public double InactiveOpacity
+    {
+        get => Model.InactiveOpacity;
+        set
+        {
+            var clamped = Math.Clamp(value, 0.1, 0.95);
+            if (Math.Abs(Model.InactiveOpacity - clamped) > 0.005)
+            {
+                Model.InactiveOpacity = clamped;
+                OnPropertyChanged();
+                NotifyConfigChanged();
+            }
+        }
+    }
+
+    public string PortalExtensionFilter
+    {
+        get => Model.PortalExtensionFilter;
+        set
+        {
+            var normalized = value?.Trim() ?? string.Empty;
+            if (SetProperty(Model.PortalExtensionFilter, normalized, Model, static (m, v) => m.PortalExtensionFilter = v))
+            {
+                OnPropertyChanged(nameof(HasPortalExtensionFilter));
+                OnPropertyChanged(nameof(ShowPortalBar));
+                NotifyConfigChanged();
+                if (IsPortal)
+                    RequestBackgroundReload();
+            }
+        }
+    }
+
+    public bool HasPortalExtensionFilter => IsPortal && !string.IsNullOrWhiteSpace(PortalExtensionFilter);
+    public bool ShowPortalBar => CanNavigatePortalUp || HasPortalExtensionFilter;
+
+    [RelayCommand]
+    public void ClearPortalExtensionFilter() => PortalExtensionFilter = string.Empty;
+
+    public bool PortalShowHidden
+    {
+        get => Model.PortalShowHidden;
+        set
+        {
+            if (SetProperty(Model.PortalShowHidden, value, Model, static (m, v) => m.PortalShowHidden = v))
+            {
+                NotifyConfigChanged();
+                if (IsPortal)
+                    RequestBackgroundReload();
+            }
+        }
+    }
+
+    public SmartQueryKind SmartQueryKind
+    {
+        get => Model.SmartQueryKind;
+        set
+        {
+            if (SetProperty(Model.SmartQueryKind, value, Model, static (m, v) => m.SmartQueryKind = v))
+            {
+                NotifyConfigChanged();
+                if (IsSmartQuery)
+                    RequestBackgroundReload();
+            }
+        }
+    }
+
+    public string SmartQueryFilter
+    {
+        get => Model.SmartQueryFilter;
+        set
+        {
+            var normalized = value?.Trim() ?? string.Empty;
+            if (SetProperty(Model.SmartQueryFilter, normalized, Model, static (m, v) => m.SmartQueryFilter = v))
+            {
+                NotifyConfigChanged();
+                if (IsSmartQuery)
+                    RequestBackgroundReload();
+            }
+        }
+    }
+
+    public int SmartQueryDays
+    {
+        get => Model.SmartQueryDays;
+        set
+        {
+            var clamped = Math.Clamp(value, 1, 365);
+            if (SetProperty(Model.SmartQueryDays, clamped, Model, static (m, v) => m.SmartQueryDays = v))
+            {
+                NotifyConfigChanged();
+                if (IsSmartQuery)
+                    RequestBackgroundReload();
+            }
+        }
+    }
+
+    public string SmartQueryRoots
+    {
+        get => Model.SmartQueryRoots;
+        set
+        {
+            var normalized = value?.Trim() ?? string.Empty;
+            if (SetProperty(Model.SmartQueryRoots, normalized, Model, static (m, v) => m.SmartQueryRoots = v))
+            {
+                NotifyConfigChanged();
+                if (IsSmartQuery)
+                    RequestBackgroundReload();
+            }
+        }
+    }
+
+    public bool SmartQueryRecursive
+    {
+        get => Model.SmartQueryRecursive;
+        set
+        {
+            if (SetProperty(Model.SmartQueryRecursive, value, Model, static (m, v) => m.SmartQueryRecursive = v))
+            {
+                NotifyConfigChanged();
+                if (IsSmartQuery)
+                    RequestBackgroundReload();
+            }
+        }
+    }
+
     public event Action<bool, FenceCornerStyle>? BackdropChanged;
 
     partial void OnFilterTextChanged(string value)
     {
         _trimmedFilter = value.Trim();
         ItemsView.Refresh();
+        OnPropertyChanged(nameof(IsEmptyView));
+        OnPropertyChanged(nameof(EmptyHint));
     }
 
     private bool FilterPredicate(object obj)
@@ -118,7 +300,7 @@ public sealed partial class FenceViewModel : ObservableObject
         if (obj is not FenceItemViewModel vm)
             return false;
 
-        return vm.DisplayName.Contains(_trimmedFilter, StringComparison.OrdinalIgnoreCase)
+        return PinyinSearchHelper.ScoreMatch(vm.DisplayName, _trimmedFilter) > 0
                || vm.FullPath.Contains(_trimmedFilter, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -156,11 +338,15 @@ public sealed partial class FenceViewModel : ObservableObject
         }
     }
 
+    public bool IsEmptyView => ItemsView.IsEmpty;
+
     public string EmptyHint => IsLoading
         ? Strings.Fence_EmptyLoading
-        : IsPortal
-            ? (_portalDirectoryExists ? Strings.Fence_EmptyPortalFolder : Strings.Fence_EmptyPortalMissing)
-            : Strings.Fence_EmptyDropHint;
+        : (HasFilter && Items.Count > 0)
+            ? Strings.Fence_EmptyFilterHint
+            : IsPortal
+                ? (_portalDirectoryExists ? Strings.Fence_EmptyPortalFolder : Strings.Fence_EmptyPortalMissing)
+                : Strings.Fence_EmptyDropHint;
 
     public string Title
     {
@@ -173,11 +359,15 @@ public sealed partial class FenceViewModel : ObservableObject
         }
     }
 
+    internal bool SuppressModelBoundsSync { get; set; }
+
     public double X
     {
         get => Model.X;
         set
         {
+            if (SuppressModelBoundsSync)
+                return;
             if (Math.Abs(Model.X - value) > 0.1)
                 SetProperty(Model.X, value, Model, static (m, v) => m.X = v);
         }
@@ -188,6 +378,8 @@ public sealed partial class FenceViewModel : ObservableObject
         get => Model.Y;
         set
         {
+            if (SuppressModelBoundsSync)
+                return;
             if (Math.Abs(Model.Y - value) > 0.1)
                 SetProperty(Model.Y, value, Model, static (m, v) => m.Y = v);
         }
@@ -198,6 +390,8 @@ public sealed partial class FenceViewModel : ObservableObject
         get => Model.Width;
         set
         {
+            if (SuppressModelBoundsSync)
+                return;
             var clamped = Math.Max(MinWidth, value);
             if (Math.Abs(Model.Width - clamped) > 0.1)
                 SetProperty(Model.Width, clamped, Model, static (m, v) => m.Width = v);
@@ -209,7 +403,7 @@ public sealed partial class FenceViewModel : ObservableObject
         get => (IsRolledUp && IsPeekExpanded) ? Math.Max(MinExpandedHeight, Model.ExpandedHeight) : Model.Height;
         set
         {
-            if (IsRolledUp && IsPeekExpanded)
+            if (SuppressModelBoundsSync || (IsRolledUp && IsPeekExpanded))
                 return;
 
             var minH = IsRolledUp ? HeaderHeight : MinExpandedHeight;
@@ -341,7 +535,7 @@ public sealed partial class FenceViewModel : ObservableObject
             if (Math.Abs(Model.Opacity - clamped) > 0.005)
             {
                 Model.Opacity = clamped;
-                RebuildBrushes();
+                RebuildTintBrushes();
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(BackgroundBrush));
                 OnPropertyChanged(nameof(HeaderBrush));
@@ -454,6 +648,7 @@ public sealed partial class FenceViewModel : ObservableObject
         _activePortalPath = nextPath;
         OnPropertyChanged(nameof(ActivePortalPath));
         OnPropertyChanged(nameof(CanNavigatePortalUp));
+        OnPropertyChanged(nameof(ShowPortalBar));
         OnPropertyChanged(nameof(PortalBreadcrumbText));
         _messenger.Send(new PortalPathNavigatedMessage(Id, _activePortalPath));
         ReloadItemsAsync().SafeFireAndForget(_logger, reloadReason);
@@ -558,6 +753,10 @@ public sealed partial class FenceViewModel : ObservableObject
         SmartQueryKind = m.SmartQueryKind,
         SmartQueryFilter = m.SmartQueryFilter,
         SmartQueryDays = m.SmartQueryDays,
+        SmartQueryRoots = m.SmartQueryRoots,
+        SmartQueryRecursive = m.SmartQueryRecursive,
+        PortalExtensionFilter = m.PortalExtensionFilter,
+        PortalShowHidden = m.PortalShowHidden,
         Items = [.. m.Items]
     };
 
@@ -570,9 +769,13 @@ public sealed partial class FenceViewModel : ObservableObject
         tab.Title = Model.Title;
         tab.Kind = Model.Kind;
         tab.PortalPath = Model.PortalPath;
+        tab.PortalExtensionFilter = Model.PortalExtensionFilter;
+        tab.PortalShowHidden = Model.PortalShowHidden;
         tab.SmartQueryKind = Model.SmartQueryKind;
         tab.SmartQueryFilter = Model.SmartQueryFilter;
         tab.SmartQueryDays = Model.SmartQueryDays;
+        tab.SmartQueryRoots = Model.SmartQueryRoots;
+        tab.SmartQueryRecursive = Model.SmartQueryRecursive;
         tab.Items = [.. Model.Items];
     }
 
@@ -581,9 +784,13 @@ public sealed partial class FenceViewModel : ObservableObject
         Model.Title = tab.Title;
         Model.Kind = tab.Kind;
         Model.PortalPath = tab.PortalPath;
+        Model.PortalExtensionFilter = tab.PortalExtensionFilter;
+        Model.PortalShowHidden = tab.PortalShowHidden;
         Model.SmartQueryKind = tab.SmartQueryKind;
         Model.SmartQueryFilter = tab.SmartQueryFilter;
         Model.SmartQueryDays = tab.SmartQueryDays;
+        Model.SmartQueryRoots = tab.SmartQueryRoots;
+        Model.SmartQueryRecursive = tab.SmartQueryRecursive;
         Model.Items = [.. tab.Items];
         _activePortalPath = tab.PortalPath ?? string.Empty;
     }
@@ -597,6 +804,9 @@ public sealed partial class FenceViewModel : ObservableObject
         OnPropertyChanged(nameof(PortalPath));
         OnPropertyChanged(nameof(ActivePortalPath));
         OnPropertyChanged(nameof(CanNavigatePortalUp));
+        OnPropertyChanged(nameof(PortalExtensionFilter));
+        OnPropertyChanged(nameof(HasPortalExtensionFilter));
+        OnPropertyChanged(nameof(ShowPortalBar));
         OnPropertyChanged(nameof(PortalBreadcrumbText));
         OnPropertyChanged(nameof(HasTabs));
         OnPropertyChanged(nameof(Tabs));
@@ -617,7 +827,7 @@ public sealed partial class FenceViewModel : ObservableObject
 
         if (IsPortal)
         {
-            var (dirExists, entries) = EnumeratePortalEntries(ActivePortalPath);
+            var (dirExists, entries) = EnumeratePortalEntries(ActivePortalPath, Model.PortalExtensionFilter, Model.PortalShowHidden);
             _portalDirectoryExists = dirExists;
 
             foreach (var entry in entries)
@@ -642,7 +852,12 @@ public sealed partial class FenceViewModel : ObservableObject
         }
         else if (IsSmartQuery)
         {
-            var entries = EnumerateSmartQueryEntries(Model.SmartQueryKind, Model.SmartQueryFilter, Model.SmartQueryDays);
+            var entries = EnumerateSmartQueryEntries(
+                Model.SmartQueryKind,
+                Model.SmartQueryFilter,
+                Model.SmartQueryDays,
+                customScanRoots: ParseSmartQueryRoots(Model.SmartQueryRoots),
+                recursive: Model.SmartQueryRecursive);
             foreach (var entry in entries)
             {
                 var key = DesktopCanvasService.NormalizeKey(entry.Path);
@@ -691,6 +906,7 @@ public sealed partial class FenceViewModel : ObservableObject
 
         Items.ReplaceAll(desired);
         IsLoading = false;
+        OnPropertyChanged(nameof(IsEmptyView));
         OnPropertyChanged(nameof(EmptyHint));
     }
 
@@ -704,9 +920,13 @@ public sealed partial class FenceViewModel : ObservableObject
         var isPortal = IsPortal;
         var isSmartQuery = IsSmartQuery;
         var portalPath = ActivePortalPath;
+        var portalExtFilter = Model.PortalExtensionFilter;
+        var portalShowHidden = Model.PortalShowHidden;
         var smartKind = Model.SmartQueryKind;
         var smartFilter = Model.SmartQueryFilter;
         var smartDays = Model.SmartQueryDays;
+        var smartRoots = ParseSmartQueryRoots(Model.SmartQueryRoots);
+        var smartRecursive = Model.SmartQueryRecursive;
         var preferJumbo = IconSize > 48;
         var sortMode = Model.SortMode;
 
@@ -736,7 +956,7 @@ public sealed partial class FenceViewModel : ObservableObject
 
                 if (isPortal)
                 {
-                    var enumerated = EnumeratePortalEntries(portalPath, ct);
+                    var enumerated = EnumeratePortalEntries(portalPath, portalExtFilter, portalShowHidden, ct);
                     dirExists = enumerated.DirectoryExists;
                     desired.Capacity = enumerated.Entries.Count;
 
@@ -762,7 +982,7 @@ public sealed partial class FenceViewModel : ObservableObject
                 }
                 else if (isSmartQuery)
                 {
-                    var smartEntries = EnumerateSmartQueryEntries(smartKind, smartFilter, smartDays, ct);
+                    var smartEntries = EnumerateSmartQueryEntries(smartKind, smartFilter, smartDays, ct, smartRoots, smartRecursive);
                     desired.Capacity = smartEntries.Count;
                     foreach (var entry in smartEntries)
                     {
@@ -826,6 +1046,7 @@ public sealed partial class FenceViewModel : ObservableObject
 
             Items.ReplaceAll(result.Desired);
             IsLoading = false;
+            OnPropertyChanged(nameof(IsEmptyView));
             OnPropertyChanged(nameof(EmptyHint));
             LogMessages.LogOperationTiming(_logger, $"ReloadItems({Title})", sw.Elapsed.TotalMilliseconds);
         }
@@ -996,14 +1217,29 @@ public sealed partial class FenceViewModel : ObservableObject
             item.UpdateMetadata(exists, null);
     }
 
+    private static IEnumerable<string>? ParseSmartQueryRoots(string? rawRoots)
+    {
+        if (string.IsNullOrWhiteSpace(rawRoots))
+            return null;
+
+        var list = rawRoots.Split([';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .ToList();
+        return list.Count > 0 ? list : null;
+    }
+
     private static (bool DirectoryExists, List<PortalEntrySnapshot> Entries) EnumeratePortalEntries(
         string portalPath,
+        string? extensionFilter = null,
+        bool showHidden = false,
         CancellationToken ct = default)
     {
         var dirs = new List<PortalEntrySnapshot>();
         var files = new List<PortalEntrySnapshot>();
         if (string.IsNullOrWhiteSpace(portalPath) || !Directory.Exists(portalPath))
             return (false, []);
+
+        var hasExtFilter = !string.IsNullOrWhiteSpace(extensionFilter);
 
         try
         {
@@ -1016,7 +1252,14 @@ public sealed partial class FenceViewModel : ObservableObject
                 if (AutoRuleEngine.ShouldIgnore(fullName))
                     continue;
 
-                var isDir = (fsi.Attributes & FileAttributes.Directory) != 0;
+                var attrs = fsi.Attributes;
+                if (!showHidden && (attrs & (FileAttributes.Hidden | FileAttributes.System)) != 0)
+                    continue;
+
+                var isDir = (attrs & FileAttributes.Directory) != 0;
+                if (!isDir && hasExtFilter && !ExtensionRuleMatcher.ExtensionMatches(Path.GetExtension(fullName), extensionFilter!))
+                    continue;
+
                 DateTime lastWriteUtc;
                 try
                 {
@@ -1057,7 +1300,8 @@ public sealed partial class FenceViewModel : ObservableObject
         string? filter,
         int days,
         CancellationToken ct = default,
-        IEnumerable<string>? customScanRoots = null)
+        IEnumerable<string>? customScanRoots = null,
+        bool recursive = false)
     {
         var results = new List<PortalEntrySnapshot>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1068,6 +1312,13 @@ public sealed partial class FenceViewModel : ObservableObject
         ];
 
         var cutoff = DateTime.UtcNow.AddDays(-Math.Clamp(days, 1, 365));
+        var enumOptions = new EnumerationOptions
+        {
+            RecurseSubdirectories = recursive,
+            MaxRecursionDepth = recursive ? 3 : 0,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint
+        };
 
         foreach (var root in roots)
         {
@@ -1076,7 +1327,7 @@ public sealed partial class FenceViewModel : ObservableObject
 
             try
             {
-                foreach (var fsi in new DirectoryInfo(root).EnumerateFileSystemInfos())
+                foreach (var fsi in new DirectoryInfo(root).EnumerateFileSystemInfos("*", enumOptions))
                 {
                     ct.ThrowIfCancellationRequested();
                     var fullName = fsi.FullName;
@@ -1145,9 +1396,40 @@ public sealed partial class FenceViewModel : ObservableObject
                 .ThenBy(i => i.Extension, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(i => i.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .ToList(),
+            FenceSortMode.TypeDesc => source
+                .OrderByDescending(i => i.IsDirectory)
+                .ThenByDescending(i => i.Extension, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(i => i.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
             FenceSortMode.ModifiedDesc => source
                 .Select(i => (Item: i, Modified: i.LastWriteTimeUtc))
                 .OrderByDescending(x => x.Modified)
+                .ThenBy(x => x.Item.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Item)
+                .ToList(),
+            FenceSortMode.ModifiedAsc => source
+                .Select(i => (Item: i, Modified: i.LastWriteTimeUtc))
+                .OrderBy(x => x.Modified)
+                .ThenBy(x => x.Item.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Item)
+                .ToList(),
+            FenceSortMode.SizeDesc => source
+                .Select(i => (Item: i, Size: i.FileSizeBytes))
+                .OrderByDescending(x => x.Item.IsDirectory)
+                .ThenByDescending(x => x.Size)
+                .ThenBy(x => x.Item.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Item)
+                .ToList(),
+            FenceSortMode.SizeAsc => source
+                .Select(i => (Item: i, Size: i.FileSizeBytes))
+                .OrderByDescending(x => x.Item.IsDirectory)
+                .ThenBy(x => x.Size)
+                .ThenBy(x => x.Item.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.Item)
+                .ToList(),
+            FenceSortMode.CreatedDesc => source
+                .Select(i => (Item: i, Created: i.CreationTimeUtc))
+                .OrderByDescending(x => x.Created)
                 .ThenBy(x => x.Item.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .Select(x => x.Item)
                 .ToList(),
@@ -1221,26 +1503,32 @@ public sealed partial class FenceViewModel : ObservableObject
         NotifyConfigChanged();
     }
 
+    private List<FenceItemViewModel> GetVisibleItems()
+        => HasFilter ? ItemsView.Cast<FenceItemViewModel>().ToList() : Items.ToList();
+
     public void SelectSingle(FenceItemViewModel item)
     {
+        var visible = GetVisibleItems();
         foreach (var i in Items)
             i.IsSelected = ReferenceEquals(i, item);
-        _selectionAnchorIndex = Items.IndexOf(item);
+        _selectionAnchorIndex = visible.IndexOf(item);
     }
 
     public void ToggleSelection(FenceItemViewModel item)
     {
+        var visible = GetVisibleItems();
         item.IsSelected = !item.IsSelected;
-        _selectionAnchorIndex = Items.IndexOf(item);
+        _selectionAnchorIndex = visible.IndexOf(item);
     }
 
     public void SelectRangeTo(FenceItemViewModel target)
     {
-        var targetIndex = Items.IndexOf(target);
+        var visible = GetVisibleItems();
+        var targetIndex = visible.IndexOf(target);
         if (targetIndex < 0)
             return;
 
-        if (_selectionAnchorIndex < 0 || _selectionAnchorIndex >= Items.Count)
+        if (_selectionAnchorIndex < 0 || _selectionAnchorIndex >= visible.Count)
         {
             SelectSingle(target);
             return;
@@ -1248,15 +1536,27 @@ public sealed partial class FenceViewModel : ObservableObject
 
         var start = Math.Min(_selectionAnchorIndex, targetIndex);
         var end = Math.Max(_selectionAnchorIndex, targetIndex);
+        var selectedVisible = new HashSet<FenceItemViewModel>();
+        for (var i = start; i <= end; i++)
+            selectedVisible.Add(visible[i]);
 
-        for (var i = 0; i < Items.Count; i++)
-            Items[i].IsSelected = i >= start && i <= end;
+        foreach (var item in Items)
+            item.IsSelected = selectedVisible.Contains(item);
     }
 
     public void SelectAll()
     {
-        foreach (var i in Items)
-            i.IsSelected = true;
+        if (HasFilter)
+        {
+            var visible = ItemsView.Cast<FenceItemViewModel>().ToHashSet();
+            foreach (var i in Items)
+                i.IsSelected = visible.Contains(i);
+        }
+        else
+        {
+            foreach (var i in Items)
+                i.IsSelected = true;
+        }
     }
 
     public void ClearSelection()
@@ -1266,7 +1566,10 @@ public sealed partial class FenceViewModel : ObservableObject
         _selectionAnchorIndex = -1;
     }
 
-    public List<FenceItemViewModel> GetSelectedItems() => Items.Where(i => i.IsSelected).ToList();
+    public List<FenceItemViewModel> GetSelectedItems()
+        => HasFilter
+            ? ItemsView.Cast<FenceItemViewModel>().Where(i => i.IsSelected).ToList()
+            : Items.Where(i => i.IsSelected).ToList();
 
     public async Task<int> AddPathsAsync(IEnumerable<string> paths)
         => (await AddPathsWithSucceededSourcesAsync(paths)).Count;
@@ -1277,7 +1580,10 @@ public sealed partial class FenceViewModel : ObservableObject
             return [];
 
         if (!IsPortal)
+        {
+            CancelPendingReload();
             return AddPathsAndReturnSucceeded(paths);
+        }
 
         var targetDir = ActivePortalPath;
         if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir))
@@ -1359,10 +1665,11 @@ public sealed partial class FenceViewModel : ObservableObject
         }
 
         var added = 0;
-        if (string.IsNullOrWhiteSpace(PortalPath) || !Directory.Exists(PortalPath))
+        var targetPortal = ActivePortalPath;
+        if (string.IsNullOrWhiteSpace(targetPortal) || !Directory.Exists(targetPortal))
             return 0;
 
-        var normalizedPortal = FileOperationHelper.TrimTrailingSeparators(PortalPath);
+        var normalizedPortal = FileOperationHelper.TrimTrailingSeparators(targetPortal);
 
         foreach (var src in paths)
         {
@@ -1378,10 +1685,10 @@ public sealed partial class FenceViewModel : ObservableObject
             {
                 var name = Path.GetFileName(trimmedSrc);
                 var isDir = Directory.Exists(src);
-                if (isDir && FileOperationHelper.IsSameOrSubPath(src, PortalPath))
+                if (isDir && FileOperationHelper.IsSameOrSubPath(src, targetPortal))
                     continue;
 
-                var dest = FileOperationHelper.GetUniquePath(PortalPath, name, isDir);
+                var dest = FileOperationHelper.GetUniquePath(targetPortal, name, isDir);
                 if (isDir)
                 {
                     FileOperationHelper.CopyDirectoryRecursive(src, dest);
@@ -1634,9 +1941,11 @@ public sealed partial class FenceViewModel : ObservableObject
 
     private void RebuildTintBrushes()
     {
-        var (bgHex, headerHex, _, _) = GetEffectivePalette();
+        var (bgHex, headerHex, textHex, _) = GetEffectivePalette();
         _backgroundBrush = BrushHelper.CreateTintedBrush(bgHex, FenceOpacity);
         _headerBrush = BrushHelper.CreateTintedBrush(headerHex, Math.Min(1.0, FenceOpacity + 0.10));
+        var textColor = BrushHelper.ParseColor(textHex, System.Windows.Media.Color.FromRgb(255, 255, 255));
+        _useIconTextShadow = FenceOpacity < 0.68 && (0.299 * textColor.R + 0.587 * textColor.G + 0.114 * textColor.B) > 150;
     }
 
     private (string BgHex, string HeaderHex, string TextHex, string BorderHex) GetEffectivePalette()

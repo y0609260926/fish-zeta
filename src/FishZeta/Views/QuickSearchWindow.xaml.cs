@@ -16,13 +16,41 @@ public partial class QuickSearchWindow : Window
         _vm = viewModel;
         DataContext = _vm;
         _vm.RequestClose += SafeClose;
+        SizeChanged += (_, _) => UpdateCornerClip();
         Loaded += (_, _) =>
         {
+            PositionOnCursorMonitor();
+            UpdateCornerClip();
             Activate();
             QueryBox.Focus();
             QueryBox.SelectAll();
             FluentMotion.RunEntranceDeferred(SearchRootGrid, fromOpacity: 0.0, offsetX: 0.0, offsetY: -8.0, durationMs: 160);
         };
+    }
+
+    private void PositionOnCursorMonitor()
+    {
+        try
+        {
+            var cursor = System.Windows.Forms.Cursor.Position;
+            var wa = MonitorHelper.GetWorkAreaForScreenPointInDips(cursor.X, cursor.Y);
+            Left = Math.Round(wa.X + Math.Max(0, (wa.Width - Width) / 2.0));
+            Top = Math.Round(wa.Y + Math.Max(48, wa.Height * 0.22));
+        }
+        catch
+        {
+            // Keep default CenterScreen
+        }
+    }
+
+    private void UpdateCornerClip()
+    {
+        if (SearchContentGrid.ActualWidth <= 0 || SearchContentGrid.ActualHeight <= 0)
+            return;
+        var clip = new System.Windows.Media.RectangleGeometry(
+            new Rect(0, 0, SearchContentGrid.ActualWidth, SearchContentGrid.ActualHeight), 8, 8);
+        clip.Freeze();
+        SearchContentGrid.Clip = clip;
     }
 
     protected override void OnClosed(EventArgs e)
@@ -40,7 +68,10 @@ public partial class QuickSearchWindow : Window
     }
 
     private void Window_SourceInitialized(object? sender, EventArgs e)
-        => DesktopHostHelper.ApplyFlyoutBackdrop(this);
+    {
+        DesktopHostHelper.SetToolWindowStyle(this);
+        DesktopHostHelper.ApplyFlyoutBackdrop(this);
+    }
 
     private void Window_Deactivated(object? sender, EventArgs e)
     {
@@ -54,6 +85,14 @@ public partial class QuickSearchWindow : Window
         {
             SafeClose();
             e.Handled = true;
+        }
+        else if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && string.IsNullOrEmpty(QueryBox.SelectedText))
+        {
+            if (_vm.CopySelectedPathCommand.CanExecute(null))
+            {
+                _vm.CopySelectedPathCommand.Execute(null);
+                e.Handled = true;
+            }
         }
         else if (e.Key == Key.Down)
         {

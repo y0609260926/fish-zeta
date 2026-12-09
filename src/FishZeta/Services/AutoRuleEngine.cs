@@ -76,6 +76,36 @@ public sealed class PatternRuleMatcher : IRuleMatcher
         }
     }
 
+    public static bool TryValidatePattern(string? rawPattern, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(rawPattern))
+            return true;
+
+        var trimmed = rawPattern.Trim();
+        if (trimmed.StartsWith("regex:", StringComparison.OrdinalIgnoreCase))
+        {
+            var expr = trimmed[6..].Trim();
+            if (string.IsNullOrEmpty(expr))
+            {
+                error = "Empty regex pattern";
+                return false;
+            }
+            try
+            {
+                _ = new Regex(expr, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+                return true;
+            }
+            catch (ArgumentException ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static Regex? CompilePattern(string raw)
     {
         var trimmed = raw.Trim();
@@ -86,16 +116,16 @@ public sealed class PatternRuleMatcher : IRuleMatcher
                 var expr = trimmed[6..].Trim();
                 if (string.IsNullOrEmpty(expr))
                     return null;
-                return new Regex(expr, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
+                return new Regex(expr, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
             }
 
             // Support semicolon-separated glob patterns (* and ?)
-            var parts = trimmed.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var parts = trimmed.Split([';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (parts.Length == 0)
                 return null;
 
             var regexParts = parts.Select(p => "^" + Regex.Escape(p).Replace("\\*", ".*").Replace("\\?", ".") + "$");
-            return new Regex(string.Join("|", regexParts), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
+            return new Regex(string.Join("|", regexParts), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
         }
         catch
         {
@@ -185,6 +215,81 @@ public sealed class ExtensionRuleMatcher : IRuleMatcher
     }
 }
 
+public sealed class ShortcutTargetRuleMatcher : IRuleMatcher
+{
+    public int Order => 25;
+
+    public bool IsMatch(string path, bool isDirectory, AutoRuleModel rule)
+    {
+        if (isDirectory || string.IsNullOrWhiteSpace(rule.ShortcutTargetPattern))
+            return false;
+
+        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var info = Interop.ShellLinkHelper.ResolveShortcutTarget(path);
+        if (info is null || string.IsNullOrWhiteSpace(info.TargetPath))
+            return false;
+
+        return PatternRuleMatcher.PatternMatches(info.TargetPath, rule.ShortcutTargetPattern)
+               || info.TargetPath.Contains(rule.ShortcutTargetPattern.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+public sealed class FileMetadataRuleMatcher : IRuleMatcher
+{
+    public int Order => 30;
+
+    public bool IsMatch(string path, bool isDirectory, AutoRuleModel rule)
+    {
+        var hasSize = rule.MinSizeBytes.HasValue || rule.MaxSizeBytes.HasValue;
+        var hasAge = rule.MinAgeDays.HasValue || rule.MaxAgeDays.HasValue;
+        if (!hasSize && !hasAge)
+            return false;
+
+        try
+        {
+            if (isDirectory)
+            {
+                if (hasSize)
+                    return false;
+                if (!Directory.Exists(path))
+                    return false;
+                var ageDays = (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(path)).TotalDays;
+                if (rule.MinAgeDays.HasValue && ageDays < rule.MinAgeDays.Value)
+                    return false;
+                if (rule.MaxAgeDays.HasValue && ageDays > rule.MaxAgeDays.Value)
+                    return false;
+                return true;
+            }
+
+            var fi = new FileInfo(path);
+            if (!fi.Exists)
+                return false;
+
+            if (rule.MinSizeBytes.HasValue && fi.Length < rule.MinSizeBytes.Value)
+                return false;
+            if (rule.MaxSizeBytes.HasValue && fi.Length > rule.MaxSizeBytes.Value)
+                return false;
+
+            if (hasAge)
+            {
+                var ageDays = (DateTime.UtcNow - fi.LastWriteTimeUtc).TotalDays;
+                if (rule.MinAgeDays.HasValue && ageDays < rule.MinAgeDays.Value)
+                    return false;
+                if (rule.MaxAgeDays.HasValue && ageDays > rule.MaxAgeDays.Value)
+                    return false;
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}
+
 public sealed class FallbackRuleMatcher : IRuleMatcher
 {
     public int Order => 1000;
@@ -200,6 +305,8 @@ public static class AutoRuleEngine
         new FolderRuleMatcher(),
         new PatternRuleMatcher(),
         new ExtensionRuleMatcher(),
+        new ShortcutTargetRuleMatcher(),
+        new FileMetadataRuleMatcher(),
         new FallbackRuleMatcher()
     ];
 
@@ -214,7 +321,7 @@ public static class AutoRuleEngine
         if (string.IsNullOrWhiteSpace(path))
             return true;
 
-        var name = Path.GetFileName(path);
+        var name = Path.GetFileName(FileOperationHelper.TrimTrailingSeparators(path));
         return string.IsNullOrEmpty(name) || IgnoredFileNames.Contains(name);
     }
 
@@ -232,6 +339,17 @@ public static class AutoRuleEngine
         return MatchOrderedRules(path, isDirectory, orderedRules, orderedMatchers);
     }
 
+    private static bool IsConditionActive(IRuleMatcher matcher, AutoRuleModel rule) => matcher switch
+    {
+        FolderRuleMatcher => rule.MatchFolders,
+        PatternRuleMatcher => !string.IsNullOrWhiteSpace(rule.NamePattern),
+        ExtensionRuleMatcher => !string.IsNullOrWhiteSpace(rule.Extensions),
+        ShortcutTargetRuleMatcher => !string.IsNullOrWhiteSpace(rule.ShortcutTargetPattern),
+        FileMetadataRuleMatcher => rule.MinSizeBytes.HasValue || rule.MaxSizeBytes.HasValue || rule.MinAgeDays.HasValue || rule.MaxAgeDays.HasValue,
+        FallbackRuleMatcher => rule.MatchAllFallback,
+        _ => true
+    };
+
     private static AutoRuleModel? MatchOrderedRules(
         string path,
         bool isDirectory,
@@ -240,10 +358,35 @@ public static class AutoRuleEngine
     {
         foreach (var rule in orderedEnabledRules)
         {
-            foreach (var matcher in orderedMatchers)
+            if (rule.MatchAllConditions && !rule.MatchAllFallback)
             {
-                if (matcher.IsMatch(path, isDirectory, rule))
+                var activeCount = 0;
+                var allMatched = true;
+                foreach (var matcher in orderedMatchers)
+                {
+                    if (matcher is FallbackRuleMatcher)
+                        continue;
+                    if (!IsConditionActive(matcher, rule))
+                        continue;
+
+                    activeCount++;
+                    if (!matcher.IsMatch(path, isDirectory, rule))
+                    {
+                        allMatched = false;
+                        break;
+                    }
+                }
+
+                if (activeCount > 0 && allMatched)
                     return rule;
+            }
+            else
+            {
+                foreach (var matcher in orderedMatchers)
+                {
+                    if (matcher.IsMatch(path, isDirectory, rule))
+                        return rule;
+                }
             }
         }
 
@@ -349,7 +492,9 @@ public static class AutoRuleEngine
         double workAreaWidth,
         double workAreaHeight,
         IReadOnlyList<AutoRuleModel>? overrideRules = null,
-        IEnumerable<IRuleMatcher>? matchers = null)
+        IEnumerable<IRuleMatcher>? matchers = null,
+        double workAreaLeft = 0,
+        double workAreaTop = 0)
     {
         var createdFences = new List<FenceModel>();
         var addedItems = new List<OrganizeAssignment>();
@@ -357,10 +502,20 @@ public static class AutoRuleEngine
         var orderedRules = (overrideRules ?? config.Rules).Where(r => r.Enabled).OrderBy(r => r.Priority).ToList();
         var orderedMatchers = (matchers ?? DefaultMatchers).OrderBy(m => m.Order).ToList();
         var fencesByTitle = new Dictionary<string, FenceModel>(StringComparer.OrdinalIgnoreCase);
+        var tabTargetsByTitle = new Dictionary<string, (FenceModel Fence, FenceTabModel Tab)>(StringComparer.OrdinalIgnoreCase);
         foreach (var fence in config.Fences)
         {
             if (fence.Kind == FenceKind.Virtual && !string.IsNullOrWhiteSpace(fence.Title))
                 fencesByTitle.TryAdd(fence.Title.Trim(), fence);
+
+            if (fence.Tabs is { Count: > 0 })
+            {
+                foreach (var tab in fence.Tabs)
+                {
+                    if (tab.Kind == FenceKind.Virtual && !string.IsNullOrWhiteSpace(tab.Title))
+                        tabTargetsByTitle.TryAdd(tab.Title.Trim(), (fence, tab));
+                }
+            }
         }
 
         foreach (var entry in entries)
@@ -374,18 +529,41 @@ public static class AutoRuleEngine
                 continue;
 
             var targetTitle = rule.TargetFenceTitle.Trim();
-            if (!fencesByTitle.TryGetValue(targetTitle, out var targetFence))
+            if (fencesByTitle.TryGetValue(targetTitle, out var targetFence))
             {
-                targetFence = CreatePositionedFence(targetTitle, config.Fences, workAreaWidth, workAreaHeight);
-                config.Fences.Add(targetFence);
-                fencesByTitle[targetTitle] = targetFence;
-                createdFences.Add(targetFence);
+                var item = new FenceItemModel { Path = entry.Path };
+                targetFence.Items.Add(item);
+                if (targetFence.Tabs is { Count: > 0 }
+                    && targetFence.ActiveTabIndex >= 0
+                    && targetFence.ActiveTabIndex < targetFence.Tabs.Count
+                    && targetFence.Tabs[targetFence.ActiveTabIndex].Kind == FenceKind.Virtual
+                    && string.Equals(targetFence.Tabs[targetFence.ActiveTabIndex].Title?.Trim(), targetTitle, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetFence.Tabs[targetFence.ActiveTabIndex].Items.Add(new FenceItemModel { Path = entry.Path });
+                }
+                existingPaths.Add(key);
+                addedItems.Add(new OrganizeAssignment(targetFence, item));
+                continue;
             }
 
-            var item = new FenceItemModel { Path = entry.Path };
-            targetFence.Items.Add(item);
+            if (tabTargetsByTitle.TryGetValue(targetTitle, out var tabTarget))
+            {
+                var item = new FenceItemModel { Path = entry.Path };
+                tabTarget.Tab.Items.Add(item);
+                existingPaths.Add(key);
+                addedItems.Add(new OrganizeAssignment(tabTarget.Fence, item));
+                continue;
+            }
+
+            targetFence = CreatePositionedFence(targetTitle, config.Fences, workAreaWidth, workAreaHeight, config.ActivePageIndex, workAreaLeft, workAreaTop);
+            config.Fences.Add(targetFence);
+            fencesByTitle[targetTitle] = targetFence;
+            createdFences.Add(targetFence);
+
+            var newItem = new FenceItemModel { Path = entry.Path };
+            targetFence.Items.Add(newItem);
             existingPaths.Add(key);
-            addedItems.Add(new OrganizeAssignment(targetFence, item));
+            addedItems.Add(new OrganizeAssignment(targetFence, newItem));
         }
 
         return new OrganizeResult(createdFences, addedItems);
@@ -395,7 +573,10 @@ public static class AutoRuleEngine
         string title,
         IReadOnlyList<FenceModel> existing,
         double workAreaWidth,
-        double workAreaHeight)
+        double workAreaHeight,
+        int pageIndex,
+        double workAreaLeft,
+        double workAreaTop)
     {
         const double width = 336;
         const double height = 252;
@@ -407,16 +588,17 @@ public static class AutoRuleEngine
         var col = index % cols;
         var row = index / cols;
 
-        var x = margin + col * (width + gap);
-        var y = margin + row * (height + gap);
-        if (y + height > workAreaHeight)
-            y = margin + (index % 4) * 48;
+        var x = workAreaLeft + margin + col * (width + gap);
+        var y = workAreaTop + margin + row * (height + gap);
+        if (y + height > workAreaTop + workAreaHeight)
+            y = workAreaTop + margin + (index % 4) * 48;
 
         var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
         return new FenceModel
         {
             Title = title,
             Kind = FenceKind.Virtual,
+            PageIndex = Math.Max(0, pageIndex),
             X = x,
             Y = y,
             Width = width,

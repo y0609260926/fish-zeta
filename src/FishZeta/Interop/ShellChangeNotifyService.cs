@@ -20,7 +20,8 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
     private readonly System.Threading.Timer _debounceTimer;
     private readonly List<string> _desktopDirs;
     private HwndMessageSink? _sink;
-    private uint _registrationId;
+    private uint _globalRegId;
+    private uint _desktopRegId;
     private int _pendingInvalidateAll;
     private int _pendingIncludeRecycleBin;
     private volatile bool _disposed;
@@ -40,30 +41,76 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
         if (_disposed || _sink is not null)
             return;
 
-        _sink = new HwndMessageSink("FishZeta.ShellNotifySink", WndProc);
+        var sink = new HwndMessageSink("FishZeta.ShellNotifySink", WndProc);
+        var hwnd = new HWND(sink.Handle);
 
-        var entry = new SHChangeNotifyEntry
+        // 1) Global registration ONLY for lightweight association / shell image list updates
+        var globalEntry = new SHChangeNotifyEntry
         {
             pidl = null,
             fRecursive = false
         };
-
-        const int events = (int)(SHCNE_ID.SHCNE_ASSOCCHANGED
-            | SHCNE_ID.SHCNE_UPDATEIMAGE
-            | SHCNE_ID.SHCNE_UPDATEITEM
-            | SHCNE_ID.SHCNE_DELETE
-            | SHCNE_ID.SHCNE_RMDIR);
-
-        _registrationId = PInvoke.SHChangeNotifyRegister(
-            new HWND(_sink.Handle),
+        const int globalEvents = (int)(SHCNE_ID.SHCNE_ASSOCCHANGED | SHCNE_ID.SHCNE_UPDATEIMAGE);
+        _globalRegId = PInvoke.SHChangeNotifyRegister(
+            hwnd,
             SHCNRF_SOURCE.SHCNRF_ShellLevel | SHCNRF_SOURCE.SHCNRF_NewDelivery,
-            events,
+            globalEvents,
             WmShellNotify,
             1,
-            in entry);
+            in globalEntry);
 
-        if (_registrationId != 0)
-            LogMessages.LogShellChangeNotifyRegistered(_logger);
+        // 2) Scoped registration ONLY for Desktop folders and Recycle Bin (avoids OS-wide file delete/update flood)
+        var pidls = new List<IntPtr>(4);
+        try
+        {
+            foreach (var dir in _desktopDirs)
+            {
+                if (PInvoke.SHParseDisplayName(dir, null, out var pidl, 0).Succeeded && pidl != null)
+                    pidls.Add((IntPtr)pidl);
+            }
+
+            if (PInvoke.SHParseDisplayName("::{645FF040-5081-101B-9F08-00AA002F954E}", null, out var rbPidl, 0).Succeeded && rbPidl != null)
+                pidls.Add((IntPtr)rbPidl);
+
+            if (pidls.Count > 0)
+            {
+                Span<SHChangeNotifyEntry> entries = stackalloc SHChangeNotifyEntry[pidls.Count];
+                for (var i = 0; i < pidls.Count; i++)
+                {
+                    entries[i] = new SHChangeNotifyEntry
+                    {
+                        pidl = (ITEMIDLIST*)pidls[i],
+                        fRecursive = false
+                    };
+                }
+
+                const int itemEvents = (int)(SHCNE_ID.SHCNE_UPDATEITEM | SHCNE_ID.SHCNE_DELETE | SHCNE_ID.SHCNE_RMDIR);
+                fixed (SHChangeNotifyEntry* pEntries = entries)
+                {
+                    _desktopRegId = PInvoke.SHChangeNotifyRegister(
+                        hwnd,
+                        SHCNRF_SOURCE.SHCNRF_ShellLevel | SHCNRF_SOURCE.SHCNRF_InterruptLevel | SHCNRF_SOURCE.SHCNRF_NewDelivery,
+                        itemEvents,
+                        WmShellNotify,
+                        entries.Length,
+                        in *pEntries);
+                }
+            }
+        }
+        finally
+        {
+            foreach (var p in pidls)
+                PInvoke.CoTaskMemFree((void*)p);
+        }
+
+        if (_globalRegId == 0 && _desktopRegId == 0)
+        {
+            sink.Dispose();
+            return;
+        }
+
+        _sink = sink;
+        LogMessages.LogShellChangeNotifyRegistered(_logger);
     }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -115,14 +162,18 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
         if (!isAssocChanged && !isImageUpdate && !isItemOrDelete)
             return;
 
-        // Ignore filesystem item events outside Desktop / virtual Shell items
-        if (!isAssocChanged && !isImageUpdate && !string.IsNullOrEmpty(path) && !IsRelevantPath(path))
+        var isDesktopFile = !string.IsNullOrEmpty(path) && DesktopPathHelper.IsDirectChildOfAny(path, _desktopDirs);
+        var isVirtualOrRecycleBin = string.IsNullOrEmpty(path)
+                                    || SystemShellIcons.IsShellVirtualPath(path)
+                                    || path.StartsWith("::", StringComparison.Ordinal);
+
+        if (!isAssocChanged && !isImageUpdate && !isDesktopFile && !isVirtualOrRecycleBin)
             return;
 
         if (_logger.IsEnabled(LogLevel.Debug))
             LogMessages.LogShellChangeNotifyReceived(_logger, eventId, path);
 
-        if (isAssocChanged || isImageUpdate)
+        if (isAssocChanged || isImageUpdate || isDesktopFile)
             Interlocked.Exchange(ref _pendingInvalidateAll, 1);
         else
             Interlocked.Exchange(ref _pendingIncludeRecycleBin, 1);
@@ -131,14 +182,6 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
         {
             try { _debounceTimer.Change(300, Timeout.Infinite); } catch { }
         }
-    }
-
-    private bool IsRelevantPath(string path)
-    {
-        if (SystemShellIcons.IsShellVirtualPath(path) || path.StartsWith("::", StringComparison.Ordinal))
-            return true;
-
-        return DesktopPathHelper.IsDirectChildOfAny(path, _desktopDirs);
     }
 
     private void OnDebounceElapsed(object? state)
@@ -163,10 +206,16 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
 
         _debounceTimer.Dispose();
 
-        if (_registrationId != 0)
+        if (_desktopRegId != 0)
         {
-            try { PInvoke.SHChangeNotifyDeregister(_registrationId); } catch { }
-            _registrationId = 0;
+            try { PInvoke.SHChangeNotifyDeregister(_desktopRegId); } catch { }
+            _desktopRegId = 0;
+        }
+
+        if (_globalRegId != 0)
+        {
+            try { PInvoke.SHChangeNotifyDeregister(_globalRegId); } catch { }
+            _globalRegId = 0;
         }
 
         if (_sink is not null)

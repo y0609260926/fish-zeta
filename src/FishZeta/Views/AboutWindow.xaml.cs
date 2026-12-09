@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
 using FishZeta.Interop;
 using FishZeta.Resources;
 using FishZeta.ViewModels;
@@ -8,10 +9,25 @@ namespace FishZeta.Views;
 
 public partial class AboutWindow : Window
 {
+    private Storyboard? _brandEmblemStoryboard;
+
     public AboutWindow(AboutWindowViewModel? viewModel = null)
     {
         InitializeComponent();
         DataContext = viewModel ?? new AboutWindowViewModel();
+        Loaded += AboutWindow_Loaded;
+    }
+
+    private void AboutWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+            return;
+
+        if (BrandEmblemHost.TryFindResource("BrandEmblemStoryboard") is Storyboard sb)
+        {
+            _brandEmblemStoryboard = sb;
+            sb.Begin(BrandEmblemHost, isControllable: true);
+        }
     }
 
     private void Window_SourceInitialized(object? sender, EventArgs e)
@@ -48,6 +64,9 @@ public partial class AboutWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        Loaded -= AboutWindow_Loaded;
+        _brandEmblemStoryboard?.Stop(BrandEmblemHost);
+        _brandEmblemStoryboard = null;
         if (DataContext is IDisposable disposable)
             disposable.Dispose();
         base.OnClosed(e);

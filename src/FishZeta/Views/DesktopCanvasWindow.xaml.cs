@@ -78,10 +78,13 @@ public partial class DesktopCanvasWindow : Window
         SyncBoundsToVirtualScreen();
     }
 
+    private volatile bool _isClosed;
+
     protected override void OnClosed(EventArgs e)
     {
+        _isClosed = true;
         var cts = Interlocked.Exchange(ref _refreshCts, null);
-        try { cts?.Cancel(); cts?.Dispose(); } catch { }
+        try { cts?.Cancel(); } catch { }
         base.OnClosed(e);
     }
 
@@ -104,12 +107,24 @@ public partial class DesktopCanvasWindow : Window
 
     public async Task RefreshIconsAsync()
     {
-        var prev = Interlocked.Exchange(ref _refreshCts, new CancellationTokenSource());
-        try { prev?.Cancel(); prev?.Dispose(); } catch { }
-        var ct = _refreshCts!.Token;
+        if (_isClosed)
+            return;
+
+        var cts = new CancellationTokenSource();
+        var prev = Interlocked.Exchange(ref _refreshCts, cts);
+        try { prev?.Cancel(); } catch { }
+        var ct = cts.Token;
 
         var config = QueryConfig();
         IconsControl.Visibility = config.ShowDesktopCanvasIcons ? Visibility.Visible : Visibility.Collapsed;
+        if (!config.ShowDesktopCanvasIcons)
+        {
+            if (_items.Count > 0)
+                _items.ReplaceAll([]);
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _refreshCts, null, cts), cts))
+                cts.Dispose();
+            return;
+        }
 
         var includePublic = config.IncludePublicDesktop;
         var showSystem = config.ShowSystemDesktopIcons;
@@ -122,102 +137,114 @@ public partial class DesktopCanvasWindow : Window
         foreach (var existing in _items)
             existingByKey.TryAdd(existing.Item.NormalizedKey, existing);
 
-        var scanResult = await Task.Run(() =>
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            var paths = new List<string>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            if (showSystem)
-            {
-                foreach (var sys in SystemShellIcons.GetVisibleSystemIcons())
-                {
-                    if (seen.Add(sys.ShellUri))
-                        paths.Add(sys.ShellUri);
-                }
-            }
-
-            foreach (var entry in AutoRuleEngine.ScanDesktopEntries(includePublic, hiddenSnapshot))
-            {
-                var key = DesktopCanvasService.NormalizeKey(entry.Path);
-                if (seen.Add(key))
-                    paths.Add(entry.Path);
-            }
-
-            var uncategorized = new List<string>();
-            var dedup = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var path in paths)
-            {
-                var key = DesktopCanvasService.NormalizeKey(path);
-                if (!fencedSnapshot.Contains(key) && dedup.Add(key))
-                    uncategorized.Add(path);
-            }
-
-            var metadata = new List<(string Path, string Key, bool IsDir, bool Exists, DateTime? LastWriteUtc)>(uncategorized.Count);
-            foreach (var path in uncategorized)
+            var scanResult = await Task.Run(() =>
             {
                 ct.ThrowIfCancellationRequested();
-                var key = DesktopCanvasService.NormalizeKey(path);
-                if (SystemShellIcons.IsShellVirtualPath(path))
+                var paths = new List<string>();
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                if (showSystem)
                 {
-                    metadata.Add((path, key, false, true, null));
+                    foreach (var sys in SystemShellIcons.GetVisibleSystemIcons())
+                    {
+                        if (seen.Add(sys.ShellUri))
+                            paths.Add(sys.ShellUri);
+                    }
+                }
+
+                foreach (var entry in AutoRuleEngine.ScanDesktopEntries(includePublic, hiddenSnapshot))
+                {
+                    var key = DesktopCanvasService.NormalizeKey(entry.Path);
+                    if (seen.Add(key))
+                        paths.Add(entry.Path);
+                }
+
+                var uncategorized = new List<string>();
+                var dedup = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var path in paths)
+                {
+                    var key = DesktopCanvasService.NormalizeKey(path);
+                    if (!fencedSnapshot.Contains(key) && dedup.Add(key))
+                        uncategorized.Add(path);
+                }
+
+                var metadata = new List<(string Path, string Key, bool IsDir, bool Exists, DateTime? LastWriteUtc)>(uncategorized.Count);
+                foreach (var path in uncategorized)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var key = DesktopCanvasService.NormalizeKey(path);
+                    if (SystemShellIcons.IsShellVirtualPath(path))
+                    {
+                        metadata.Add((path, key, false, true, null));
+                    }
+                    else
+                    {
+                        var isDir = Directory.Exists(path);
+                        var exists = isDir || File.Exists(path);
+                        DateTime? mtime = null;
+                        try
+                        {
+                            if (isDir) mtime = Directory.GetLastWriteTimeUtc(path);
+                            else if (exists) mtime = File.GetLastWriteTimeUtc(path);
+                        }
+                        catch { }
+                        metadata.Add((path, key, isDir, exists, mtime));
+                    }
+                }
+
+                return (Uncategorized: uncategorized, Metadata: metadata);
+            }, ct);
+
+            if (ct.IsCancellationRequested || _isClosed)
+                return;
+
+            var primaryWa = SystemParameters.WorkArea;
+            var localWa = new RectBox(
+                primaryWa.Left - Left,
+                primaryWa.Top - Top,
+                primaryWa.Width,
+                primaryWa.Height);
+
+            DesktopCanvasService.EnsureGridPositions(scanResult.Uncategorized, config.DesktopIconPositions, localWa);
+
+            var desired = new List<DesktopCanvasItemViewModel>(scanResult.Metadata.Count);
+            foreach (var entry in scanResult.Metadata)
+            {
+                var pos = config.DesktopIconPositions[entry.Key];
+                if (existingByKey.TryGetValue(entry.Key, out var reusable))
+                {
+                    reusable.X = pos.X;
+                    reusable.Y = pos.Y;
+                    reusable.IconSize = iconSize;
+                    reusable.Item.UpdateMetadata(entry.Exists, entry.LastWriteUtc);
+                    reusable.Item.UpdateIconResolution(preferJumbo);
+                    desired.Add(reusable);
                 }
                 else
                 {
-                    var isDir = Directory.Exists(path);
-                    var exists = isDir || File.Exists(path);
-                    DateTime? mtime = null;
-                    try
-                    {
-                        if (isDir) mtime = Directory.GetLastWriteTimeUtc(path);
-                        else if (exists) mtime = File.GetLastWriteTimeUtc(path);
-                    }
-                    catch { }
-                    metadata.Add((path, key, isDir, exists, mtime));
+                    var itemVm = new FenceItemViewModel(
+                        new FenceItemModel { Path = entry.Path },
+                        preferJumbo,
+                        knownIsDirectory: entry.IsDir,
+                        knownExists: entry.Exists,
+                        knownLastWriteTimeUtc: entry.LastWriteUtc);
+                    desired.Add(new DesktopCanvasItemViewModel(itemVm, pos.X, pos.Y, iconSize));
                 }
             }
 
-            return (Uncategorized: uncategorized, Metadata: metadata);
-        }, ct);
-
-        if (ct.IsCancellationRequested)
-            return;
-
-        var primaryWa = SystemParameters.WorkArea;
-        var localWa = new RectBox(
-            primaryWa.Left - Left,
-            primaryWa.Top - Top,
-            primaryWa.Width,
-            primaryWa.Height);
-
-        DesktopCanvasService.EnsureGridPositions(scanResult.Uncategorized, config.DesktopIconPositions, localWa);
-
-        var desired = new List<DesktopCanvasItemViewModel>(scanResult.Metadata.Count);
-        foreach (var entry in scanResult.Metadata)
-        {
-            var pos = config.DesktopIconPositions[entry.Key];
-            if (existingByKey.TryGetValue(entry.Key, out var reusable))
-            {
-                reusable.X = pos.X;
-                reusable.Y = pos.Y;
-                reusable.IconSize = iconSize;
-                reusable.Item.UpdateMetadata(entry.Exists, entry.LastWriteUtc);
-                reusable.Item.UpdateIconResolution(preferJumbo);
-                desired.Add(reusable);
-            }
-            else
-            {
-                var itemVm = new FenceItemViewModel(
-                    new FenceItemModel { Path = entry.Path },
-                    preferJumbo,
-                    knownIsDirectory: entry.IsDir,
-                    knownExists: entry.Exists,
-                    knownLastWriteTimeUtc: entry.LastWriteUtc);
-                desired.Add(new DesktopCanvasItemViewModel(itemVm, pos.X, pos.Y, iconSize));
-            }
+            _items.ReplaceAll(desired);
         }
-
-        _items.ReplaceAll(desired);
+        catch (OperationCanceledException)
+        {
+            // Superseded by newer refresh or window close
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _refreshCts, null, cts);
+            cts.Dispose();
+        }
     }
 
     public void InvalidateItemIcons(bool onlyRecycleBin = false)
@@ -298,8 +325,9 @@ public partial class DesktopCanvasWindow : Window
 
         var right = x + w;
         var bottom = y + h;
-        var tileW = Math.Max(76, QueryConfig().DesktopIconSize + 30);
-        var tileH = QueryConfig().DesktopIconSize + 38;
+        var desktopIconSize = QueryConfig().DesktopIconSize;
+        const double tileW = 82.0;
+        var tileH = desktopIconSize + 38.0;
         foreach (var icon in _items)
         {
             var isHit = (icon.X <= right && icon.X + tileW >= x && icon.Y <= bottom && icon.Y + tileH >= y)
@@ -309,7 +337,10 @@ public partial class DesktopCanvasWindow : Window
         }
     }
 
-    private void RootGrid_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private void RootGrid_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => EndMarquee();
+    private void RootGrid_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e) => EndMarquee();
+
+    private void EndMarquee()
     {
         if (!_isMarqueeSelecting)
             return;
@@ -317,7 +348,8 @@ public partial class DesktopCanvasWindow : Window
         _isMarqueeSelecting = false;
         _marqueePreSelected = null;
         MarqueeRect.Visibility = Visibility.Collapsed;
-        RootGrid.ReleaseMouseCapture();
+        if (RootGrid.IsMouseCaptured)
+            RootGrid.ReleaseMouseCapture();
     }
 
     private void RootGrid_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
@@ -542,6 +574,10 @@ public partial class DesktopCanvasWindow : Window
 
         if (single is not null && !single.Item.IsShellVirtual)
         {
+            var previewItem = new MenuItem { Header = Strings.Fence_ContextQuickPreview };
+            previewItem.Click += (_, _) => _messenger.Send(new QuickPreviewRequestedMessage(single.Item.FullPath));
+            menu.Items.Add(previewItem);
+
             var openLoc = new MenuItem { Header = Strings.ItemMenu_OpenLocation };
             openLoc.Click += (_, _) => single.Item.OpenLocation();
             menu.Items.Add(openLoc);
@@ -590,6 +626,20 @@ public partial class DesktopCanvasWindow : Window
             ClearSelection();
             e.Handled = true;
         }
+        else if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            var selected = GetSelected();
+            if (selected.Count == 1 && !selected[0].Item.IsShellVirtual)
+            {
+                _messenger.Send(new QuickPreviewRequestedMessage(selected[0].Item.FullPath));
+                e.Handled = true;
+            }
+        }
+        else if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down)
+        {
+            NavigateDesktopSelectionByArrow(e.Key);
+            e.Handled = true;
+        }
         else if (e.Key == Key.F5)
         {
             RefreshIcons();
@@ -617,6 +667,60 @@ public partial class DesktopCanvasWindow : Window
                 DeleteItemsToRecycleBinAsync(deletable).SafeFireAndForget(_logger, "CanvasDeleteKey");
                 e.Handled = true;
             }
+        }
+    }
+
+    private void NavigateDesktopSelectionByArrow(Key key)
+    {
+        if (_items.Count == 0)
+            return;
+
+        var selected = GetSelected();
+        if (selected.Count == 0)
+        {
+            _items[0].Item.IsSelected = true;
+            return;
+        }
+
+        var current = selected[^1];
+        DesktopCanvasItemViewModel? best = null;
+        var bestScore = double.MaxValue;
+
+        foreach (var candidate in _items)
+        {
+            if (ReferenceEquals(candidate, current))
+                continue;
+
+            var dx = candidate.X - current.X;
+            var dy = candidate.Y - current.Y;
+
+            var matchesDirection = key switch
+            {
+                Key.Left => dx < -10,
+                Key.Right => dx > 10,
+                Key.Up => dy < -10,
+                Key.Down => dy > 10,
+                _ => false
+            };
+
+            if (!matchesDirection)
+                continue;
+
+            // Favor alignment on the primary axis while penalizing cross-axis drift
+            var primary = key is Key.Left or Key.Right ? Math.Abs(dx) : Math.Abs(dy);
+            var cross = key is Key.Left or Key.Right ? Math.Abs(dy) : Math.Abs(dx);
+            var score = primary + cross * 2.5;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = candidate;
+            }
+        }
+
+        if (best is not null)
+        {
+            ClearSelection();
+            best.Item.IsSelected = true;
         }
     }
 

@@ -156,12 +156,12 @@ internal sealed class StartupSplashHost
 
 public partial class StartupSplashWindow : Window
 {
-    private static readonly TimeSpan AnimatedMinDisplayDuration = TimeSpan.FromMilliseconds(1150);
-    private static readonly TimeSpan ReducedMotionMinDisplayDuration = TimeSpan.FromMilliseconds(450);
-    private const int AnimatedPostReadyLingerMinMs = 250;
-    private const int AnimatedPostReadyLingerMaxMs = 650;
-    private const int ReducedMotionPostReadyLingerMinMs = 120;
-    private const int ReducedMotionPostReadyLingerMaxMs = 280;
+    private static readonly TimeSpan AnimatedMinDisplayDuration = TimeSpan.FromMilliseconds(420);
+    private static readonly TimeSpan ReducedMotionMinDisplayDuration = TimeSpan.FromMilliseconds(180);
+    private const int AnimatedPostReadyLingerMinMs = 60;
+    private const int AnimatedPostReadyLingerMaxMs = 120;
+    private const int ReducedMotionPostReadyLingerMinMs = 30;
+    private const int ReducedMotionPostReadyLingerMaxMs = 60;
 
     private readonly DispatcherTimer _minDisplayTimer;
     private DispatcherTimer? _postReadyLingerTimer;

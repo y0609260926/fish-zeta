@@ -47,6 +47,8 @@ public sealed class SingleInstanceIpcService : IDisposable
         ready.Wait(TimeSpan.FromSeconds(1));
     }
 
+    private const int MaxIpcLineLength = 16 * 1024;
+
     private async Task ServerLoopAsync(
         Func<IpcCommandRequest, IpcCommandResponse> handler,
         ManualResetEventSlim ready,
@@ -79,7 +81,7 @@ public sealed class SingleInstanceIpcService : IDisposable
                 using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
                 using var writer = new StreamWriter(server, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = false };
 
-                var line = await reader.ReadLineAsync(connCt).ConfigureAwait(false);
+                var line = await ReadBoundedLineAsync(reader, MaxIpcLineLength, connCt).ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(line))
                     continue;
 
@@ -99,9 +101,12 @@ public sealed class SingleInstanceIpcService : IDisposable
                 var respJson = SerializeCompactLine(response, FishZetaJsonContext.Default.IpcCommandResponse);
                 await writer.WriteLineAsync(respJson.AsMemory(), connCt).ConfigureAwait(false);
                 await writer.FlushAsync(connCt).ConfigureAwait(false);
-                try { server.WaitForPipeDrain(); } catch { }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (ObjectDisposedException) when (Volatile.Read(ref _disposed) != 0)
             {
                 break;
             }
@@ -121,6 +126,28 @@ public sealed class SingleInstanceIpcService : IDisposable
         }
     }
 
+    private static async Task<string?> ReadBoundedLineAsync(StreamReader reader, int maxChars, CancellationToken ct)
+    {
+        var sb = new StringBuilder(256);
+        var buf = new char[256];
+        while (sb.Length < maxChars)
+        {
+            var read = await reader.ReadAsync(buf.AsMemory(0, Math.Min(buf.Length, maxChars - sb.Length)), ct).ConfigureAwait(false);
+            if (read == 0)
+                return sb.Length > 0 ? sb.ToString() : null;
+
+            for (var i = 0; i < read; i++)
+            {
+                var ch = buf[i];
+                if (ch == '\n')
+                    return sb.ToString().TrimEnd('\r');
+                sb.Append(ch);
+            }
+        }
+
+        return null;
+    }
+
     public static IpcCommandResponse? TrySendCommand(
         string command,
         string? arg = null,
@@ -129,10 +156,12 @@ public sealed class SingleInstanceIpcService : IDisposable
     {
         try
         {
+            using var cts = new CancellationTokenSource(Math.Max(500, timeoutMs + 2000));
             using var client = new NamedPipeClientStream(
                 ".",
                 string.IsNullOrWhiteSpace(pipeName) ? DefaultPipeName : pipeName,
-                PipeDirection.InOut);
+                PipeDirection.InOut,
+                PipeOptions.Asynchronous);
 
             client.Connect(timeoutMs);
 
@@ -140,9 +169,40 @@ public sealed class SingleInstanceIpcService : IDisposable
             using var reader = new StreamReader(client, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
 
             var payload = SerializeCompactLine(new IpcCommandRequest(command, arg), FishZetaJsonContext.Default.IpcCommandRequest);
-            writer.WriteLine(payload);
+            var payloadBytes = Encoding.UTF8.GetBytes(payload + "\n");
+            client.Write(payloadBytes, 0, payloadBytes.Length);
+            client.Flush();
 
-            var respLine = reader.ReadLine();
+            var readTimeout = Math.Max(500, timeoutMs + 2000);
+            string? respLine = null;
+            using var done = new ManualResetEventSlim(false);
+            var readThread = new Thread(() =>
+            {
+                try
+                {
+                    respLine = ReadBoundedLineSync(reader, MaxIpcLineLength);
+                }
+                catch
+                {
+                    respLine = null;
+                }
+                finally
+                {
+                    try { done.Set(); } catch (ObjectDisposedException) { }
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "FishZeta.IpcClientRead"
+            };
+            readThread.Start();
+
+            if (!done.Wait(readTimeout))
+            {
+                try { client.Dispose(); } catch { }
+                return null;
+            }
+
             if (string.IsNullOrWhiteSpace(respLine))
                 return null;
 
@@ -152,6 +212,28 @@ public sealed class SingleInstanceIpcService : IDisposable
         {
             return null;
         }
+    }
+
+    private static string? ReadBoundedLineSync(StreamReader reader, int maxChars)
+    {
+        var sb = new StringBuilder(256);
+        var buf = new char[256];
+        while (sb.Length < maxChars)
+        {
+            var read = reader.Read(buf, 0, Math.Min(buf.Length, maxChars - sb.Length));
+            if (read == 0)
+                return sb.Length > 0 ? sb.ToString() : null;
+
+            for (var i = 0; i < read; i++)
+            {
+                var ch = buf[i];
+                if (ch == '\n')
+                    return sb.ToString().TrimEnd('\r');
+                sb.Append(ch);
+            }
+        }
+
+        return null;
     }
 
     private static string SerializeCompactLine<T>(T value, JsonTypeInfo<T> typeInfo)
@@ -173,7 +255,6 @@ public sealed class SingleInstanceIpcService : IDisposable
         if (_cts is not null)
         {
             try { _cts.Cancel(); } catch { }
-            try { _cts.Dispose(); } catch { }
             _cts = null;
         }
     }

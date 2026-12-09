@@ -65,6 +65,21 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     public partial bool IsToolsExpanded { get; set; }
 
     [ObservableProperty]
+    public partial bool IsDesktopTakeOverEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanRemovePage { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsPeekModeActive { get; set; }
+
+    [ObservableProperty]
+    public partial string UndoTooltip { get; set; } = Strings.Tray_UndoAction;
+
+    [ObservableProperty]
+    public partial string RedoTooltip { get; set; } = Strings.Tray_RedoAction;
+
+    [ObservableProperty]
     public partial string PageSummary { get; set; } = "1/1";
 
     [ObservableProperty]
@@ -93,18 +108,21 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
         AppVersion = string.Format(Strings.Tray_VersionFormat, AppVersionInfo.FromAssembly().DisplayText);
 
         IsStartupEnabled = StartupService.IsEnabled();
-        RefreshState();
+        RefreshState(refreshStartup: false);
     }
 
-    public void RefreshState(bool collapseTools = false)
+    public void RefreshState(bool collapseTools = false, bool refreshStartup = false)
     {
         var cfg = _manager.Config;
         FenceCount = _manager.FenceCount;
         AreFencesVisible = _manager.AreFencesVisible;
         AreAllFencesRolledUp = _manager.AreAllFencesRolledUp;
         IsLocked = _manager.IsLocked;
+        IsPeekModeActive = _manager.IsPeekModeActive;
+        IsDesktopTakeOverEnabled = cfg.TakeOverDesktopIcons;
         HideFencedNativeIcons = cfg.HideFencedNativeIcons;
-        IsStartupEnabled = StartupService.IsEnabled();
+        if (refreshStartup)
+            IsStartupEnabled = StartupService.IsEnabled();
         VerboseLoggingEnabled = cfg.VerboseLoggingEnabled;
         IsFishZetaRightClickMode = cfg.DesktopRightClickMode == DesktopRightClickMode.FishZetaMenuWithNativeEntry;
         IsDirectNativeRightClickMode = cfg.DesktopRightClickMode == DesktopRightClickMode.DirectNativeMenu;
@@ -113,8 +131,15 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
         ToggleRollUpAllHotkey = cfg.ToggleRollUpAllHotkey;
         ToggleLockHotkey = cfg.ToggleLockHotkey;
         PageSummary = $"{_manager.ActivePageIndex + 1}/{_manager.PageCount}";
+        CanRemovePage = _manager.PageCount > 1;
         CanUndo = _manager.CanUndo;
         CanRedo = _manager.CanRedo;
+        UndoTooltip = _manager.CanUndo && !string.IsNullOrWhiteSpace(_manager.PeekUndoLabel)
+            ? $"{Strings.Tray_UndoAction}: {_manager.PeekUndoLabel} ({_manager.UndoCount})"
+            : Strings.Tray_UndoAction;
+        RedoTooltip = _manager.CanRedo && !string.IsNullOrWhiteSpace(_manager.PeekRedoLabel)
+            ? $"{Strings.Tray_RedoAction}: {_manager.PeekRedoLabel} ({_manager.RedoCount})"
+            : Strings.Tray_RedoAction;
         HasAvailableUpdate = _manager.HasAvailableUpdate;
         UpdateTooltip = _manager.HasAvailableUpdate && !string.IsNullOrWhiteSpace(_manager.AvailableUpdateVersion)
             ? string.Format(Strings.Tray_UpdateAvailableTooltipFormat, _manager.AvailableUpdateVersion)
@@ -148,6 +173,13 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     private void CreateSmartFence() => CloseAndRun(() => _manager.CreateSmartQueryFence());
 
     [RelayCommand]
+    private void PrevDesktopPage()
+    {
+        _manager.PrevPage();
+        RefreshState();
+    }
+
+    [RelayCommand]
     private void NextDesktopPage()
     {
         _manager.NextPage();
@@ -160,6 +192,16 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
         _manager.AddDesktopPage();
         RefreshState();
     }
+
+    [RelayCommand]
+    private void RemoveCurrentPage()
+    {
+        _manager.RemoveCurrentPage();
+        RefreshState();
+    }
+
+    [RelayCommand]
+    private void TogglePeekFences() => CloseAndRun(() => _manager.TogglePeekFences());
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
     private void UndoLayout()
@@ -252,7 +294,7 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     private void ToggleStartup()
     {
         _manager.ToggleStartup();
-        RefreshState();
+        RefreshState(refreshStartup: true);
     }
 
     [RelayCommand]

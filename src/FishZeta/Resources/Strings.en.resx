@@ -1,0 +1,1486 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="App_Name" xml:space="preserve">
+    <value>Fish ζ</value>
+  </data>
+  <data name="App_TrayTooltip" xml:space="preserve">
+    <value>FishZeta Desktop Organizer</value>
+  </data>
+  <data name="App_AlreadyRunningMessage" xml:space="preserve">
+    <value>FishZeta is already running in the system tray.</value>
+  </data>
+  <data name="Common_Ok" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Common_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Common_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Common_DeleteSelected" xml:space="preserve">
+    <value>Delete Selected</value>
+  </data>
+  <data name="Common_ValidationSeparator" xml:space="preserve">
+    <value>; </value>
+  </data>
+  <data name="About_WindowTitle" xml:space="preserve">
+    <value>About FishZeta</value>
+  </data>
+  <data name="About_Subtitle" xml:space="preserve">
+    <value>Desktop Fence &amp; Explorer Productivity Tool</value>
+  </data>
+  <data name="About_VersionFormat" xml:space="preserve">
+    <value>Version {0}</value>
+  </data>
+  <data name="About_VersionPillFormat" xml:space="preserve">
+    <value>v{0}</value>
+  </data>
+  <data name="About_CacheSectionTitle" xml:space="preserve">
+    <value>Icon &amp; Thumbnail Cache</value>
+  </data>
+  <data name="About_CacheMetricMemoryLabel" xml:space="preserve">
+    <value>Cache</value>
+  </data>
+  <data name="About_CacheMetricEntriesFormat" xml:space="preserve">
+    <value>{0} items</value>
+  </data>
+  <data name="About_CacheMetricHitRateLabel" xml:space="preserve">
+    <value>Hit Rate</value>
+  </data>
+  <data name="About_CacheMetricRatioFormat" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="About_CacheMetricDiskLabel" xml:space="preserve">
+    <value>Thumbnails</value>
+  </data>
+  <data name="About_CacheMetricDiskSizeFormat" xml:space="preserve">
+    <value>{0:F2} MB</value>
+  </data>
+  <data name="About_CacheMetricDiskFilesFormat" xml:space="preserve">
+    <value>{0} files</value>
+  </data>
+  <data name="About_RefreshStats" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="About_ClearCache" xml:space="preserve">
+    <value>Clear Cache</value>
+  </data>
+  <data name="About_LinkGitHub" xml:space="preserve">
+    <value>GitHub Repository</value>
+  </data>
+  <data name="About_LinkIssues" xml:space="preserve">
+    <value>Report an Issue</value>
+  </data>
+  <data name="About_CopyInfo" xml:space="preserve">
+    <value>Copy Diagnostics Info</value>
+  </data>
+  <data name="About_CopiedInfo" xml:space="preserve">
+    <value>Copied</value>
+  </data>
+  <data name="About_ReleaseNotesLabel" xml:space="preserve">
+    <value>Release Notes</value>
+  </data>
+  <data name="About_UpdateBadgeIdle" xml:space="preserve">
+    <value>Not Checked</value>
+  </data>
+  <data name="About_UpdateBadgeChecking" xml:space="preserve">
+    <value>Checking</value>
+  </data>
+  <data name="About_UpdateBadgeUpToDate" xml:space="preserve">
+    <value>Up to Date</value>
+  </data>
+  <data name="About_UpdateBadgeAvailable" xml:space="preserve">
+    <value>Update Available</value>
+  </data>
+  <data name="About_UpdateBadgeDownloading" xml:space="preserve">
+    <value>Downloading</value>
+  </data>
+  <data name="About_UpdateBadgeVerifying" xml:space="preserve">
+    <value>Verifying</value>
+  </data>
+  <data name="About_UpdateBadgeReady" xml:space="preserve">
+    <value>Ready to Install</value>
+  </data>
+  <data name="About_UpdateBadgeError" xml:space="preserve">
+    <value>Connection Failed</value>
+  </data>
+  <data name="About_PoweredBy" xml:space="preserve">
+    <value>Built with Gemini 4 Neon</value>
+  </data>
+  <data name="About_CacheWeightFormat" xml:space="preserve">
+    <value>Weight {0}</value>
+  </data>
+  <data name="About_CacheWeightUnavailable" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
+  <data name="About_CacheSummaryFormat" xml:space="preserve">
+    <value>Cache: {0} items ({1}) · Hit Rate {2:P1} ({3}/{4})</value>
+  </data>
+  <data name="About_DiskCacheSummaryFormat" xml:space="preserve">
+    <value>Disk thumbnail cache: {0} files ({1:F2} MB)</value>
+  </data>
+  <data name="QuickSearch_WindowTitle" xml:space="preserve">
+    <value>Quick Search</value>
+  </data>
+  <data name="QuickSearch_Placeholder" xml:space="preserve">
+    <value>Search by name, path, or fence…</value>
+  </data>
+  <data name="QuickSearch_FooterHint" xml:space="preserve">
+    <value>↑↓ Select · Enter Open · Shift+Enter Locate · Ctrl+C Copy Path · Esc Close</value>
+  </data>
+  <data name="Tray_WindowTitle" xml:space="preserve">
+    <value>FishZeta</value>
+  </data>
+  <data name="Tray_QuickSearchPlaceholder" xml:space="preserve">
+    <value>Search icons…</value>
+  </data>
+  <data name="Tray_TileOrganizeBadge" xml:space="preserve">
+    <value>Organize</value>
+  </data>
+  <data name="Tray_TileOrganizeLabel" xml:space="preserve">
+    <value>Auto-Sort</value>
+  </data>
+  <data name="Tray_TileShowFences" xml:space="preserve">
+    <value>Show Fences</value>
+  </data>
+  <data name="Tray_TileFencesHidden" xml:space="preserve">
+    <value>Fences Hidden</value>
+  </data>
+  <data name="Tray_TileAllRolledUp" xml:space="preserve">
+    <value>All Rolled Up</value>
+  </data>
+  <data name="Tray_TileRollUpAll" xml:space="preserve">
+    <value>Roll Up All</value>
+  </data>
+  <data name="Tray_TilePositionLocked" xml:space="preserve">
+    <value>Locked</value>
+  </data>
+  <data name="Tray_TileLockPosition" xml:space="preserve">
+    <value>Lock Layout</value>
+  </data>
+  <data name="Tray_StatusSummaryFormat" xml:space="preserve">
+    <value>{0} fences · {1}{2}</value>
+  </data>
+  <data name="Tray_StatusVisible" xml:space="preserve">
+    <value>Visible</value>
+  </data>
+  <data name="Tray_StatusHidden" xml:space="preserve">
+    <value>Hidden</value>
+  </data>
+  <data name="Tray_StatusLockedSuffix" xml:space="preserve">
+    <value> · Locked</value>
+  </data>
+  <data name="Tray_CreateVirtualFence" xml:space="preserve">
+    <value>New Fence</value>
+  </data>
+  <data name="Tray_CreateFolderPortal" xml:space="preserve">
+    <value>New Folder Portal…</value>
+  </data>
+  <data name="Tray_OpenRulesAndSettings" xml:space="preserve">
+    <value>Rules &amp; Settings…</value>
+  </data>
+  <data name="Tray_OpenBackupManager" xml:space="preserve">
+    <value>Layout Backups…</value>
+  </data>
+  <data name="Tray_HideFencedNativeIcons" xml:space="preserve">
+    <value>Hide Duplicate Desktop Icons</value>
+  </data>
+  <data name="Tray_RunAtStartup" xml:space="preserve">
+    <value>Run at Sign-In</value>
+  </data>
+  <data name="Tray_DesktopRightClick" xml:space="preserve">
+    <value>Canvas Right-Click</value>
+  </data>
+  <data name="Tray_RightClickFishZeta" xml:space="preserve">
+    <value>Prefer FishZeta Menu</value>
+  </data>
+  <data name="Tray_RightClickFishZetaTooltip" xml:space="preserve">
+    <value>Prefer FishZeta desktop menu</value>
+  </data>
+  <data name="Tray_RightClickNative" xml:space="preserve">
+    <value>Prefer System Menu</value>
+  </data>
+  <data name="Tray_RightClickNativeTooltip" xml:space="preserve">
+    <value>Prefer native Windows context menu</value>
+  </data>
+  <data name="Tray_MaintenanceTools" xml:space="preserve">
+    <value>Tools &amp; Maintenance</value>
+  </data>
+  <data name="Tray_ToolSyncNativeIcons" xml:space="preserve">
+    <value>Sync Hidden Desktop Icons</value>
+  </data>
+  <data name="Tray_ToolRestoreNativeIcons" xml:space="preserve">
+    <value>Restore Hidden Desktop Icons</value>
+  </data>
+  <data name="Tray_ToolPruneBroken" xml:space="preserve">
+    <value>Prune Broken Items</value>
+  </data>
+  <data name="Tray_ToolClearIconCache" xml:space="preserve">
+    <value>Clear Icon &amp; Thumbnail Cache</value>
+  </data>
+  <data name="Tray_ToolSaveDesktopSnapshot" xml:space="preserve">
+    <value>Save Desktop Icon Positions</value>
+  </data>
+  <data name="Tray_ToolRestoreDesktopSnapshot" xml:space="preserve">
+    <value>Restore Desktop Icon Positions</value>
+  </data>
+  <data name="Tray_ToolVerboseLogging" xml:space="preserve">
+    <value>Verbose Diagnostics Logging</value>
+  </data>
+  <data name="Tray_ToolOpenLogDirectory" xml:space="preserve">
+    <value>Open Logs Folder</value>
+  </data>
+  <data name="Tray_ToolExportDiagnostics" xml:space="preserve">
+    <value>Export Diagnostics Report…</value>
+  </data>
+  <data name="Tray_ToolRestartAsAdmin" xml:space="preserve">
+    <value>Restart as Administrator…</value>
+  </data>
+  <data name="Tray_About" xml:space="preserve">
+    <value>About FishZeta</value>
+  </data>
+  <data name="Tray_Exit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="Fence_PortalBadge" xml:space="preserve">
+    <value>Portal</value>
+  </data>
+  <data name="Fence_TooltipCancelLoad" xml:space="preserve">
+    <value>Cancel loading</value>
+  </data>
+  <data name="Fence_TooltipToggleRollUp" xml:space="preserve">
+    <value>Roll up or expand</value>
+  </data>
+  <data name="Fence_TooltipMenu" xml:space="preserve">
+    <value>More options</value>
+  </data>
+  <data name="Fence_FilterPlaceholder" xml:space="preserve">
+    <value>Filter…</value>
+  </data>
+  <data name="Fence_TooltipClearFilter" xml:space="preserve">
+    <value>Clear filter (Esc)</value>
+  </data>
+  <data name="Fence_EmptyLoading" xml:space="preserve">
+    <value>Loading…</value>
+  </data>
+  <data name="Fence_EmptyPortalFolder" xml:space="preserve">
+    <value>Folder is empty</value>
+  </data>
+  <data name="Fence_EmptyPortalMissing" xml:space="preserve">
+    <value>Target folder not found</value>
+  </data>
+  <data name="Fence_EmptyDropHint" xml:space="preserve">
+    <value>Drop icons or files here</value>
+  </data>
+  <data name="Fence_Untitled" xml:space="preserve">
+    <value>Untitled Fence</value>
+  </data>
+  <data name="Fence_DefaultNewTitleFormat" xml:space="preserve">
+    <value>Untitled Fence {0}</value>
+  </data>
+  <data name="FenceItem_TooltipMissingFormat" xml:space="preserve">
+    <value>{0} (Target not found)</value>
+  </data>
+  <data name="FenceItem_TooltipTargetFormat" xml:space="preserve">
+    <value>{0}
+Target: {1}</value>
+  </data>
+  <data name="FenceItem_TooltipBrokenTargetFormat" xml:space="preserve">
+    <value>{0}
+Broken target: {1}</value>
+  </data>
+  <data name="FenceMenu_Rename" xml:space="preserve">
+    <value>Rename (F2)</value>
+  </data>
+  <data name="FenceMenu_Expand" xml:space="preserve">
+    <value>Expand Fence</value>
+  </data>
+  <data name="FenceMenu_RollUp" xml:space="preserve">
+    <value>Roll Up Fence</value>
+  </data>
+  <data name="FenceMenu_QuickSearch" xml:space="preserve">
+    <value>Filter in Fence (Ctrl+F)</value>
+  </data>
+  <data name="FenceMenu_ViewMode" xml:space="preserve">
+    <value>View</value>
+  </data>
+  <data name="FenceMenu_ViewIcon" xml:space="preserve">
+    <value>Icons</value>
+  </data>
+  <data name="FenceMenu_ViewList" xml:space="preserve">
+    <value>List</value>
+  </data>
+  <data name="FenceMenu_Sort" xml:space="preserve">
+    <value>Sort By</value>
+  </data>
+  <data name="FenceMenu_SortManual" xml:space="preserve">
+    <value>Manual</value>
+  </data>
+  <data name="FenceMenu_SortNameAsc" xml:space="preserve">
+    <value>Name (A–Z)</value>
+  </data>
+  <data name="FenceMenu_SortNameDesc" xml:space="preserve">
+    <value>Name (Z–A)</value>
+  </data>
+  <data name="FenceMenu_SortTypeAsc" xml:space="preserve">
+    <value>Type (A–Z)</value>
+  </data>
+  <data name="FenceMenu_SortModifiedDesc" xml:space="preserve">
+    <value>Date Modified (Newest)</value>
+  </data>
+  <data name="FenceMenu_Settings" xml:space="preserve">
+    <value>Appearance &amp; Properties…</value>
+  </data>
+  <data name="FenceMenu_RefreshPortal" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="FenceMenu_OpenPortalInExplorer" xml:space="preserve">
+    <value>Open in File Explorer</value>
+  </data>
+  <data name="FenceMenu_PruneBroken" xml:space="preserve">
+    <value>Prune Broken Items</value>
+  </data>
+  <data name="FenceMenu_DeleteFence" xml:space="preserve">
+    <value>Delete Fence</value>
+  </data>
+  <data name="FenceMenu_PruneResultFormat" xml:space="preserve">
+    <value>Removed {1} broken item(s) from "{0}".</value>
+  </data>
+  <data name="FenceMenu_PruneNoneFormat" xml:space="preserve">
+    <value>No broken items found in "{0}".</value>
+  </data>
+  <data name="ItemMenu_OpenSingle" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="ItemMenu_OpenMultiFormat" xml:space="preserve">
+    <value>Open {0} Selected Items</value>
+  </data>
+  <data name="ItemMenu_EmptyRecycleBin" xml:space="preserve">
+    <value>Empty Recycle Bin</value>
+  </data>
+  <data name="ItemMenu_OpenLocation" xml:space="preserve">
+    <value>Show in File Explorer</value>
+  </data>
+  <data name="ItemMenu_CopyPath" xml:space="preserve">
+    <value>Copy Path</value>
+  </data>
+  <data name="ItemMenu_Properties" xml:space="preserve">
+    <value>Properties (Alt+Enter)</value>
+  </data>
+  <data name="ItemMenu_NativeMenu" xml:space="preserve">
+    <value>Show More Options</value>
+  </data>
+  <data name="ItemMenu_PortalDeleteSingle" xml:space="preserve">
+    <value>Move to Recycle Bin</value>
+  </data>
+  <data name="ItemMenu_PortalDeleteMultiFormat" xml:space="preserve">
+    <value>Move {0} Items to Recycle Bin</value>
+  </data>
+  <data name="ItemMenu_RenameAlias" xml:space="preserve">
+    <value>Change Display Name…</value>
+  </data>
+  <data name="ItemMenu_RemoveFromFenceSingle" xml:space="preserve">
+    <value>Remove from Fence</value>
+  </data>
+  <data name="ItemMenu_RemoveFromFenceMultiFormat" xml:space="preserve">
+    <value>Remove from Fence ({0} items)</value>
+  </data>
+  <data name="ItemMenu_RecycleOriginalSingle" xml:space="preserve">
+    <value>Move Original File to Recycle Bin</value>
+  </data>
+  <data name="ItemMenu_RecycleOriginalMultiFormat" xml:space="preserve">
+    <value>Move {0} Original Files to Recycle Bin</value>
+  </data>
+  <data name="ItemMenu_ConfirmRecycleSingleFormat" xml:space="preserve">
+    <value>Move "{0}" to the Recycle Bin?</value>
+  </data>
+  <data name="ItemMenu_ConfirmRecycleMultiFormat" xml:space="preserve">
+    <value>Move {0} selected items to the Recycle Bin?</value>
+  </data>
+  <data name="RenameAlias_DialogTitle" xml:space="preserve">
+    <value>Change Display Name</value>
+  </data>
+  <data name="RenameAlias_Prompt" xml:space="preserve">
+    <value>Enter the display name shown for this icon in the fence:</value>
+  </data>
+  <data name="RenameAlias_ResetDefault" xml:space="preserve">
+    <value>Reset Default</value>
+  </data>
+  <data name="Canvas_WindowTitle" xml:space="preserve">
+    <value>FishZeta Desktop Canvas</value>
+  </data>
+  <data name="Canvas_MenuCreateVirtualFenceHere" xml:space="preserve">
+    <value>New Fence Here</value>
+  </data>
+  <data name="Canvas_MenuCreateFolderPortal" xml:space="preserve">
+    <value>New Folder Portal…</value>
+  </data>
+  <data name="Canvas_MenuOrganizeNow" xml:space="preserve">
+    <value>Organize Desktop</value>
+  </data>
+  <data name="Canvas_MenuRefreshIcons" xml:space="preserve">
+    <value>Refresh Desktop</value>
+  </data>
+  <data name="Canvas_MenuToggleFences" xml:space="preserve">
+    <value>Show or Hide Fences</value>
+  </data>
+  <data name="Canvas_MenuBackups" xml:space="preserve">
+    <value>Layout Backups…</value>
+  </data>
+  <data name="Canvas_MenuRulesAndSettings" xml:space="preserve">
+    <value>Rules &amp; Settings…</value>
+  </data>
+  <data name="Canvas_MenuAbout" xml:space="preserve">
+    <value>About FishZeta</value>
+  </data>
+  <data name="Canvas_MenuNativeDesktop" xml:space="preserve">
+    <value>Show More Options</value>
+  </data>
+  <data name="Canvas_MenuMoveToFence" xml:space="preserve">
+    <value>Move to Fence</value>
+  </data>
+  <data name="Canvas_MenuDeleteSingle" xml:space="preserve">
+    <value>Move to Recycle Bin</value>
+  </data>
+  <data name="Canvas_MenuDeleteMultiFormat" xml:space="preserve">
+    <value>Move {0} Items to Recycle Bin</value>
+  </data>
+  <data name="Canvas_ConfirmRecycleMultiFormat" xml:space="preserve">
+    <value>Move {0} selected desktop items to the Recycle Bin?</value>
+  </data>
+  <data name="ShellIcon_ThisPc" xml:space="preserve">
+    <value>This PC</value>
+  </data>
+  <data name="ShellIcon_RecycleBin" xml:space="preserve">
+    <value>Recycle Bin</value>
+  </data>
+  <data name="ShellIcon_Network" xml:space="preserve">
+    <value>Network</value>
+  </data>
+  <data name="ShellIcon_ControlPanel" xml:space="preserve">
+    <value>Control Panel</value>
+  </data>
+  <data name="FenceSettings_WindowTitle" xml:space="preserve">
+    <value>Fence Appearance &amp; Properties</value>
+  </data>
+  <data name="FenceSettings_PreviewDefaultTitle" xml:space="preserve">
+    <value>Fence</value>
+  </data>
+  <data name="FenceSettings_PreviewSampleDoc" xml:space="preserve">
+    <value>Docs</value>
+  </data>
+  <data name="FenceSettings_PreviewSampleProject" xml:space="preserve">
+    <value>Project</value>
+  </data>
+  <data name="FenceSettings_PreviewSampleTool" xml:space="preserve">
+    <value>Tools</value>
+  </data>
+  <data name="FenceSettings_PreviewSampleReport" xml:space="preserve">
+    <value>Q4_Report.pdf</value>
+  </data>
+  <data name="FenceSettings_PreviewSampleDesignDir" xml:space="preserve">
+    <value>Design Assets</value>
+  </data>
+  <data name="FenceSettings_SectionBasic" xml:space="preserve">
+    <value>Basic</value>
+  </data>
+  <data name="FenceSettings_LabelTitle" xml:space="preserve">
+    <value>Title</value>
+  </data>
+  <data name="FenceSettings_LabelPortalPath" xml:space="preserve">
+    <value>Portal Folder</value>
+  </data>
+  <data name="FenceSettings_Browse" xml:space="preserve">
+    <value>Browse…</value>
+  </data>
+  <data name="FenceSettings_BrowsePortalDescription" xml:space="preserve">
+    <value>Select a folder to mirror on the desktop</value>
+  </data>
+  <data name="FenceSettings_SectionDisplay" xml:space="preserve">
+    <value>Display</value>
+  </data>
+  <data name="FenceSettings_LabelViewMode" xml:space="preserve">
+    <value>View Mode</value>
+  </data>
+  <data name="FenceSettings_LabelIconSizeHint" xml:space="preserve">
+    <value>Icon Size</value>
+  </data>
+  <data name="FenceSettings_IconSizeFormat" xml:space="preserve">
+    <value>{0} px</value>
+  </data>
+  <data name="FenceSettings_IconSizeListFormat" xml:space="preserve">
+    <value>{0} px (List {1} px)</value>
+  </data>
+  <data name="FenceSettings_LabelCornerStyle" xml:space="preserve">
+    <value>Corner Style:</value>
+  </data>
+  <data name="FenceSettings_CornerRound" xml:space="preserve">
+    <value>Standard Rounded</value>
+  </data>
+  <data name="FenceSettings_CornerRoundSmall" xml:space="preserve">
+    <value>Small Rounded</value>
+  </data>
+  <data name="FenceSettings_CornerDoNotRound" xml:space="preserve">
+    <value>Square</value>
+  </data>
+  <data name="FenceSettings_SectionAppearance" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="FenceSettings_LabelPresets" xml:space="preserve">
+    <value>Color Presets</value>
+  </data>
+  <data name="FenceSettings_LabelBgColor" xml:space="preserve">
+    <value>Background</value>
+  </data>
+  <data name="FenceSettings_LabelHeaderColor" xml:space="preserve">
+    <value>Header</value>
+  </data>
+  <data name="FenceSettings_LabelTextColor" xml:space="preserve">
+    <value>Text</value>
+  </data>
+  <data name="FenceSettings_LabelBorderColor" xml:space="preserve">
+    <value>Border</value>
+  </data>
+  <data name="FenceSettings_TooltipColorPicker" xml:space="preserve">
+    <value>Pick color</value>
+  </data>
+  <data name="FenceSettings_LabelOpacity" xml:space="preserve">
+    <value>Opacity</value>
+  </data>
+  <data name="FenceSettings_CheckEnableBlur" xml:space="preserve">
+    <value>Background Blur</value>
+  </data>
+  <data name="FenceSettings_CheckApplyToAll" xml:space="preserve">
+    <value>Apply appearance and display settings to all fences</value>
+  </data>
+  <data name="FenceSettings_ValidationTitleRequired" xml:space="preserve">
+    <value>Please enter a fence title</value>
+  </data>
+  <data name="FenceSettings_ValidationHexRequired" xml:space="preserve">
+    <value>Please enter a hex color value</value>
+  </data>
+  <data name="FenceSettings_ValidationHexInvalidFormat" xml:space="preserve">
+    <value>Invalid hex color: {0}</value>
+  </data>
+  <data name="FenceSettings_ValidationPortalPathRequired" xml:space="preserve">
+    <value>Please choose a valid portal folder</value>
+  </data>
+  <data name="Preset_SpaceGray" xml:space="preserve">
+    <value>Space Gray</value>
+  </data>
+  <data name="Preset_MidnightBlue" xml:space="preserve">
+    <value>Midnight Blue</value>
+  </data>
+  <data name="Preset_AuroraCyan" xml:space="preserve">
+    <value>Aurora Cyan</value>
+  </data>
+  <data name="Preset_EmeraldInk" xml:space="preserve">
+    <value>Emerald Ink</value>
+  </data>
+  <data name="Preset_Violet" xml:space="preserve">
+    <value>Violet</value>
+  </data>
+  <data name="Preset_WineNight" xml:space="preserve">
+    <value>Wine Night</value>
+  </data>
+  <data name="Preset_WarmCharcoal" xml:space="preserve">
+    <value>Warm Charcoal</value>
+  </data>
+  <data name="Preset_UltraDark" xml:space="preserve">
+    <value>Ultra Dark</value>
+  </data>
+  <data name="Preset_MistGray" xml:space="preserve">
+    <value>Mist Gray</value>
+  </data>
+  <data name="Preset_GlacierWhite" xml:space="preserve">
+    <value>Glacier White</value>
+  </data>
+  <data name="Rules_WindowTitle" xml:space="preserve">
+    <value>Rules &amp; Settings</value>
+  </data>
+  <data name="Rules_HeaderTitle" xml:space="preserve">
+    <value>Auto-Organize Rules</value>
+  </data>
+  <data name="Rules_HeaderSubtitle" xml:space="preserve">
+    <value>Organizes desktop items into virtual fences without moving original files. Rules are evaluated by priority.</value>
+  </data>
+  <data name="Rules_AddRule" xml:space="preserve">
+    <value>Add Rule</value>
+  </data>
+  <data name="Rules_OrganizeNow" xml:space="preserve">
+    <value>Organize Desktop</value>
+  </data>
+  <data name="Rules_ColEnabled" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="Rules_ColPriority" xml:space="preserve">
+    <value>Priority</value>
+  </data>
+  <data name="Rules_ColName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="Rules_ColTargetFence" xml:space="preserve">
+    <value>Target Fence</value>
+  </data>
+  <data name="Rules_ColExtensions" xml:space="preserve">
+    <value>Extensions</value>
+  </data>
+  <data name="Rules_ColMatchFolders" xml:space="preserve">
+    <value>Folders</value>
+  </data>
+  <data name="Rules_ColFallback" xml:space="preserve">
+    <value>Fallback</value>
+  </data>
+  <data name="Rules_SectionGlobal" xml:space="preserve">
+    <value>General &amp; Hotkeys</value>
+  </data>
+  <data name="Rules_CheckHideFencedNative" xml:space="preserve">
+    <value>Hide native desktop icons already in fences</value>
+  </data>
+  <data name="Rules_CheckTakeOverDesktop" xml:space="preserve">
+    <value>Use custom desktop canvas (Experimental)</value>
+  </data>
+  <data name="Rules_CheckShowSystemIcons" xml:space="preserve">
+    <value>Show system icons on custom desktop canvas</value>
+  </data>
+  <data name="Rules_CheckAutoOrganize" xml:space="preserve">
+    <value>Auto-organize new desktop items</value>
+  </data>
+  <data name="Rules_CheckDoubleClickHide" xml:space="preserve">
+    <value>Double-click blank desktop to toggle fences</value>
+  </data>
+  <data name="Rules_CheckRunAtStartup" xml:space="preserve">
+    <value>Launch FishZeta automatically at sign-in</value>
+  </data>
+  <data name="Rules_CheckIncludePublicDesktop" xml:space="preserve">
+    <value>Include Public Desktop items</value>
+  </data>
+  <data name="Rules_CheckPauseInFullScreen" xml:space="preserve">
+    <value>Pause double-click hook and thumbnails during fullscreen apps</value>
+  </data>
+  <data name="Rules_CheckEnableDiskCache" xml:space="preserve">
+    <value>Enable disk thumbnail cache</value>
+  </data>
+  <data name="Rules_LabelRightClickMode" xml:space="preserve">
+    <value>Desktop Canvas Right-Click</value>
+  </data>
+  <data name="Rules_RightClickModeFishZeta" xml:space="preserve">
+    <value>Prefer FishZeta Menu</value>
+  </data>
+  <data name="Rules_RightClickModeNative" xml:space="preserve">
+    <value>Prefer System Menu</value>
+  </data>
+  <data name="Rules_LabelGridSnap" xml:space="preserve">
+    <value>Grid Snap Size (1–64 px):</value>
+  </data>
+  <data name="Rules_LabelEdgeSnap" xml:space="preserve">
+    <value>Edge Snap Threshold (0–48 px):</value>
+  </data>
+  <data name="Rules_LabelHotkeyToggleFences" xml:space="preserve">
+    <value>Show/Hide Fences:</value>
+  </data>
+  <data name="Rules_LabelHotkeyQuickSearch" xml:space="preserve">
+    <value>Quick Search:</value>
+  </data>
+  <data name="Rules_LabelHotkeyRollUpAll" xml:space="preserve">
+    <value>Roll Up / Expand All:</value>
+  </data>
+  <data name="Rules_LabelHotkeyToggleLock" xml:space="preserve">
+    <value>Lock Fence Positions:</value>
+  </data>
+  <data name="Rules_ResetDefaults" xml:space="preserve">
+    <value>Reset Default Rules</value>
+  </data>
+  <data name="Rules_SaveAndApply" xml:space="preserve">
+    <value>Save &amp; Apply</value>
+  </data>
+  <data name="Rules_DefaultCustomRuleName" xml:space="preserve">
+    <value>Custom Rule</value>
+  </data>
+  <data name="Rules_DefaultNewGroupTitle" xml:space="preserve">
+    <value>New Group</value>
+  </data>
+  <data name="Rules_ValidationGridSnap" xml:space="preserve">
+    <value>Grid snap size must be an integer between 1 and 64</value>
+  </data>
+  <data name="Rules_ValidationEdgeSnap" xml:space="preserve">
+    <value>Edge snap threshold must be an integer between 0 and 48</value>
+  </data>
+  <data name="Rules_ValidationHotkeyInvalidFormat" xml:space="preserve">
+    <value>Invalid hotkey format: {0} (e.g. Alt+Shift+F)</value>
+  </data>
+  <data name="Backup_WindowTitle" xml:space="preserve">
+    <value>Layout Backups &amp; Restore</value>
+  </data>
+  <data name="Backup_HeaderTitle" xml:space="preserve">
+    <value>Layout Snapshots &amp; Backups</value>
+  </data>
+  <data name="Backup_HeaderSubtitle" xml:space="preserve">
+    <value>Saves fence positions, appearance, auto-organize rules, and icon layout. Current state is backed up before restoring.</value>
+  </data>
+  <data name="Backup_CreateSnapshot" xml:space="preserve">
+    <value>Create Snapshot</value>
+  </data>
+  <data name="Backup_ExportJson" xml:space="preserve">
+    <value>Export…</value>
+  </data>
+  <data name="Backup_ImportJson" xml:space="preserve">
+    <value>Import…</value>
+  </data>
+  <data name="Backup_ColName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="Backup_ColCreatedAt" xml:space="preserve">
+    <value>Created</value>
+  </data>
+  <data name="Backup_ColFenceCount" xml:space="preserve">
+    <value>Fences</value>
+  </data>
+  <data name="Backup_ColItemCount" xml:space="preserve">
+    <value>Items</value>
+  </data>
+  <data name="Backup_RestoreSelected" xml:space="preserve">
+    <value>Restore Selected</value>
+  </data>
+  <data name="Backup_DefaultNameFormat" xml:space="preserve">
+    <value>Layout Snapshot {0:MM-dd HH:mm}</value>
+  </data>
+  <data name="Backup_StatusCountFormat" xml:space="preserve">
+    <value>{0} snapshot(s)</value>
+  </data>
+  <data name="Backup_AutoBackupBeforeRestoreFormat" xml:space="preserve">
+    <value>Auto-backup before restore ({0:HH:mm:ss})</value>
+  </data>
+  <data name="Backup_AutoBackupBeforeImportFormat" xml:space="preserve">
+    <value>Auto-backup before import ({0:HH:mm:ss})</value>
+  </data>
+  <data name="Backup_AutoBackupBeforeOrganizeFormat" xml:space="preserve">
+    <value>Auto-backup before organize ({0:MM-dd HH:mm})</value>
+  </data>
+  <data name="Backup_ManualSnapshotDefaultName" xml:space="preserve">
+    <value>Manual Snapshot</value>
+  </data>
+  <data name="Backup_ExportDefaultNameFormat" xml:space="preserve">
+    <value>Exported Backup {0:yyyy-MM-dd HH:mm}</value>
+  </data>
+  <data name="Backup_CliSnapshotNameFormat" xml:space="preserve">
+    <value>CLI Snapshot ({0:MM-dd HH:mm})</value>
+  </data>
+  <data name="Backup_SelectToRestorePrompt" xml:space="preserve">
+    <value>Please select a snapshot to restore.</value>
+  </data>
+  <data name="Backup_ConfirmRestoreFormat" xml:space="preserve">
+    <value>Restore snapshot "{0}"?
+The current layout will be backed up automatically first.</value>
+  </data>
+  <data name="Backup_ReadFailedError" xml:space="preserve">
+    <value>Unable to read backup file due to an unknown error.</value>
+  </data>
+  <data name="Backup_ConfirmDeleteFormat" xml:space="preserve">
+    <value>Delete backup "{0}"?</value>
+  </data>
+  <data name="Backup_ExportDialogTitle" xml:space="preserve">
+    <value>Export Layout Backup</value>
+  </data>
+  <data name="Backup_ExportDialogFilter" xml:space="preserve">
+    <value>FishZeta Layout (*.json)|*.json</value>
+  </data>
+  <data name="Backup_ImportDialogTitle" xml:space="preserve">
+    <value>Import Layout Backup</value>
+  </data>
+  <data name="Backup_ImportDialogFilter" xml:space="preserve">
+    <value>FishZeta Layout (*.json)|*.json|All Files (*.*)|*.*</value>
+  </data>
+  <data name="Backup_InvalidFileError" xml:space="preserve">
+    <value>Unable to read backup file because its format is invalid.</value>
+  </data>
+  <data name="Backup_NotifyTitle" xml:space="preserve">
+    <value>Layout Backup</value>
+  </data>
+  <data name="Backup_NotifyRestoredFormat" xml:space="preserve">
+    <value>Restored snapshot "{0}".</value>
+  </data>
+  <data name="Backup_NotifyExported" xml:space="preserve">
+    <value>Layout backup exported.</value>
+  </data>
+  <data name="Backup_NotifyImported" xml:space="preserve">
+    <value>Layout backup imported and applied.</value>
+  </data>
+  <data name="Dialog_CreatePortalDescription" xml:space="preserve">
+    <value>Select a folder to mirror on the desktop</value>
+  </data>
+  <data name="Dialog_ExportDiagnosticsTitle" xml:space="preserve">
+    <value>Export Diagnostics Report</value>
+  </data>
+  <data name="Dialog_ExportDiagnosticsFilter" xml:space="preserve">
+    <value>ZIP Archive (*.zip)|*.zip</value>
+  </data>
+  <data name="Dialog_ConfirmDeletePortalFormat" xml:space="preserve">
+    <value>Remove folder portal "{0}"?</value>
+  </data>
+  <data name="Dialog_ConfirmDeleteFenceFormat" xml:space="preserve">
+    <value>Delete fence "{0}"?</value>
+  </data>
+  <data name="Notify_OrganizeCompleteTitle" xml:space="preserve">
+    <value>Desktop Organized</value>
+  </data>
+  <data name="Notify_OrganizeCompleteBodyFormat" xml:space="preserve">
+    <value>Organized {0} item(s) across {1} new fence(s) and existing groups.</value>
+  </data>
+  <data name="Notify_OrganizeViewBackupAction" xml:space="preserve">
+    <value>View Backups</value>
+  </data>
+  <data name="Notify_PruneAllResultFormat" xml:space="preserve">
+    <value>Removed {0} broken item(s).</value>
+  </data>
+  <data name="Notify_PruneAllNone" xml:space="preserve">
+    <value>No broken items found.</value>
+  </data>
+  <data name="Notify_CacheTitle" xml:space="preserve">
+    <value>Cache</value>
+  </data>
+  <data name="Notify_CacheCleared" xml:space="preserve">
+    <value>Icon and thumbnail cache cleared.</value>
+  </data>
+  <data name="Notify_LogTitle" xml:space="preserve">
+    <value>Diagnostics Log</value>
+  </data>
+  <data name="Notify_LogVerboseEnabled" xml:space="preserve">
+    <value>Verbose diagnostics logging enabled.</value>
+  </data>
+  <data name="Notify_LogStandardRestored" xml:space="preserve">
+    <value>Standard logging level restored.</value>
+  </data>
+  <data name="Notify_DiagnosticsTitle" xml:space="preserve">
+    <value>Diagnostics Report</value>
+  </data>
+  <data name="Notify_DiagnosticsExportedFormat" xml:space="preserve">
+    <value>Exported "{0}".</value>
+  </data>
+  <data name="Notify_DiagnosticsOpenFolderAction" xml:space="preserve">
+    <value>Show in File Explorer</value>
+  </data>
+  <data name="Notify_DiagnosticsExportFailed" xml:space="preserve">
+    <value>Failed to export diagnostics report. Check logs for details.</value>
+  </data>
+  <data name="Notify_DesktopLayoutTitle" xml:space="preserve">
+    <value>Desktop Layout</value>
+  </data>
+  <data name="Notify_DesktopLayoutSavedFormat" xml:space="preserve">
+    <value>Saved positions for {0} desktop icon(s).</value>
+  </data>
+  <data name="Notify_DesktopLayoutReadFailed" xml:space="preserve">
+    <value>Could not read desktop icon positions. Ensure desktop icons are visible.</value>
+  </data>
+  <data name="Notify_DesktopLayoutSaveFailed" xml:space="preserve">
+    <value>Failed to save desktop icon positions. Check logs for details.</value>
+  </data>
+  <data name="Notify_DesktopLayoutNoneSaved" xml:space="preserve">
+    <value>No saved desktop icon layout found.</value>
+  </data>
+  <data name="Notify_DesktopLayoutRestoredFormat" xml:space="preserve">
+    <value>Restored desktop icon positions ({0}/{1}).</value>
+  </data>
+  <data name="Notify_DesktopLayoutRestoreFailed" xml:space="preserve">
+    <value>Could not restore desktop icon positions.</value>
+  </data>
+  <data name="Notify_PermissionTitle" xml:space="preserve">
+    <value>Administrator Privileges Required</value>
+  </data>
+  <data name="Notify_PermissionPublicDesktop" xml:space="preserve">
+    <value>Hiding shortcuts on the Public Desktop requires administrator privileges.</value>
+  </data>
+  <data name="Notify_PermissionRestartAdminAction" xml:space="preserve">
+    <value>Restart as Administrator</value>
+  </data>
+  <data name="FenceSettings_CheckCenterIcons" xml:space="preserve">
+    <value>Center icons horizontally</value>
+  </data>
+  <data name="FenceSettings_CheckHoverPeek" xml:space="preserve">
+    <value>Expand on hover when rolled up</value>
+  </data>
+  <data name="FenceMenu_HoverPeek" xml:space="preserve">
+    <value>Hover Peek When Rolled Up</value>
+  </data>
+  <data name="FenceMenu_MergeIntoTab" xml:space="preserve">
+    <value>Merge Into Tab</value>
+  </data>
+  <data name="FenceMenu_DetachTab" xml:space="preserve">
+    <value>Detach Current Tab</value>
+  </data>
+  <data name="FenceMenu_MoveToPage" xml:space="preserve">
+    <value>Move to Desktop Page</value>
+  </data>
+  <data name="Fence_PageLabelFormat" xml:space="preserve">
+    <value>Page {0}</value>
+  </data>
+  <data name="Fence_SmartBadge" xml:space="preserve">
+    <value>Smart</value>
+  </data>
+  <data name="Fence_PortalBackTooltip" xml:space="preserve">
+    <value>Up one level</value>
+  </data>
+  <data name="Fence_PortalRootTooltip" xml:space="preserve">
+    <value>Back to portal root</value>
+  </data>
+  <data name="Rules_ColNamePattern" xml:space="preserve">
+    <value>Name Pattern</value>
+  </data>
+  <data name="Rules_ColExclude" xml:space="preserve">
+    <value>Exclude</value>
+  </data>
+  <data name="Rules_PreviewOrganize" xml:space="preserve">
+    <value>Preview</value>
+  </data>
+  <data name="Rules_PreviewDialogTitle" xml:space="preserve">
+    <value>Organize Preview</value>
+  </data>
+  <data name="Rules_PreviewEmpty" xml:space="preserve">
+    <value>No desktop items need organizing.</value>
+  </data>
+  <data name="Rules_CheckMonitorProfiles" xml:space="preserve">
+    <value>Switch layout automatically per monitor setup</value>
+  </data>
+  <data name="Rules_CheckAutoHideOnFocusApp" xml:space="preserve">
+    <value>Auto-hide or highlight fences based on foreground app</value>
+  </data>
+  <data name="Rules_HotkeyRecordHint" xml:space="preserve">
+    <value>Click and press a key combination to record, or Backspace to clear</value>
+  </data>
+  <data name="Notify_HotkeyConflictTitle" xml:space="preserve">
+    <value>Hotkey Conflict</value>
+  </data>
+  <data name="Notify_HotkeyConflictBodyFormat" xml:space="preserve">
+    <value>Failed to register hotkeys (may be in use by another app): {0}</value>
+  </data>
+  <data name="QuickSearch_DesktopGroupLabel" xml:space="preserve">
+    <value>Desktop</value>
+  </data>
+  <data name="Tray_CreateSmartFence" xml:space="preserve">
+    <value>New Smart Fence</value>
+  </data>
+  <data name="Tray_UndoAction" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Tray_RedoAction" xml:space="preserve">
+    <value>Redo</value>
+  </data>
+  <data name="Tray_NextPage" xml:space="preserve">
+    <value>Next Page</value>
+  </data>
+  <data name="Tray_AddPage" xml:space="preserve">
+    <value>Add Page</value>
+  </data>
+  <data name="Notify_UndoApplied" xml:space="preserve">
+    <value>Layout change undone.</value>
+  </data>
+  <data name="Notify_RedoApplied" xml:space="preserve">
+    <value>Layout change redone.</value>
+  </data>
+  <data name="Notify_PageSwitchedFormat" xml:space="preserve">
+    <value>Switched to Page {0}/{1}.</value>
+  </data>
+  <data name="Notify_MonitorProfileAppliedFormat" xml:space="preserve">
+    <value>Applied monitor layout ({0} fences).</value>
+  </data>
+  <data name="Notify_StartupToggleFailed" xml:space="preserve">
+    <value>Failed to update startup setting.</value>
+  </data>
+  <data name="Fence_DefaultTabTitle" xml:space="preserve">
+    <value>Untitled Tab</value>
+  </data>
+  <data name="Fence_DefaultTitle" xml:space="preserve">
+    <value>New Fence</value>
+  </data>
+  <data name="Fence_SmartBrokenShortcutsTitle" xml:space="preserve">
+    <value>Broken Shortcuts</value>
+  </data>
+  <data name="Fence_SmartByExtensionTitleFormat" xml:space="preserve">
+    <value>Filter ({0})</value>
+  </data>
+  <data name="Fence_SmartRecentModifiedTitleFormat" xml:space="preserve">
+    <value>Modified in Last {0} Days</value>
+  </data>
+  <data name="Rules_DefaultRuleName" xml:space="preserve">
+    <value>New Rule</value>
+  </data>
+  <data name="Rules_DefaultTargetFenceTitle" xml:space="preserve">
+    <value>Uncategorized</value>
+  </data>
+  <data name="Rules_PreviewExcludedLabel" xml:space="preserve">
+    <value>Excluded</value>
+  </data>
+  <data name="About_VersionFallback" xml:space="preserve">
+    <value>Beta</value>
+  </data>
+  <data name="Tray_VersionFormat" xml:space="preserve">
+    <value>v{0}</value>
+  </data>
+  <data name="Tray_VersionFallback" xml:space="preserve">
+    <value>Beta</value>
+  </data>
+  <data name="DefaultFence_Apps" xml:space="preserve">
+    <value>Apps</value>
+  </data>
+  <data name="DefaultFence_Docs" xml:space="preserve">
+    <value>Documents</value>
+  </data>
+  <data name="DefaultFence_Folders" xml:space="preserve">
+    <value>Folders</value>
+  </data>
+  <data name="DefaultFence_Media" xml:space="preserve">
+    <value>Media</value>
+  </data>
+  <data name="DefaultFence_Archives" xml:space="preserve">
+    <value>Archives</value>
+  </data>
+  <data name="DefaultFence_Others" xml:space="preserve">
+    <value>Other Files</value>
+  </data>
+  <data name="DefaultRule_Apps" xml:space="preserve">
+    <value>Applications &amp; Shortcuts</value>
+  </data>
+  <data name="DefaultRule_Folders" xml:space="preserve">
+    <value>Folders</value>
+  </data>
+  <data name="DefaultRule_Docs" xml:space="preserve">
+    <value>Documents &amp; Office</value>
+  </data>
+  <data name="DefaultRule_Media" xml:space="preserve">
+    <value>Images, Audio &amp; Video</value>
+  </data>
+  <data name="DefaultRule_Archives" xml:space="preserve">
+    <value>Archives &amp; Disk Images</value>
+  </data>
+  <data name="DefaultRule_Others" xml:space="preserve">
+    <value>Other Files</value>
+  </data>
+  <data name="Cli_RootDescription" xml:space="preserve">
+    <value>FishZeta Desktop Organizer</value>
+  </data>
+  <data name="Cli_RestoreDescription" xml:space="preserve">
+    <value>Restore hidden native desktop icons</value>
+  </data>
+  <data name="Cli_ToggleDescription" xml:space="preserve">
+    <value>Toggle fences visibility</value>
+  </data>
+  <data name="Cli_ShowDescription" xml:space="preserve">
+    <value>Show all fences</value>
+  </data>
+  <data name="Cli_HideDescription" xml:space="preserve">
+    <value>Hide all fences</value>
+  </data>
+  <data name="Cli_OrganizeDescription" xml:space="preserve">
+    <value>Auto-organize desktop items</value>
+  </data>
+  <data name="Cli_SearchDescription" xml:space="preserve">
+    <value>Open quick search</value>
+  </data>
+  <data name="Cli_RollUpDescription" xml:space="preserve">
+    <value>Roll up or expand all fences</value>
+  </data>
+  <data name="Cli_LockDescription" xml:space="preserve">
+    <value>Lock or unlock fence positions</value>
+  </data>
+  <data name="Cli_NextPageDescription" xml:space="preserve">
+    <value>Switch to next desktop page</value>
+  </data>
+  <data name="Cli_PrevPageDescription" xml:space="preserve">
+    <value>Switch to previous desktop page</value>
+  </data>
+  <data name="Cli_UndoDescription" xml:space="preserve">
+    <value>Undo last layout change</value>
+  </data>
+  <data name="Cli_RedoDescription" xml:space="preserve">
+    <value>Redo layout change</value>
+  </data>
+  <data name="Cli_BackupDescription" xml:space="preserve">
+    <value>Create layout snapshot</value>
+  </data>
+  <data name="Cli_BackupNameOptionDescription" xml:space="preserve">
+    <value>Snapshot name</value>
+  </data>
+  <data name="Cli_ExportDiagnosticsDescription" xml:space="preserve">
+    <value>Export diagnostics report (.zip)</value>
+  </data>
+  <data name="Cli_ExportDiagnosticsOutputOptionDescription" xml:space="preserve">
+    <value>Output ZIP file path</value>
+  </data>
+  <data name="Cli_ClearCacheDescription" xml:space="preserve">
+    <value>Clear icon and thumbnail cache</value>
+  </data>
+  <data name="Cli_ClearCacheDiskOptionDescription" xml:space="preserve">
+    <value>Also clear disk thumbnail cache</value>
+  </data>
+  <data name="Update_SectionTitle" xml:space="preserve">
+    <value>Updates</value>
+  </data>
+  <data name="Update_AutoCheckLabel" xml:space="preserve">
+    <value>Check for updates on startup</value>
+  </data>
+  <data name="Update_StatusIdle" xml:space="preserve">
+    <value>Check for updates.</value>
+  </data>
+  <data name="Update_StatusChecking" xml:space="preserve">
+    <value>Checking for updates…</value>
+  </data>
+  <data name="Update_StatusUpToDate" xml:space="preserve">
+    <value>You are up to date</value>
+  </data>
+  <data name="Update_StatusAvailableFormat" xml:space="preserve">
+    <value>Version v{0} is available</value>
+  </data>
+  <data name="Update_StatusDownloadingFormat" xml:space="preserve">
+    <value>Downloading v{0} ({1:F0}%)</value>
+  </data>
+  <data name="Update_StatusVerifying" xml:space="preserve">
+    <value>Verifying SHA-256</value>
+  </data>
+  <data name="Update_StatusReadyFormat" xml:space="preserve">
+    <value>v{0} is ready to install.</value>
+  </data>
+  <data name="Update_StatusApplying" xml:space="preserve">
+    <value>Installing update…</value>
+  </data>
+  <data name="Update_ProgressBytesFormat" xml:space="preserve">
+    <value>{0:F1} MB / {1:F1} MB</value>
+  </data>
+  <data name="Update_ProgressUnknownFormat" xml:space="preserve">
+    <value>Downloaded {0:F1} MB</value>
+  </data>
+  <data name="Update_CheckButton" xml:space="preserve">
+    <value>Check for Updates</value>
+  </data>
+  <data name="Update_DownloadButton" xml:space="preserve">
+    <value>Download Update</value>
+  </data>
+  <data name="Update_CancelDownloadButton" xml:space="preserve">
+    <value>Cancel Download</value>
+  </data>
+  <data name="Update_InstallNowButton" xml:space="preserve">
+    <value>Install Now</value>
+  </data>
+  <data name="Update_ReleasePageButton" xml:space="preserve">
+    <value>Release Page</value>
+  </data>
+  <data name="Update_ReleaseNotesEmpty" xml:space="preserve">
+    <value>No release notes available.</value>
+  </data>
+  <data name="Update_ToastTitle" xml:space="preserve">
+    <value>FishZeta Update Available</value>
+  </data>
+  <data name="Update_ToastBodyFormat" xml:space="preserve">
+    <value>v{0} is now available.</value>
+  </data>
+  <data name="Update_ToastActionView" xml:space="preserve">
+    <value>View Update</value>
+  </data>
+  <data name="Update_ErrorInvalidFeedUrl" xml:space="preserve">
+    <value>Connection failed.</value>
+  </data>
+  <data name="Update_ErrorInvalidDownloadUrl" xml:space="preserve">
+    <value>Connection failed.</value>
+  </data>
+  <data name="Update_ErrorInvalidManifest" xml:space="preserve">
+    <value>Verification failed.</value>
+  </data>
+  <data name="Update_ErrorCheckFailedFormat" xml:space="preserve">
+    <value>Update check failed: {0}</value>
+  </data>
+  <data name="Update_ErrorDownloadFailedFormat" xml:space="preserve">
+    <value>Download or staging failed: {0}</value>
+  </data>
+  <data name="Update_ErrorHashMismatch" xml:space="preserve">
+    <value>SHA-256 verification failed.</value>
+  </data>
+  <data name="Update_ErrorPackageMissingExe" xml:space="preserve">
+    <value>Verification failed.</value>
+  </data>
+  <data name="Update_ErrorStagedFilesMissing" xml:space="preserve">
+    <value>Verification failed.</value>
+  </data>
+  <data name="Update_ErrorLaunchUpdaterFailed" xml:space="preserve">
+    <value>Failed to launch updater.</value>
+  </data>
+  <data name="Update_ErrorElevationCanceled" xml:space="preserve">
+    <value>Elevation was canceled.</value>
+  </data>
+  <data name="Tray_CheckUpdates" xml:space="preserve">
+    <value>Check for Updates</value>
+  </data>
+  <data name="Tray_UpdateAvailableTooltipFormat" xml:space="preserve">
+    <value>v{0} available</value>
+  </data>
+  <data name="FenceSettings_CheckFollowSystemTheme" xml:space="preserve">
+    <value>Follow Windows light/dark theme automatically</value>
+  </data>
+  <data name="Rules_TabRules" xml:space="preserve">
+    <value>Organize Rules</value>
+  </data>
+  <data name="Rules_TabGeneral" xml:space="preserve">
+    <value>General &amp; Hotkeys</value>
+  </data>
+  <data name="Rules_SectionDesktop" xml:space="preserve">
+    <value>Desktop &amp; Layout</value>
+  </data>
+  <data name="Rules_SectionHotkeys" xml:space="preserve">
+    <value>Global Hotkeys</value>
+  </data>
+  <data name="Rules_SectionSystem" xml:space="preserve">
+    <value>System &amp; Performance</value>
+  </data>
+  <data name="Common_Yes" xml:space="preserve">
+    <value>Yes</value>
+  </data>
+  <data name="Common_No" xml:space="preserve">
+    <value>No</value>
+  </data>
+  <data name="MessageBox_TypeInfo" xml:space="preserve">
+    <value>Information</value>
+  </data>
+  <data name="MessageBox_TypeQuestion" xml:space="preserve">
+    <value>Confirm</value>
+  </data>
+  <data name="MessageBox_TypeWarning" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="MessageBox_TypeError" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="Dialog_ConfirmRestartAdminTitle" xml:space="preserve">
+    <value>Restart as Administrator</value>
+  </data>
+  <data name="Dialog_ConfirmRestartAdminMessage" xml:space="preserve">
+    <value>FishZeta will restart with administrator privileges.
+
+The current instance will close and a UAC prompt will appear. Continue?</value>
+  </data>
+  <data name="Update_ConfirmInstallTitle" xml:space="preserve">
+    <value>Install Update</value>
+  </data>
+  <data name="Update_ConfirmInstallFormat" xml:space="preserve">
+    <value>Ready to install FishZeta v{0}.
+
+Elevation will be requested and the app will restart.</value>
+  </data>
+  <data name="Tray_PrevPage" xml:space="preserve">
+    <value>Prev Page</value>
+  </data>
+  <data name="Tray_RemovePage" xml:space="preserve">
+    <value>Remove Page</value>
+  </data>
+  <data name="Tray_RenamePage" xml:space="preserve">
+    <value>Rename Page</value>
+  </data>
+  <data name="Tray_PeekFences" xml:space="preserve">
+    <value>Peek Fences</value>
+  </data>
+  <data name="Rules_HotkeyNextPage" xml:space="preserve">
+    <value>Next Desktop Page:</value>
+  </data>
+  <data name="Rules_HotkeyPrevPage" xml:space="preserve">
+    <value>Previous Desktop Page:</value>
+  </data>
+  <data name="Rules_HotkeyPeekFences" xml:space="preserve">
+    <value>Peek / Reveal Fences:</value>
+  </data>
+  <data name="Rules_TabAppFocus" xml:space="preserve">
+    <value>App Focus Rules</value>
+  </data>
+  <data name="QuickSearch_NoResults" xml:space="preserve">
+    <value>No matching items found</value>
+  </data>
+  <data name="Fence_EmptyFilterHint" xml:space="preserve">
+    <value>No items match the current filter</value>
+  </data>
+  <data name="Fence_ContextMoveToFence" xml:space="preserve">
+    <value>Move to Another Fence</value>
+  </data>
+  <data name="Fence_ContextQuickPreview" xml:space="preserve">
+    <value>Quick Preview (Space)</value>
+  </data>
+  <data name="Fence_ContextEdgeDock" xml:space="preserve">
+    <value>Edge Auto-Hide</value>
+  </data>
+  <data name="Fence_ContextEdgeDockNone" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="Fence_ContextEdgeDockLeft" xml:space="preserve">
+    <value>Dock to Left Edge</value>
+  </data>
+  <data name="Fence_ContextEdgeDockRight" xml:space="preserve">
+    <value>Dock to Right Edge</value>
+  </data>
+  <data name="Fence_ContextEdgeDockTop" xml:space="preserve">
+    <value>Dock to Top Edge</value>
+  </data>
+  <data name="Fence_ContextSortSizeDesc" xml:space="preserve">
+    <value>Size (Largest First)</value>
+  </data>
+  <data name="Fence_ContextSortSizeAsc" xml:space="preserve">
+    <value>Size (Smallest First)</value>
+  </data>
+  <data name="Fence_ContextSortCreatedDesc" xml:space="preserve">
+    <value>Date Created (Newest)</value>
+  </data>
+  <data name="Fence_ContextSortModifiedAsc" xml:space="preserve">
+    <value>Date Modified (Oldest)</value>
+  </data>
+  <data name="Fence_ContextSortTypeDesc" xml:space="preserve">
+    <value>Type (Z–A)</value>
+  </data>
+  <data name="Fence_ContextNewFolder" xml:space="preserve">
+    <value>New Folder</value>
+  </data>
+  <data name="Fence_ContextNewTextFile" xml:space="preserve">
+    <value>New Text Document</value>
+  </data>
+  <data name="Fence_ContextShowHiddenFiles" xml:space="preserve">
+    <value>Show Hidden Files</value>
+  </data>
+  <data name="Fence_ContextPortalFilter" xml:space="preserve">
+    <value>Set Extension Filter…</value>
+  </data>
+  <data name="Fence_ContextRefresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="Fence_ContextCopy" xml:space="preserve">
+    <value>Copy (Ctrl+C)</value>
+  </data>
+  <data name="Fence_ContextCut" xml:space="preserve">
+    <value>Cut (Ctrl+X)</value>
+  </data>
+  <data name="Fence_ContextPaste" xml:space="preserve">
+    <value>Paste (Ctrl+V)</value>
+  </data>
+  <data name="Fence_ContextRenameFile" xml:space="preserve">
+    <value>Rename File</value>
+  </data>
+  <data name="QuickPreview_Title" xml:space="preserve">
+    <value>Quick Preview</value>
+  </data>
+  <data name="QuickPreview_Unsupported" xml:space="preserve">
+    <value>Built-in preview is not supported for this file type. Press Enter to open with the default app.</value>
+  </data>
+  <data name="QuickPreview_OpenDefault" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="QuickPreview_OpenLocation" xml:space="preserve">
+    <value>Open Location</value>
+  </data>
+  <data name="QuickPreview_CopyPath" xml:space="preserve">
+    <value>Copy Path</value>
+  </data>
+  <data name="QuickPreview_Loading" xml:space="preserve">
+    <value>Loading preview…</value>
+  </data>
+  <data name="QuickPreview_TruncatedNotice" xml:space="preserve">
+    <value>Large file — showing the first 128 KB of text.</value>
+  </data>
+  <data name="QuickPreview_PdfNotice" xml:space="preserve">
+    <value>PDF thumbnail preview · Press Enter to open in your default PDF viewer.</value>
+  </data>
+  <data name="QuickPreview_FooterHint" xml:space="preserve">
+    <value>Space / Esc Close · Enter Open · Shift+Enter Locate</value>
+  </data>
+  <data name="QuickPreview_FileNotFound" xml:space="preserve">
+    <value>The file or folder no longer exists.</value>
+  </data>
+  <data name="QuickPreview_DirectoryCountFormat" xml:space="preserve">
+    <value>Folder · {0} item(s)</value>
+  </data>
+  <data name="Fence_PortalClearExtFilterTooltip" xml:space="preserve">
+    <value>Clear extension filter</value>
+  </data>
+  <data name="Settings_ThemeLabel" xml:space="preserve">
+    <value>App Theme</value>
+  </data>
+  <data name="Settings_ThemeSystem" xml:space="preserve">
+    <value>Follow System</value>
+  </data>
+  <data name="Settings_ThemeLight" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="Settings_ThemeDark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="Settings_LanguageLabel" xml:space="preserve">
+    <value>Language (restart to fully apply)</value>
+  </data>
+  <data name="Settings_LanguageSystem" xml:space="preserve">
+    <value>Follow System</value>
+  </data>
+  <data name="Settings_ShowStartupSplash" xml:space="preserve">
+    <value>Show startup splash animation</value>
+  </data>
+  <data name="Settings_EnableQuickLook" xml:space="preserve">
+    <value>Prefer QuickLook for Spacebar preview (if running)</value>
+  </data>
+  <data name="Settings_BackupRetention" xml:space="preserve">
+    <value>Auto-retained snapshot count</value>
+  </data>
+  <data name="Common_Minimize" xml:space="preserve">
+    <value>Minimize</value>
+  </data>
+  <data name="Common_MaximizeRestore" xml:space="preserve">
+    <value>Maximize / Restore</value>
+  </data>
+  <data name="Rules_MoveRuleUp" xml:space="preserve">
+    <value>Move rule priority up</value>
+  </data>
+  <data name="Rules_MoveRuleDown" xml:space="preserve">
+    <value>Move rule priority down</value>
+  </data>
+  <data name="Rules_ColProcessName" xml:space="preserve">
+    <value>Process (.exe)</value>
+  </data>
+  <data name="Rules_ColHideAll" xml:space="preserve">
+    <value>Hide All</value>
+  </data>
+  <data name="FenceSettings_SmartQueryMode" xml:space="preserve">
+    <value>Query Mode</value>
+  </data>
+  <data name="FenceSettings_SmartQueryRecent" xml:space="preserve">
+    <value>Recently Modified Files</value>
+  </data>
+  <data name="FenceSettings_SmartQueryBroken" xml:space="preserve">
+    <value>Broken Shortcuts (.lnk)</value>
+  </data>
+  <data name="FenceSettings_SmartQueryByExt" xml:space="preserve">
+    <value>Filter by Extension</value>
+  </data>
+  <data name="FenceSettings_SmartQueryExtensions" xml:space="preserve">
+    <value>Extensions (e.g. .pdf;.docx)</value>
+  </data>
+  <data name="FenceSettings_SmartQueryDays" xml:space="preserve">
+    <value>Days (1–365)</value>
+  </data>
+  <data name="FenceSettings_SmartQueryRoots" xml:space="preserve">
+    <value>Scan Directories (; separated, empty = Desktop &amp; Documents)</value>
+  </data>
+  <data name="FenceSettings_SmartQueryRecursive" xml:space="preserve">
+    <value>Scan subdirectories recursively</value>
+  </data>
+  <data name="FenceSettings_FadeWhenInactive" xml:space="preserve">
+    <value>Fade out when inactive (reveal on hover)</value>
+  </data>
+  <data name="QuickSearch_SearchInputName" xml:space="preserve">
+    <value>Quick Search Input</value>
+  </data>
+</root>

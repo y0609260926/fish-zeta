@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows.Threading;
 using FishZeta.Interop;
@@ -157,8 +158,14 @@ public static class CrashRecoveryService
         Action onExit,
         ILogger logger)
     {
-        // Hold our own handle to the named kernel event so it survives abrupt parent termination.
-        var gracefulEvent = new EventWaitHandle(initialState: false, EventResetMode.ManualReset, gracefulEventName);
+        // Try to open the parent's existing graceful-exit event.
+        // If it no longer exists, the parent already exited cleanly before the watchdog finished starting.
+        if (!EventWaitHandle.TryOpenExisting(gracefulEventName, out var gracefulEvent))
+        {
+            LogMessages.LogWatchdogGracefulExitObserved(logger, parentPid);
+            _ = staDispatcher.BeginInvoke(onExit);
+            return;
+        }
 
         var waiter = new Thread(() =>
         {
@@ -174,6 +181,10 @@ public static class CrashRecoveryService
             catch (InvalidOperationException)
             {
                 // Parent process has already exited
+            }
+            catch (Win32Exception)
+            {
+                // Access denied or parent already exited
             }
 
             bool isGraceful;
@@ -197,12 +208,21 @@ public static class CrashRecoveryService
                 return;
             }
 
+            // Guard against racing with a newly launched live FishZeta instance (e.g. UAC restart / update relaunch)
+            if (IsLiveInstanceRunning())
+            {
+                LogMessages.LogWatchdogGracefulExitObserved(logger, parentPid);
+                _ = staDispatcher.BeginInvoke(onExit);
+                return;
+            }
+
             LogMessages.LogWatchdogAbnormalExitDetected(logger, parentPid);
             _ = staDispatcher.BeginInvoke(() =>
             {
                 try
                 {
-                    RunStandaloneRestore(logger: logger);
+                    if (!IsLiveInstanceRunning())
+                        RunStandaloneRestore(logger: logger);
                 }
                 finally
                 {
@@ -216,5 +236,34 @@ public static class CrashRecoveryService
         };
 
         waiter.Start();
+    }
+
+    private static bool IsLiveInstanceRunning()
+    {
+        try
+        {
+            using var mutex = new Mutex(initiallyOwned: false, "FishZeta_SingleInstance_Mutex_v1", out var createdNew);
+            if (!createdNew)
+            {
+                // Verify whether it is actually held by trying a zero-wait acquire
+                try
+                {
+                    if (!mutex.WaitOne(0))
+                        return true;
+                    mutex.ReleaseMutex();
+                }
+                catch (AbandonedMutexException)
+                {
+                    // Previous holder crashed and abandoned the mutex -> recovery IS needed
+                    try { mutex.ReleaseMutex(); } catch { }
+                    return false;
+                }
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

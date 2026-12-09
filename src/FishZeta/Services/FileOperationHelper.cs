@@ -58,6 +58,13 @@ internal static unsafe class FileOperationHelper
         return RunOnStaAsync(() => CopyEntriesCore(sourceList, targetDir, shouldSkip, logger));
     }
 
+    private enum CopyOpOutcome
+    {
+        Succeeded,
+        AbortedByUser,
+        ComFailed
+    }
+
     private static List<(string Source, string Dest)> CopyEntriesCore(
         List<string> sourceList,
         string targetDir,
@@ -101,8 +108,10 @@ internal static unsafe class FileOperationHelper
         if (planned.Count == 0)
             return created;
 
-        if (TryCopyViaIFileOperation(planned, targetDir, logger))
+        var opOutcome = TryCopyViaIFileOperation(planned, targetDir, logger);
+        if (opOutcome is CopyOpOutcome.Succeeded or CopyOpOutcome.AbortedByUser)
         {
+            // Collect whichever items were copied (respecting user cancellation without falling back to File.Copy)
             foreach (var item in planned)
             {
                 if (File.Exists(item.Dest) || Directory.Exists(item.Dest))
@@ -114,9 +123,12 @@ internal static unsafe class FileOperationHelper
             return created;
         }
 
-        // Fallback if IFileOperation COM fails
+        // Fallback only when IFileOperation COM could not be invoked at all
         foreach (var (src, dest, _, isDir) in planned)
         {
+            if (File.Exists(dest) || Directory.Exists(dest))
+                continue;
+
             try
             {
                 if (isDir)
@@ -142,7 +154,7 @@ internal static unsafe class FileOperationHelper
         return created;
     }
 
-    private static bool TryCopyViaIFileOperation(
+    private static CopyOpOutcome TryCopyViaIFileOperation(
         List<(string Source, string Dest, string DestName, bool IsDir)> planned,
         string targetDir,
         ILogger? logger)
@@ -154,7 +166,7 @@ internal static unsafe class FileOperationHelper
         try
         {
             if (PInvoke.CoCreateInstance(ClsidFileOperation, null, CLSCTX.CLSCTX_ALL, out IFileOperation op).Failed)
-                return false;
+                return CopyOpOutcome.ComFailed;
 
             fileOp = op;
             fileOp.SetOperationFlags(
@@ -165,12 +177,12 @@ internal static unsafe class FileOperationHelper
 
             var iidShellItem = typeof(IShellItem).GUID;
             if (CreateShellItem(targetDir, &iidShellItem, out destFolderItem) is false || destFolderItem is null)
-                return false;
+                return CopyOpOutcome.ComFailed;
 
             foreach (var item in planned)
             {
                 if (!CreateShellItem(item.Source, &iidShellItem, out var srcItem) || srcItem is null)
-                    return false;
+                    return CopyOpOutcome.ComFailed;
 
                 srcItems.Add(srcItem);
                 fixed (char* pDestName = item.DestName)
@@ -181,13 +193,13 @@ internal static unsafe class FileOperationHelper
 
             fileOp.PerformOperations();
             fileOp.GetAnyOperationsAborted(out var aborted);
-            return !aborted;
+            return aborted ? CopyOpOutcome.AbortedByUser : CopyOpOutcome.Succeeded;
         }
         catch (Exception ex)
         {
             if (logger is not null)
                 LogMessages.LogFileOperationFailed(logger, ex, "IFileOperation.CopyItem", targetDir);
-            return false;
+            return CopyOpOutcome.ComFailed;
         }
         finally
         {
@@ -208,11 +220,30 @@ internal static unsafe class FileOperationHelper
         if (maxDepth <= 0)
             return;
 
+        try
+        {
+            if ((File.GetAttributes(sourceDir) & FileAttributes.ReparsePoint) != 0)
+                return;
+        }
+        catch
+        {
+            return;
+        }
+
         Directory.CreateDirectory(destDir);
         foreach (var file in Directory.EnumerateFiles(sourceDir))
         {
-            var destFile = Path.Combine(destDir, Path.GetFileName(file));
-            File.Copy(file, destFile, overwrite: false);
+            try
+            {
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                    continue;
+                var destFile = Path.Combine(destDir, Path.GetFileName(file));
+                File.Copy(file, destFile, overwrite: false);
+            }
+            catch
+            {
+                // Skip individual locked/unreadable files rather than aborting entire tree copy
+            }
         }
 
         foreach (var subDir in Directory.EnumerateDirectories(sourceDir))
@@ -272,43 +303,30 @@ internal static unsafe class FileOperationHelper
 
     public static void DeleteToRecycleBin(string path, ILogger? logger = null)
     {
-        if (string.IsNullOrWhiteSpace(path) || (!File.Exists(path) && !Directory.Exists(path)))
+        if (string.IsNullOrWhiteSpace(path))
             return;
 
-        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+        DeleteStaWorker.Run(() =>
         {
-            DeleteManyViaIFileOperation([path], logger);
-            return;
-        }
-
-        EnsureStaWorkerStarted();
-        using var done = new ManualResetEventSlim(false);
-        StaWorkQueue.Enqueue(() =>
-        {
-            try
-            {
+            if (File.Exists(path) || Directory.Exists(path))
                 DeleteManyViaIFileOperation([path], logger);
-            }
-            finally
-            {
-                try { done.Set(); } catch (ObjectDisposedException) { }
-            }
-        });
-        StaSignal.Release();
-        done.Wait(TimeSpan.FromSeconds(10));
+            return true;
+        }, timeoutMs: 10000);
     }
 
     public static Task DeleteToRecycleBinAsync(IReadOnlyList<string> paths, ILogger? logger = null)
     {
-        var existing = paths
-            .Where(p => !string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p)))
-            .ToList();
-        if (existing.Count == 0)
+        if (paths.Count == 0)
             return Task.CompletedTask;
 
-        return RunOnStaAsync(() =>
+        var snapshot = paths.ToList();
+        return RunOnDeleteStaAsync(() =>
         {
-            DeleteManyViaIFileOperation(existing, logger);
+            var existing = snapshot
+                .Where(p => !string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p)))
+                .ToList();
+            if (existing.Count > 0)
+                DeleteManyViaIFileOperation(existing, logger);
             return true;
         });
     }
@@ -375,52 +393,29 @@ internal static unsafe class FileOperationHelper
         return true;
     }
 
-    private static readonly ConcurrentQueue<Action> StaWorkQueue = new();
-    private static readonly SemaphoreSlim StaSignal = new(0);
-    private static int _staWorkerStarted;
-
-    private static void EnsureStaWorkerStarted()
-    {
-        if (Volatile.Read(ref _staWorkerStarted) != 0)
-            return;
-
-        if (Interlocked.CompareExchange(ref _staWorkerStarted, 1, 0) != 0)
-            return;
-
-        var thread = new Thread(() =>
-        {
-            while (true)
-            {
-                StaSignal.Wait();
-                if (!StaWorkQueue.TryDequeue(out var work))
-                    continue;
-                try { work(); } catch { }
-            }
-        })
-        {
-            IsBackground = true,
-            Name = "FishZeta.FileOpStaWorker"
-        };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-    }
+    // Separate message-pumping STA workers for copy and delete so slow copies never block Recycle Bin deletions
+    private static readonly Interop.StaMessagePumpWorker CopyStaWorker = new("FishZeta.FileCopyStaWorker");
+    private static readonly Interop.StaMessagePumpWorker DeleteStaWorker = new("FishZeta.FileDeleteStaWorker");
 
     private static Task<T> RunOnStaAsync<T>(Func<T> action)
     {
-        EnsureStaWorkerStarted();
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        StaWorkQueue.Enqueue(() =>
+        CopyStaWorker.Post(() =>
         {
-            try
-            {
-                tcs.SetResult(action());
-            }
-            catch (Exception ex)
-            {
-                tcs.SetException(ex);
-            }
+            try { tcs.SetResult(action()); }
+            catch (Exception ex) { tcs.SetException(ex); }
         });
-        StaSignal.Release();
+        return tcs.Task;
+    }
+
+    private static Task<T> RunOnDeleteStaAsync<T>(Func<T> action)
+    {
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        DeleteStaWorker.Post(() =>
+        {
+            try { tcs.SetResult(action()); }
+            catch (Exception ex) { tcs.SetException(ex); }
+        });
         return tcs.Task;
     }
 }

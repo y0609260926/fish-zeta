@@ -348,6 +348,12 @@ public sealed class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         ScrollOwner?.InvalidateScrollInfo();
     }
 
+    public void ScrollToIndex(int index)
+    {
+        if (index >= 0)
+            ScrollItemIndexIntoView(index);
+    }
+
     protected override void BringIndexIntoView(int index)
     {
         if (index < 0)

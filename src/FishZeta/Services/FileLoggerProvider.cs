@@ -11,21 +11,29 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope
     private const long DefaultMaxFileSizeBytes = 5 * 1024 * 1024;
     private const int DefaultMaxRetainedFiles = 14;
     private const string FlushSentinel = "__FISHZETA_FLUSH__";
+    private static readonly int NewLineByteCount = Encoding.UTF8.GetByteCount(Environment.NewLine);
+
+    private readonly record struct LogQueueEntry(long Seq, string Line);
+    private readonly record struct FlushWaiter(long TargetSeq, ManualResetEventSlim Signal);
 
     private readonly string _logDir;
     private readonly long _maxFileSizeBytes;
     private readonly int _maxRetainedFiles;
     private readonly ConcurrentDictionary<string, FileLogger> _loggers = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Channel<string> _channel;
-    private readonly ConcurrentQueue<ManualResetEventSlim> _flushWaiters = new();
+    private readonly Channel<LogQueueEntry> _channel;
+    private readonly ConcurrentQueue<FlushWaiter> _flushWaiters = new();
     private readonly ManualResetEventSlim _writerStopped = new(false);
     private IExternalScopeProvider _scopeProvider = new LoggerExternalScopeProvider();
     private StreamWriter? _writer;
     private string? _currentDateKey;
+    private int _cachedDayStamp;
+    private string _cachedDateKey = string.Empty;
     private long _currentFileBytes;
     private int _currentFileIndex;
+    private long _enqueuedSeq;
+    private long _processedSeq;
     private volatile int _minLevel;
-    private volatile bool _disposed;
+    private int _disposed;
 
     public string LogDirectory => _logDir;
 
@@ -64,7 +72,7 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope
             // Logging must never crash startup
         }
 
-        _channel = Channel.CreateBounded<string>(new BoundedChannelOptions(4096)
+        _channel = Channel.CreateBounded<LogQueueEntry>(new BoundedChannelOptions(4096)
         {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
@@ -84,22 +92,27 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope
 
     internal void EnqueueLine(string line)
     {
-        if (_disposed)
+        if (Volatile.Read(ref _disposed) != 0)
             return;
 
-        _channel.Writer.TryWrite(line);
+        var seq = Interlocked.Increment(ref _enqueuedSeq);
+        _channel.Writer.TryWrite(new LogQueueEntry(seq, line));
     }
 
     public void Flush(int timeoutMs = 1500)
     {
-        if (_disposed)
+        if (Volatile.Read(ref _disposed) != 0)
+            return;
+
+        var targetSeq = Volatile.Read(ref _enqueuedSeq);
+        if (Volatile.Read(ref _processedSeq) >= targetSeq && targetSeq == 0)
             return;
 
         using var mre = new ManualResetEventSlim(false);
-        _flushWaiters.Enqueue(mre);
-        if (!_channel.Writer.TryWrite(FlushSentinel))
+        _flushWaiters.Enqueue(new FlushWaiter(targetSeq, mre));
+        if (!_channel.Writer.TryWrite(new LogQueueEntry(targetSeq, FlushSentinel)))
         {
-            DrainFlushWaiters();
+            DrainFlushWaiters(long.MaxValue);
             return;
         }
 
@@ -112,14 +125,17 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope
         {
             while (await _channel.Reader.WaitToReadAsync().ConfigureAwait(false))
             {
-                while (_channel.Reader.TryRead(out var line))
+                while (_channel.Reader.TryRead(out var entry))
                 {
-                    if (!ReferenceEquals(line, FlushSentinel))
-                        WriteLineToDisk(line);
+                    if (!ReferenceEquals(entry.Line, FlushSentinel))
+                        WriteLineToDisk(entry.Line);
+
+                    if (entry.Seq > _processedSeq)
+                        Volatile.Write(ref _processedSeq, entry.Seq);
                 }
 
                 try { _writer?.Flush(); } catch { }
-                DrainFlushWaiters();
+                DrainFlushWaiters(Volatile.Read(ref _processedSeq));
             }
         }
         catch
@@ -136,25 +152,52 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope
             }
             catch { }
 
-            DrainFlushWaiters();
+            DrainFlushWaiters(long.MaxValue);
             try { _writerStopped.Set(); } catch (ObjectDisposedException) { }
         }
     }
 
-    private void DrainFlushWaiters()
+    private void DrainFlushWaiters(long processedSeq)
     {
+        List<FlushWaiter>? pending = null;
         while (_flushWaiters.TryDequeue(out var waiter))
         {
-            try { waiter.Set(); } catch { }
+            if (waiter.TargetSeq <= processedSeq)
+            {
+                try { waiter.Signal.Set(); } catch { }
+            }
+            else
+            {
+                pending ??= new List<FlushWaiter>(2);
+                pending.Add(waiter);
+            }
         }
+
+        if (pending is not null)
+        {
+            foreach (var waiter in pending)
+                _flushWaiters.Enqueue(waiter);
+        }
+    }
+
+    private string GetTodayDateKey()
+    {
+        var now = DateTime.Now;
+        var dayStamp = now.Year * 10000 + now.Month * 100 + now.Day;
+        if (dayStamp != _cachedDayStamp)
+        {
+            _cachedDayStamp = dayStamp;
+            _cachedDateKey = now.ToString("yyyyMMdd");
+        }
+        return _cachedDateKey;
     }
 
     private void WriteLineToDisk(string line)
     {
         try
         {
-            var dateKey = DateTime.Now.ToString("yyyyMMdd");
-            var lineBytes = Encoding.UTF8.GetByteCount(line) + Encoding.UTF8.GetByteCount(Environment.NewLine);
+            var dateKey = GetTodayDateKey();
+            var lineBytes = Encoding.UTF8.GetByteCount(line) + NewLineByteCount;
             var sizeExceeded = _currentFileBytes > 0 && _currentFileBytes + lineBytes > _maxFileSizeBytes;
 
             if (_writer is null
@@ -253,9 +296,8 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope
 
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
-        _disposed = true;
 
         _channel.Writer.TryComplete();
         _writerStopped.Wait(1500);

@@ -27,6 +27,16 @@ public partial class FenceSettingsDialog : Window
     public bool ResultHoverPeekEnabled => _vm.HoverPeekEnabled;
     public bool ResultFollowSystemTheme => _vm.FollowSystemTheme;
     public string ResultPortalPath => _vm.PortalPath;
+    public string ResultPortalExtensionFilter => _vm.PortalExtensionFilter;
+    public bool ResultPortalShowHidden => _vm.PortalShowHidden;
+    public SmartQueryKind ResultSmartQueryKind => Enum.IsDefined((SmartQueryKind)_vm.SmartQueryKindIndex) ? (SmartQueryKind)_vm.SmartQueryKindIndex : SmartQueryKind.RecentModified;
+    public string ResultSmartQueryFilter => _vm.SmartQueryFilter;
+    public int ResultSmartQueryDays => Math.Clamp(_vm.SmartQueryDays, 1, 365);
+    public string ResultSmartQueryRoots => _vm.SmartQueryRoots;
+    public bool ResultSmartQueryRecursive => _vm.SmartQueryRecursive;
+    public EdgeDockSide ResultEdgeDockSide => Enum.IsDefined((EdgeDockSide)_vm.EdgeDockSideIndex) ? (EdgeDockSide)_vm.EdgeDockSideIndex : EdgeDockSide.None;
+    public bool ResultFadeWhenInactive => _vm.FadeWhenInactive;
+    public double ResultInactiveOpacity => _vm.InactiveOpacity;
     public bool ApplyAppearanceToAll => _vm.ApplyAppearanceToAll;
 
     public FenceSettingsDialog(FenceViewModel vm)
@@ -35,7 +45,6 @@ public partial class FenceSettingsDialog : Window
         _vm = new FenceSettingsDialogViewModel(vm);
         DataContext = _vm;
 
-        IconViewRadio.IsChecked = !_vm.IsListView;
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(FenceSettingsDialogViewModel.BackgroundHex)
@@ -44,10 +53,6 @@ public partial class FenceSettingsDialog : Window
                 or nameof(FenceSettingsDialogViewModel.BorderHex))
             {
                 UpdatePresetSelection();
-            }
-            else if (e.PropertyName == nameof(FenceSettingsDialogViewModel.IsListView))
-            {
-                IconViewRadio.IsChecked = !_vm.IsListView;
             }
         };
 
@@ -137,9 +142,6 @@ public partial class FenceSettingsDialog : Window
     private void PickHeaderColor_Click(object sender, RoutedEventArgs e) => PickColorInto(_vm.HeaderHex, hex => _vm.HeaderHex = hex);
     private void PickTextColor_Click(object sender, RoutedEventArgs e) => PickColorInto(_vm.TextHex, hex => _vm.TextHex = hex);
     private void PickBorderColor_Click(object sender, RoutedEventArgs e) => PickColorInto(_vm.BorderHex, hex => _vm.BorderHex = hex, preserveAlpha: true);
-
-    private void IconViewRadio_Checked(object sender, RoutedEventArgs e)
-        => _vm.IsListView = false;
 
     private void BrowsePortal_Click(object sender, RoutedEventArgs e)
     {

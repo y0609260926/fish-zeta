@@ -20,6 +20,10 @@ public sealed class LayoutUndoService
 
     public bool CanUndo => _undoStack.Count > 0;
     public bool CanRedo => _redoStack.Count > 0;
+    public int UndoCount => _undoStack.Count;
+    public int RedoCount => _redoStack.Count;
+    public string? PeekUndoLabel => _undoStack.Count > 0 ? _undoStack[^1].Label : null;
+    public string? PeekRedoLabel => _redoStack.Count > 0 ? _redoStack[^1].Label : null;
 
     public LayoutUndoService(int maxDepth = DefaultMaxDepth)
     {
@@ -87,7 +91,8 @@ public sealed class LayoutUndoService
 
     private static SnapshotEntry Capture(AppConfig config, string label)
     {
-        var bytes = ConfigService.SerializeToBytes(config);
+        var stable = config.ShallowCloneWithoutTransients();
+        var bytes = ConfigService.SerializeToBytes(stable);
         var hash = XxHash64.HashToUInt64(bytes);
         return new SnapshotEntry(label, bytes, hash);
     }

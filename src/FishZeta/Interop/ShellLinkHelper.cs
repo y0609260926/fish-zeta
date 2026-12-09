@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.InteropServices;
 using FishZeta.Services;
@@ -15,10 +16,12 @@ public sealed record ShortcutTargetInfo(string TargetPath, bool Exists);
 public static unsafe class ShellLinkHelper
 {
     private sealed record CachedShortcutEntry(long LastWriteTicks, ShortcutTargetInfo? Info);
+    private sealed record WaiterEntry(Action<ShortcutTargetInfo?> Callback, Func<bool>? ShouldProcess);
 
     private static readonly Guid ClsidShellLink = new("00021401-0000-0000-C000-000000000046");
     private static readonly MemoryCache TargetCache = new(new MemoryCacheOptions { SizeLimit = 1024 });
     private static readonly StaMessagePumpWorker StaWorker = new("FishZeta.ShellLinkStaWorker");
+    private static readonly ConcurrentDictionary<string, List<WaiterEntry>> InFlight = new(StringComparer.OrdinalIgnoreCase);
 
     public static bool TryGetCachedShortcutTarget(
         string lnkPath,
@@ -57,30 +60,95 @@ public static unsafe class ShellLinkHelper
             return;
         }
 
+        var key = lnkPath.ToUpperInvariant();
+        var waiter = new WaiterEntry(onCompleted, shouldProcess);
+        var shouldEnqueue = false;
+        while (true)
+        {
+            if (InFlight.TryGetValue(key, out var existing))
+            {
+                lock (existing)
+                {
+                    if (InFlight.TryGetValue(key, out var current) && ReferenceEquals(current, existing))
+                    {
+                        existing.Add(waiter);
+                        break;
+                    }
+                }
+                continue;
+            }
+
+            var created = new List<WaiterEntry> { waiter };
+            if (InFlight.TryAdd(key, created))
+            {
+                shouldEnqueue = true;
+                break;
+            }
+        }
+
+        if (!shouldEnqueue)
+            return;
+
         StaWorker.Post(() =>
         {
-            if (shouldProcess is not null && !shouldProcess())
-                return;
-
             ShortcutTargetInfo? result = null;
             try
             {
+                if (!HasActiveWaiter(key))
+                    return;
+
                 result = ResolveShortcutTarget(lnkPath);
             }
             catch
             {
                 result = null;
             }
+            finally
+            {
+                CompleteWaiters(key, result);
+            }
+        });
+    }
 
+    private static bool HasActiveWaiter(string key)
+    {
+        if (!InFlight.TryGetValue(key, out var list))
+            return false;
+
+        lock (list)
+        {
+            foreach (var entry in list)
+            {
+                if (entry.ShouldProcess is null || entry.ShouldProcess())
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static void CompleteWaiters(string key, ShortcutTargetInfo? result)
+    {
+        if (!InFlight.TryRemove(key, out var list))
+            return;
+
+        WaiterEntry[] snapshot;
+        lock (list)
+        {
+            snapshot = list.ToArray();
+        }
+
+        foreach (var entry in snapshot)
+        {
             try
             {
-                onCompleted(result);
+                if (entry.ShouldProcess is null || entry.ShouldProcess())
+                    entry.Callback(result);
             }
             catch
             {
                 // Ignore callback failures
             }
-        });
+        }
     }
 
     public static ShortcutTargetInfo? ResolveShortcutTarget(string lnkPath)

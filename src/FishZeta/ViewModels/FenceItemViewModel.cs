@@ -208,6 +208,40 @@ public sealed partial class FenceItemViewModel : ObservableObject
         }
     }
 
+    public long FileSizeBytes
+    {
+        get
+        {
+            if (_isShellVirtual || _isDirectory || !_exists)
+                return 0;
+            try
+            {
+                return new FileInfo(FullPath).Length;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+    }
+
+    public DateTime CreationTimeUtc
+    {
+        get
+        {
+            if (_isShellVirtual || !_exists)
+                return DateTime.MinValue;
+            try
+            {
+                return _isDirectory ? Directory.GetCreationTimeUtc(FullPath) : File.GetCreationTimeUtc(FullPath);
+            }
+            catch
+            {
+                return DateTime.MinValue;
+            }
+        }
+    }
+
     public string ToolTipText
     {
         get
@@ -217,7 +251,9 @@ public sealed partial class FenceItemViewModel : ObservableObject
             if (!_exists)
                 return string.Format(Strings.FenceItem_TooltipMissingFormat, FullPath);
 
-            var target = EnsureShortcutTargetResolved();
+            // Use already-resolved or cached shortcut target without triggering eager COM resolution on container realization.
+            // Full resolution is triggered lazily on ToolTipOpening via RequestShortcutTargetResolution().
+            var target = _shortcutResolved ? _shortcutTarget : TryGetCachedShortcutTargetNoQueue();
             if (target is not null)
                 return target.Exists
                     ? string.Format(Strings.FenceItem_TooltipTargetFormat, FullPath, target.TargetPath)
@@ -225,6 +261,27 @@ public sealed partial class FenceItemViewModel : ObservableObject
 
             return FullPath;
         }
+    }
+
+    public void RequestShortcutTargetResolution()
+    {
+        if (!_shortcutResolved)
+            _ = EnsureShortcutTargetResolved();
+    }
+
+    private ShortcutTargetInfo? TryGetCachedShortcutTargetNoQueue()
+    {
+        if (_isShellVirtual || _isDirectory || !_exists || !_extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        if (ShellLinkHelper.TryGetCachedShortcutTarget(FullPath, _lastWriteTimeUtc?.Ticks, out var cached))
+        {
+            _shortcutResolved = true;
+            _shortcutTarget = cached;
+            return cached;
+        }
+
+        return null;
     }
 
     private ShortcutTargetInfo? EnsureShortcutTargetResolved()
@@ -342,7 +399,11 @@ public sealed partial class FenceItemViewModel : ObservableObject
                         img =>
                         {
                             if (img is null)
+                            {
+                                if (weakSelf.TryGetTarget(out var self) && !self._hasAssignedIcon)
+                                    self._iconLoaded = false;
                                 return;
+                            }
                             UiIconBatchDispatcher.Enqueue(dispatcher, weakSelf, preferJumbo, img, isThumbnail: false);
                         },
                         shouldProcess: () => weakSelf.TryGetTarget(out var self) && self._preferJumbo == preferJumbo);
@@ -550,7 +611,7 @@ public sealed partial class FenceItemViewModel : ObservableObject
 
         try
         {
-            Process.Start(new ProcessStartInfo
+            using var proc = Process.Start(new ProcessStartInfo
             {
                 FileName = FullPath,
                 UseShellExecute = true
@@ -571,7 +632,7 @@ public sealed partial class FenceItemViewModel : ObservableObject
         {
             if (CheckExistsOnDisk())
             {
-                Process.Start(new ProcessStartInfo
+                using var proc = Process.Start(new ProcessStartInfo
                 {
                     FileName = "explorer.exe",
                     Arguments = $"/select,\"{FullPath}\"",
@@ -583,7 +644,7 @@ public sealed partial class FenceItemViewModel : ObservableObject
                 var dir = Path.GetDirectoryName(FullPath);
                 if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
                 {
-                    Process.Start(new ProcessStartInfo
+                    using var proc = Process.Start(new ProcessStartInfo
                     {
                         FileName = dir,
                         UseShellExecute = true
