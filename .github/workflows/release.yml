@@ -185,7 +185,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @assets --repo "${{ github.repository }}" --clobber
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            gh release edit $tag --repo "${{ github.repository }}" --title "FishZeta $tag ($buildVer)" --notes-file $notes
+            gh release edit $tag --repo "${{ github.repository }}" --draft=false --latest --title "FishZeta $tag ($buildVer)" --notes-file $notes
           } else {
             $global:LASTEXITCODE = 0
             gh release create $tag @assets `
