@@ -45,6 +45,7 @@ public sealed class UpdateManifest
     public string DownloadUrl { get; set; } = string.Empty;
     public string Sha256 { get; set; } = string.Empty;
     public long SizeBytes { get; set; }
+    public string? DeploymentMode { get; set; }
     public List<UpdatePatchManifest> Patches { get; set; } = [];
 
     [JsonIgnore]

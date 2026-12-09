@@ -639,6 +639,162 @@ public sealed class UpdateServiceTests
     }
 
     [Fact]
+    public async Task DownloadAndStageUpdateAsync_DeltaPatchRuntimeMismatch_FallsBackToFullPackage()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var appDir = Path.Combine(tempRoot, "App");
+            var updatesDir = Path.Combine(tempRoot, "Updates");
+            Directory.CreateDirectory(appDir);
+
+            // Simulate a self-contained local installation (26A143)
+            File.WriteAllText(Path.Combine(appDir, "FishZeta.exe"), "old-exe");
+            File.WriteAllText(Path.Combine(appDir, "coreclr.dll"), "self-contained-coreclr");
+            File.WriteAllText(Path.Combine(appDir, "hostfxr.dll"), "self-contained-hostfxr");
+            File.WriteAllText(
+                Path.Combine(appDir, "FishZeta.runtimeconfig.json"),
+                """{"runtimeOptions":{"includedFrameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.15"}]}}""");
+            File.WriteAllText(
+                Path.Combine(appDir, "FishZeta.deps.json"),
+                """{"targets":{".NETCoreApp,Version=v10.0/win-x64":{"runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.15":{"native":{"coreclr.dll":{}}}}}}""");
+
+            // Delta patch from a framework-dependent 26A143 only replaces deps.json + app binaries, leaving self-contained runtimeconfig.json
+            var patchBytes = CreateZipBytes(
+                ("FishZeta.exe", "patch-exe"),
+                ("FishZeta.dll", "patch-dll"),
+                ("FishZeta.deps.json", """{"targets":{".NETCoreApp,Version=v10.0/win-x64":{"FishZeta/1.2.6":{}}}}"""));
+            var patchSha = Convert.ToHexString(SHA256.HashData(patchBytes)).ToLowerInvariant();
+
+            var fullBytes = CreateZipBytes(
+                ("FishZeta.exe", "full-new-exe"),
+                ("FishZeta.dll", "full-new-dll"),
+                ("FishZeta.runtimeconfig.json", """{"runtimeOptions":{"frameworks":[{"name":"Microsoft.WindowsDesktop.App","version":"10.0.0"}]}}"""),
+                ("FishZeta.deps.json", """{"targets":{".NETCoreApp,Version=v10.0/win-x64":{"FishZeta/1.2.6":{}}}}"""));
+            var fullSha = Convert.ToHexString(SHA256.HashData(fullBytes)).ToLowerInvariant();
+
+            var fullRequested = false;
+            var manifest = new UpdateManifest
+            {
+                Version = "1.2.6",
+                BuildVersion = "26A145",
+                DeploymentMode = "framework-dependent",
+                AssetName = "FishZeta-v1.2.6-win-x64.zip",
+                DownloadUrl = "https://github.com/y0609260926/fish-zeta/releases/download/v1.2.6/FishZeta-v1.2.6-win-x64.zip",
+                Sha256 = fullSha,
+                SizeBytes = fullBytes.Length,
+                Patches =
+                [
+                    new UpdatePatchManifest
+                    {
+                        FromVersion = "1.2.5",
+                        FromBuildVersion = "26A143",
+                        AssetName = "FishZeta-patch-26A143-to-26A145.zip",
+                        DownloadUrl = "https://github.com/y0609260926/fish-zeta/releases/download/v1.2.6/FishZeta-patch-26A143-to-26A145.zip",
+                        Sha256 = patchSha,
+                        SizeBytes = patchBytes.Length
+                    }
+                ]
+            };
+
+            using var http = CreateMockHttpClient(req =>
+            {
+                if (req.RequestUri!.AbsoluteUri.Contains("-patch-"))
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(patchBytes) };
+
+                fullRequested = true;
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(fullBytes) };
+            });
+
+            using var service = new UpdateService(http, new Version(1, 2, 5), updatesDir, appDir, currentBuildVersion: "26A143");
+            var result = await service.DownloadAndStageUpdateAsync(manifest);
+
+            Assert.True(result.Success);
+            Assert.True(fullRequested);
+            Assert.NotNull(result.Prepared);
+            Assert.False(result.Prepared!.IsDeltaPatch);
+            Assert.Equal("full-new-exe", File.ReadAllText(result.Prepared.UpdaterExecutablePath));
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+        }
+    }
+
+    [Fact]
+    public void ValidateStagedRuntimeConsistency_RejectsFrameworkDependentWithLeftoverHostFxr()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(tempRoot, "FishZeta.runtimeconfig.json"),
+                """{"runtimeOptions":{"frameworks":[{"name":"Microsoft.WindowsDesktop.App","version":"10.0.0"}]}}""");
+            File.WriteAllText(Path.Combine(tempRoot, "hostfxr.dll"), "stale-hostfxr");
+
+            Assert.Throws<InvalidDataException>(() => UpdateService.ValidateStagedRuntimeConsistency(tempRoot));
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+        }
+    }
+
+    [Fact]
+    public void UpdateApplierService_FullUpdateFromSelfContainedToFrameworkDependent_PrunesStaleRuntimeAndPreservesLauncher()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var sourceDir = Path.Combine(tempRoot, "staged-full");
+            var targetDir = Path.Combine(tempRoot, "app");
+            var backupRoot = Path.Combine(tempRoot, "backups");
+            Directory.CreateDirectory(sourceDir);
+            Directory.CreateDirectory(targetDir);
+            Directory.CreateDirectory(Path.Combine(targetDir, "stale-lang"));
+
+            // Existing self-contained target directory + bootstrapper launcher
+            File.WriteAllText(Path.Combine(targetDir, "FishZeta.exe"), "old-exe");
+            File.WriteAllText(Path.Combine(targetDir, "FishZeta.dll"), "old-dll");
+            File.WriteAllText(Path.Combine(targetDir, "hostfxr.dll"), "old-hostfxr");
+            File.WriteAllText(Path.Combine(targetDir, "coreclr.dll"), "old-coreclr");
+            File.WriteAllText(Path.Combine(targetDir, "stale-lang", "System.Runtime.resources.dll"), "old-res");
+            File.WriteAllText(Path.Combine(targetDir, "FishZetaLauncher.exe"), "keep-launcher");
+            File.WriteAllText(
+                Path.Combine(targetDir, "FishZeta.runtimeconfig.json"),
+                """{"runtimeOptions":{"includedFrameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.15"}]}}""");
+
+            // New framework-dependent full package
+            File.WriteAllText(Path.Combine(sourceDir, "FishZeta.exe"), "new-fd-exe");
+            File.WriteAllText(Path.Combine(sourceDir, "FishZeta.dll"), "new-fd-dll");
+            File.WriteAllText(
+                Path.Combine(sourceDir, "FishZeta.runtimeconfig.json"),
+                """{"runtimeOptions":{"frameworks":[{"name":"Microsoft.WindowsDesktop.App","version":"10.0.0"}]}}""");
+
+            var result = UpdateApplierService.Run(
+                parentPid: 0,
+                sourceDir: sourceDir,
+                targetDir: targetDir,
+                relaunchApp: false,
+                backupRootDir: backupRoot,
+                isDeltaPatch: false);
+
+            Assert.True(result.Success);
+            Assert.Equal(3, result.FilesCopied);
+            Assert.Equal(3, result.FilesDeleted);
+            Assert.Equal("new-fd-exe", File.ReadAllText(Path.Combine(targetDir, "FishZeta.exe")));
+            Assert.Equal("keep-launcher", File.ReadAllText(Path.Combine(targetDir, "FishZetaLauncher.exe")));
+            Assert.False(File.Exists(Path.Combine(targetDir, "hostfxr.dll")));
+            Assert.False(File.Exists(Path.Combine(targetDir, "coreclr.dll")));
+            Assert.False(Directory.Exists(Path.Combine(targetDir, "stale-lang")));
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+        }
+    }
+
+    [Fact]
     public void CleanupOldUpdateArtifacts_RemovesStagingBackupsAndArchives()
     {
         var tempRoot = CreateTempDirectory();

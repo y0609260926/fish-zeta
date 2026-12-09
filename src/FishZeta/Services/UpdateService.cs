@@ -471,6 +471,8 @@ public sealed class UpdateService : IUpdateService, IDisposable
                     if (!File.Exists(updaterExe))
                         throw new FileNotFoundException("Assembled delta runner is missing FishZeta.exe.", updaterExe);
 
+                    ValidateStagedRuntimeConsistency(runnerDir);
+
                     if (deletedFiles.Count > 0)
                     {
                         deleteListPath = Path.Combine(_updatesRootDir, $"delete-{Guid.NewGuid():N}.txt");
@@ -735,6 +737,63 @@ public sealed class UpdateService : IUpdateService, IDisposable
         }
     }
 
+    internal static void ValidateStagedRuntimeConsistency(string directoryPath)
+    {
+        var runtimeConfigPath = Path.Combine(directoryPath, "FishZeta.runtimeconfig.json");
+        if (!File.Exists(runtimeConfigPath))
+            return;
+
+        var hasIncludedFrameworks = false;
+        var hasSharedFramework = false;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(runtimeConfigPath));
+            if (doc.RootElement.TryGetProperty("runtimeOptions", out var runtimeOptions))
+            {
+                if (runtimeOptions.TryGetProperty("includedFrameworks", out var included)
+                    && included.ValueKind == JsonValueKind.Array
+                    && included.GetArrayLength() > 0)
+                {
+                    hasIncludedFrameworks = true;
+                }
+
+                if ((runtimeOptions.TryGetProperty("framework", out var fw) && fw.ValueKind == JsonValueKind.Object)
+                    || (runtimeOptions.TryGetProperty("frameworks", out var fws) && fws.ValueKind == JsonValueKind.Array && fws.GetArrayLength() > 0))
+                {
+                    hasSharedFramework = true;
+                }
+            }
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"Invalid FishZeta.runtimeconfig.json: {ex.Message}", ex);
+        }
+
+        var hasHostFxr = File.Exists(Path.Combine(directoryPath, "hostfxr.dll"));
+        var hasCoreClr = File.Exists(Path.Combine(directoryPath, "coreclr.dll"));
+
+        if (hasIncludedFrameworks)
+        {
+            if (!hasCoreClr)
+                throw new InvalidDataException("Staged self-contained runtimeconfig.json is missing coreclr.dll.");
+
+            var depsPath = Path.Combine(directoryPath, "FishZeta.deps.json");
+            if (File.Exists(depsPath))
+            {
+                var depsText = File.ReadAllText(depsPath);
+                if (!depsText.Contains("coreclr.dll", StringComparison.OrdinalIgnoreCase)
+                    && !depsText.Contains("Microsoft.NETCore.App.Runtime", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException("Staged self-contained runtimeconfig.json is incompatible with framework-dependent FishZeta.deps.json.");
+                }
+            }
+        }
+        else if (hasSharedFramework && (hasHostFxr || hasCoreClr))
+        {
+            throw new InvalidDataException("Staged framework-dependent runtimeconfig.json cannot run alongside leftover self-contained hostfxr.dll or coreclr.dll.");
+        }
+    }
+
     public bool TryLaunchUpdateApplier(
         PreparedUpdate prepared,
         Action requestShutdown,
@@ -782,6 +841,18 @@ public sealed class UpdateService : IUpdateService, IDisposable
             }
 
             LogMessages.LogUpdateApplierLaunched(_logger, prepared.UpdaterExecutablePath, needsElevation);
+
+            // A healthy applier blocks on WaitForProcessExit(parentPid) until we exit.
+            // Exiting immediately while we are still alive means hostfxr/runtime/startup failed.
+            if (process.WaitForExit(300))
+            {
+                var exitCode = process.ExitCode;
+                LogMessages.LogUpdateApplierPrematureExit(_logger, prepared.UpdaterExecutablePath, exitCode);
+                errorMessage = $"{Strings.Update_ErrorLaunchUpdaterFailed} (0x{exitCode:X8})";
+                SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: prepared.Manifest, ErrorMessage: errorMessage));
+                return false;
+            }
+
             SetState(CurrentState with { Stage = UpdateStage.Applying, ErrorMessage = null });
             requestShutdown();
             return true;

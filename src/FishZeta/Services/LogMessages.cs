@@ -205,4 +205,10 @@ internal static partial class LogMessages
 
     [LoggerMessage(EventId = 1066, Level = LogLevel.Information, Message = "Repaired stale startup registry path from '{OldPath}' to '{NewPath}'.")]
     public static partial void LogStartupPathRepaired(ILogger logger, string oldPath, string newPath);
+
+    [LoggerMessage(EventId = 1067, Level = LogLevel.Error, Message = "Update applier {UpdaterPath} exited prematurely with code 0x{ExitCode:X8}; aborting shutdown.")]
+    public static partial void LogUpdateApplierPrematureExit(ILogger logger, string updaterPath, int exitCode);
+
+    [LoggerMessage(EventId = 1068, Level = LogLevel.Error, Message = "Update applier aborted before applying files: {Reason}")]
+    public static partial void LogUpdateApplyAborted(ILogger logger, string reason);
 }

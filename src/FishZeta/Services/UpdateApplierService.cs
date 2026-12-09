@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Security.Principal;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -91,7 +92,11 @@ public static class UpdateApplierService
         var log = logger ?? NullLogger.Instance;
 
         if (string.IsNullOrWhiteSpace(sourceDir) || string.IsNullOrWhiteSpace(targetDir))
-            return new UpdateApplyResult(false, false, 0, "Invalid source or target directory.");
+        {
+            const string msg = "Invalid source or target directory.";
+            LogMessages.LogUpdateApplyAborted(log, msg);
+            return new UpdateApplyResult(false, false, 0, msg);
+        }
 
         string fullSource;
         string fullTarget;
@@ -102,6 +107,7 @@ public static class UpdateApplierService
         }
         catch (Exception ex)
         {
+            LogMessages.LogUpdateApplyAborted(log, ex.Message);
             return new UpdateApplyResult(false, false, 0, ex.Message);
         }
 
@@ -109,17 +115,27 @@ public static class UpdateApplierService
             || FileOperationHelper.IsSameOrSubPath(fullSource, fullTarget)
             || FileOperationHelper.IsSameOrSubPath(fullTarget, fullSource))
         {
-            return new UpdateApplyResult(false, false, 0, "Source and target directories must not overlap.");
+            const string msg = "Source and target directories must not overlap.";
+            LogMessages.LogUpdateApplyAborted(log, msg);
+            return new UpdateApplyResult(false, false, 0, msg);
         }
 
         if (!Directory.Exists(fullSource))
-            return new UpdateApplyResult(false, false, 0, $"Source directory not found: {fullSource}");
+        {
+            var msg = $"Source directory not found: {fullSource}";
+            LogMessages.LogUpdateApplyAborted(log, msg);
+            return new UpdateApplyResult(false, false, 0, msg);
+        }
 
         if (!isDeltaPatch)
         {
             var stagedExe = Path.Combine(fullSource, "FishZeta.exe");
             if (!File.Exists(stagedExe))
-                return new UpdateApplyResult(false, false, 0, "Staged update does not contain FishZeta.exe.");
+            {
+                const string msg = "Staged update does not contain FishZeta.exe.";
+                LogMessages.LogUpdateApplyAborted(log, msg);
+                return new UpdateApplyResult(false, false, 0, msg);
+            }
         }
 
         Directory.CreateDirectory(fullTarget);
@@ -127,7 +143,11 @@ public static class UpdateApplierService
         if (parentPid > 0)
         {
             if (!WaitForProcessExit(parentPid, waitParentTimeoutMs))
-                return new UpdateApplyResult(false, false, 0, $"Timed out waiting for parent process ({parentPid}) to exit.");
+            {
+                var msg = $"Timed out waiting for parent process ({parentPid}) to exit.";
+                LogMessages.LogUpdateApplyAborted(log, msg);
+                return new UpdateApplyResult(false, false, 0, msg);
+            }
             // Allow WatchdogHost a brief moment to observe graceful exit and release handles.
             Thread.Sleep(250);
         }
@@ -175,9 +195,15 @@ public static class UpdateApplierService
 
             // 2. Copy new/updated files from staging directory into target directory.
             var sourceFiles = Directory.GetFiles(fullSource, "*", SearchOption.AllDirectories);
+            var sourceRelPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var shouldPruneSelfContainedRuntime = !isDeltaPatch
+                && IsSelfContainedDirectory(fullTarget)
+                && !IsSelfContainedDirectory(fullSource);
+
             foreach (var srcFile in sourceFiles)
             {
                 var relPath = Path.GetRelativePath(fullSource, srcFile);
+                sourceRelPaths.Add(relPath);
                 var destFile = Path.Combine(fullTarget, relPath);
                 var destDir = Path.GetDirectoryName(destFile);
                 if (!string.IsNullOrEmpty(destDir))
@@ -194,6 +220,26 @@ public static class UpdateApplierService
 
                 CopyWithRetry(srcFile, destFile, maxCopyAttempts, retryDelayMs);
                 copiedCount++;
+            }
+
+            // 3. When transitioning from a self-contained install to a framework-dependent full package,
+            //    remove leftover self-contained runtime files (hostfxr.dll, coreclr.dll, etc.) so apphost
+            //    resolves the shared .NET Desktop Runtime instead of failing on stale local hostfxr.dll.
+            if (shouldPruneSelfContainedRuntime)
+            {
+                var existingTargetFiles = Directory.GetFiles(fullTarget, "*", SearchOption.AllDirectories);
+                foreach (var targetFile in existingTargetFiles)
+                {
+                    var relPath = Path.GetRelativePath(fullTarget, targetFile);
+                    if (sourceRelPaths.Contains(relPath) || IsPreservedCompanionFile(relPath))
+                        continue;
+
+                    BackupFileOnce(targetFile, relPath, backupDir, backedUpSet, backedUpRelativePaths, maxCopyAttempts, retryDelayMs);
+                    DeleteWithRetry(targetFile, maxCopyAttempts, retryDelayMs);
+                    deletedCount++;
+                }
+
+                TryRemoveEmptySubdirectories(fullTarget);
             }
 
             LogMessages.LogUpdateApplySucceeded(log, copiedCount, fullTarget);
@@ -410,6 +456,57 @@ public static class UpdateApplierService
         }
 
         return allRestored;
+    }
+
+    internal static bool IsSelfContainedDirectory(string directoryPath)
+    {
+        if (File.Exists(Path.Combine(directoryPath, "hostfxr.dll"))
+            || File.Exists(Path.Combine(directoryPath, "coreclr.dll")))
+        {
+            return true;
+        }
+
+        var runtimeConfigPath = Path.Combine(directoryPath, "FishZeta.runtimeconfig.json");
+        if (!File.Exists(runtimeConfigPath))
+            return false;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(runtimeConfigPath));
+            return doc.RootElement.TryGetProperty("runtimeOptions", out var runtimeOptions)
+                && runtimeOptions.TryGetProperty("includedFrameworks", out var included)
+                && included.ValueKind == JsonValueKind.Array
+                && included.GetArrayLength() > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsPreservedCompanionFile(string relativePath)
+        => string.Equals(relativePath, "FishZetaLauncher.exe", StringComparison.OrdinalIgnoreCase);
+
+    private static void TryRemoveEmptySubdirectories(string rootDir)
+    {
+        try
+        {
+            foreach (var dir in Directory.GetDirectories(rootDir, "*", SearchOption.AllDirectories)
+                         .OrderByDescending(static d => d.Length))
+            {
+                try
+                {
+                    if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                        Directory.Delete(dir, recursive: false);
+                }
+                catch
+                {
+                }
+            }
+        }
+        catch
+        {
+        }
     }
 
     private static void TryDeleteDirectory(string path)
