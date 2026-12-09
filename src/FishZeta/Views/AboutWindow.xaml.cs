@@ -10,6 +10,7 @@ namespace FishZeta.Views;
 public partial class AboutWindow : Window
 {
     private Storyboard? _brandEmblemStoryboard;
+    private Storyboard? _geminiLogoStoryboard;
 
     public AboutWindow(AboutWindowViewModel? viewModel = null)
     {
@@ -27,6 +28,12 @@ public partial class AboutWindow : Window
         {
             _brandEmblemStoryboard = sb;
             sb.Begin(BrandEmblemHost, isControllable: true);
+        }
+
+        if (GeminiLogoHost.TryFindResource("GeminiLogoStoryboard") is Storyboard geminiSb)
+        {
+            _geminiLogoStoryboard = geminiSb;
+            geminiSb.Begin(GeminiLogoHost, isControllable: true);
         }
     }
 
@@ -67,6 +74,8 @@ public partial class AboutWindow : Window
         Loaded -= AboutWindow_Loaded;
         _brandEmblemStoryboard?.Stop(BrandEmblemHost);
         _brandEmblemStoryboard = null;
+        _geminiLogoStoryboard?.Stop(GeminiLogoHost);
+        _geminiLogoStoryboard = null;
         if (DataContext is IDisposable disposable)
             disposable.Dispose();
         base.OnClosed(e);

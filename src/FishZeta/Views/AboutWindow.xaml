@@ -713,11 +713,75 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock Grid.Column="0"
-                           Text="{x:Static res:Strings.About_PoweredBy}"
-                           FontSize="12"
-                           Foreground="{DynamicResource TextMutedBrush}"
-                           VerticalAlignment="Center" />
+                <StackPanel Grid.Column="0"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <Viewbox x:Name="GeminiLogoHost"
+                             Width="16"
+                             Height="16"
+                             Margin="0,0,7,0"
+                             VerticalAlignment="Center"
+                             Stretch="Uniform"
+                             SnapsToDevicePixels="False">
+                        <Viewbox.Resources>
+                            <Storyboard x:Key="GeminiLogoStoryboard" RepeatBehavior="Forever">
+                                <DoubleAnimation Storyboard.TargetName="GeminiColorRotate"
+                                                 Storyboard.TargetProperty="Angle"
+                                                 From="0"
+                                                 To="360"
+                                                 Duration="0:0:5" />
+                            </Storyboard>
+                        </Viewbox.Resources>
+                        <Grid Width="24"
+                              Height="24"
+                              Background="#3186FF"
+                              Clip="M11.4,1.1 A0.65,0.65 0 0 1 12.6,1.1 C14.0,6.6 17.4,10.0 22.9,11.4 A0.65,0.65 0 0 1 22.9,12.6 C17.4,14.0 14.0,17.4 12.6,22.9 A0.65,0.65 0 0 1 11.4,22.9 C10.0,17.4 6.6,14.0 1.1,12.6 A0.65,0.65 0 0 1 1.1,11.4 C6.6,10.0 10.0,6.6 11.4,1.1 Z">
+                            <!-- Rotating four-color gradient layer inside stationary sparkle clip -->
+                            <Grid Width="30"
+                                  Height="30"
+                                  Margin="-3"
+                                  RenderTransformOrigin="0.5,0.5">
+                                <Grid.RenderTransform>
+                                    <RotateTransform x:Name="GeminiColorRotate" Angle="0" />
+                                </Grid.RenderTransform>
+                                <!-- Top Red glow -->
+                                <Rectangle>
+                                    <Rectangle.Fill>
+                                        <RadialGradientBrush Center="0.48,0.14" GradientOrigin="0.48,0.14" RadiusX="0.46" RadiusY="0.45">
+                                            <GradientStop Color="#FF3D3D" Offset="0" />
+                                            <GradientStop Color="#FA4444" Offset="0.35" />
+                                            <GradientStop Color="#00FA4444" Offset="1" />
+                                        </RadialGradientBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                                <!-- Bottom Green glow -->
+                                <Rectangle>
+                                    <Rectangle.Fill>
+                                        <RadialGradientBrush Center="0.48,0.86" GradientOrigin="0.48,0.86" RadiusX="0.46" RadiusY="0.45">
+                                            <GradientStop Color="#0AC759" Offset="0" />
+                                            <GradientStop Color="#1EC95B" Offset="0.35" />
+                                            <GradientStop Color="#001EC95B" Offset="1" />
+                                        </RadialGradientBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                                <!-- Left Yellow glow -->
+                                <Rectangle>
+                                    <Rectangle.Fill>
+                                        <RadialGradientBrush Center="0.14,0.5" GradientOrigin="0.14,0.5" RadiusX="0.39" RadiusY="0.40">
+                                            <GradientStop Color="#FFCC00" Offset="0" />
+                                            <GradientStop Color="#FFC400" Offset="0.38" />
+                                            <GradientStop Color="#00FFC400" Offset="1" />
+                                        </RadialGradientBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                            </Grid>
+                        </Grid>
+                    </Viewbox>
+                    <TextBlock Text="{x:Static res:Strings.About_PoweredBy}"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               VerticalAlignment="Center" />
+                </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="{x:Static res:Strings.Common_Close}"
