@@ -1621,4 +1621,10 @@ Elevation will be requested and the app will restart.</value>
   <data name="Fence_LockedTooltip" xml:space="preserve">
     <value>Position locked</value>
   </data>
+  <data name="About_CopyVersionTooltip" xml:space="preserve">
+    <value>Click to copy version &amp; environment info</value>
+  </data>
+  <data name="About_CacheShortTitle" xml:space="preserve">
+    <value>Cache Diagnostics</value>
+  </data>
 </root>

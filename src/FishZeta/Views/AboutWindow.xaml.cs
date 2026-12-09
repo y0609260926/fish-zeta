@@ -35,6 +35,10 @@ public partial class AboutWindow : Window
             _geminiLogoStoryboard = geminiSb;
             geminiSb.Begin(GeminiLogoHost, isControllable: true);
         }
+
+        FluentMotion.RunEntranceDeferred(HeroSection, fromOpacity: 0.0, offsetX: 0.0, offsetY: 6.0, durationMs: 160);
+        FluentMotion.RunEntranceDeferred(UpdateCard, fromOpacity: 0.0, offsetX: 0.0, offsetY: 8.0, durationMs: 200);
+        FluentMotion.RunEntranceDeferred(CacheCard, fromOpacity: 0.0, offsetX: 0.0, offsetY: 10.0, durationMs: 240);
     }
 
     private void Window_SourceInitialized(object? sender, EventArgs e)

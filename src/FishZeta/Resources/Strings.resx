@@ -1609,4 +1609,10 @@
   <data name="Fence_LockedTooltip" xml:space="preserve">
     <value>位置已锁定</value>
   </data>
+  <data name="About_CopyVersionTooltip" xml:space="preserve">
+    <value>点击复制版本与环境信息</value>
+  </data>
+  <data name="About_CacheShortTitle" xml:space="preserve">
+    <value>缓存诊断</value>
+  </data>
 </root>

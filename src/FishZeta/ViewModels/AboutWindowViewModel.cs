@@ -47,6 +47,15 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
     private string _diskCacheFilesText = string.Empty;
 
     [ObservableProperty]
+    private string _cacheCompactSummary = string.Empty;
+
+    [ObservableProperty]
+    private double _cacheHitRatePercent;
+
+    [ObservableProperty]
+    private bool _isCacheExpanded;
+
+    [ObservableProperty]
     private bool _autoCheckUpdatesEnabled = true;
 
     [ObservableProperty]
@@ -163,6 +172,14 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
         CacheHitRatioText = string.Format(Strings.About_CacheMetricRatioFormat, stats.Hits, totalLookups);
         DiskCacheSizeText = string.Format(Strings.About_CacheMetricDiskSizeFormat, mb);
         DiskCacheFilesText = string.Format(Strings.About_CacheMetricDiskFilesFormat, stats.DiskThumbCount);
+        CacheHitRatePercent = Math.Clamp(stats.HitRate * 100.0, 0.0, 100.0);
+        CacheCompactSummary = $"{MemoryCacheEntriesText} · {CacheHitRateText} · {DiskCacheSizeText}";
+    }
+
+    [RelayCommand]
+    private void ToggleCacheExpanded()
+    {
+        IsCacheExpanded = !IsCacheExpanded;
     }
 
     [RelayCommand]
