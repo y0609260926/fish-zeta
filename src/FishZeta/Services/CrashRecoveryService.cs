@@ -156,7 +156,8 @@ public static class CrashRecoveryService
         string gracefulEventName,
         Dispatcher staDispatcher,
         Action onExit,
-        ILogger logger)
+        ILogger logger,
+        Func<bool>? isSessionEnding = null)
     {
         // Try to open the parent's existing graceful-exit event.
         // If it no longer exists, the parent already exited cleanly before the watchdog finished starting.
@@ -201,7 +202,7 @@ public static class CrashRecoveryService
                 gracefulEvent.Dispose();
             }
 
-            if (isGraceful)
+            if (isGraceful || isSessionEnding?.Invoke() == true)
             {
                 LogMessages.LogWatchdogGracefulExitObserved(logger, parentPid);
                 _ = staDispatcher.BeginInvoke(onExit);
@@ -221,7 +222,7 @@ public static class CrashRecoveryService
             {
                 try
                 {
-                    if (!IsLiveInstanceRunning())
+                    if (isSessionEnding?.Invoke() != true && !IsLiveInstanceRunning())
                         RunStandaloneRestore(logger: logger);
                 }
                 finally

@@ -1,5 +1,5 @@
+using System.Windows;
 using Microsoft.Extensions.Logging;
-using Microsoft.Win32;
 
 namespace FishZeta.Services;
 
@@ -15,7 +15,7 @@ internal static partial class LogMessages
     public static partial void LogUnhandledDomainException(ILogger logger, Exception? ex);
 
     [LoggerMessage(EventId = 1003, Level = LogLevel.Information, Message = "Windows session ending ({Reason}); saving config and restoring desktop icons.")]
-    public static partial void LogSessionEnding(ILogger logger, SessionEndReasons reason);
+    public static partial void LogSessionEnding(ILogger logger, ReasonSessionEnding reason);
 
     [LoggerMessage(EventId = 1004, Level = LogLevel.Information, Message = "FishZeta shutting down.")]
     public static partial void LogShuttingDown(ILogger logger);
@@ -211,4 +211,7 @@ internal static partial class LogMessages
 
     [LoggerMessage(EventId = 1068, Level = LogLevel.Error, Message = "Update applier aborted before applying files: {Reason}")]
     public static partial void LogUpdateApplyAborted(ILogger logger, string reason);
+
+    [LoggerMessage(EventId = 1069, Level = LogLevel.Error, Message = "Update download or staging failed for {Version}.")]
+    public static partial void LogUpdateDownloadFailed(ILogger logger, Exception ex, string version);
 }

@@ -5,8 +5,8 @@
                     mc:Ignorable="po">
     <!-- Windows 11 Fluent Light Neutral Palette (High-Clarity WinUI 3 Elevation) -->
     <SolidColorBrush x:Key="SurfaceWindowBrush" Color="#F3F3F3" po:Freeze="True" />
-    <SolidColorBrush x:Key="FlyoutSurfaceBrush" Color="#EBF2F2F2" po:Freeze="True" />
-    <SolidColorBrush x:Key="FlyoutFooterBrush" Color="#0E000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="FlyoutSurfaceBrush" Color="#E2F3F3F3" po:Freeze="True" />
+    <SolidColorBrush x:Key="FlyoutFooterBrush" Color="#0C000000" po:Freeze="True" />
     <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#FAFFFFFF" po:Freeze="True" />
 
     <!-- Stepped Surface Hierarchy: Window < Card < Control -->
@@ -15,6 +15,9 @@
     <SolidColorBrush x:Key="CardBorderBrush" Color="#20000000" po:Freeze="True" />
     <SolidColorBrush x:Key="DividerStrokeBrush" Color="#1A000000" po:Freeze="True" />
     <SolidColorBrush x:Key="OuterRimBorderBrush" Color="#30000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="OuterRimTopHighlightBrush" Color="#99FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="KeycapFillBrush" Color="#0F000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="KeycapBorderBrush" Color="#18000000" po:Freeze="True" />
 
     <!-- Crisp Control Fills & Strokes (distinct from card surface) -->
     <SolidColorBrush x:Key="ControlFillDefaultBrush" Color="#F6F6F6" po:Freeze="True" />

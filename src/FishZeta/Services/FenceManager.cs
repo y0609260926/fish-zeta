@@ -92,6 +92,7 @@ public sealed class FenceManager :
     private string _currentTopologySignature = "default";
     private bool _nativeDesktopHiddenByUs;
     private bool _publicOrganizeSkipNotified;
+    private volatile bool _isSessionEnding;
     private volatile bool _disposed;
 
     public AppConfig Config { get; private set; }
@@ -774,17 +775,20 @@ public sealed class FenceManager :
         }
     }
 
-    public void RestoreNativeDesktopIfHiddenByUs(bool waitForPositionRestore = false)
+    public void MarkSessionEnding() => _isSessionEnding = true;
+
+    public void RestoreNativeDesktopIfHiddenByUs(bool waitForPositionRestore = false, bool notifyShell = true)
     {
         if (waitForPositionRestore)
             _nativeIconController.FlushPendingPositionRestore();
 
-        if (_nativeIconController.RestoreAllHiddenIcons(Config, waitForPositionRestore: waitForPositionRestore))
+        if (_nativeIconController.RestoreAllHiddenIcons(Config, notifyShell: notifyShell, waitForPositionRestore: waitForPositionRestore))
             LogMessages.LogRestoredHiddenIcons(_logger);
 
         if (_nativeDesktopHiddenByUs)
         {
-            DesktopHostHelper.SetDesktopIconsVisible(true);
+            if (notifyShell)
+                DesktopHostHelper.SetDesktopIconsVisible(true);
             _nativeDesktopHiddenByUs = false;
             LogMessages.LogRestoredDesktopVisibility(_logger);
         }
@@ -2111,7 +2115,9 @@ public sealed class FenceManager :
         _updateCheckCts.Dispose();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
 
-        RestoreNativeDesktopIfHiddenByUs(waitForPositionRestore: true);
+        RestoreNativeDesktopIfHiddenByUs(
+            waitForPositionRestore: !_isSessionEnding,
+            notifyShell: !_isSessionEnding);
         SaveImmediate();
 
         _hotkeyService.HotkeyPressed -= OnHotkeyPressed;

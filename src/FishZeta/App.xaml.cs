@@ -9,7 +9,6 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Toolkit.Uwp.Notifications;
-using Microsoft.Win32;
 using Windows.Win32;
 
 namespace FishZeta;
@@ -29,6 +28,8 @@ public partial class App : System.Windows.Application
     private ILogger<App>? _logger;
     private int _crashCleanupRan;
     private int _sessionCleanupRan;
+    private int _sessionEndingFlag;
+    private bool _isWatchdogMode;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -55,6 +56,7 @@ public partial class App : System.Windows.Application
                 return;
 
             case CliMode.Watchdog:
+                _isWatchdogMode = true;
                 DetachConsoleIfNeeded(consoleAttached);
                 _auxiliaryLoggerProvider = new FileLoggerProvider();
                 CrashRecoveryService.RunWatchdogLoop(
@@ -66,7 +68,8 @@ public partial class App : System.Windows.Application
                         _auxiliaryLoggerProvider?.Flush();
                         Shutdown(0);
                     },
-                    _auxiliaryLoggerProvider.CreateLogger("Watchdog"));
+                    _auxiliaryLoggerProvider.CreateLogger("Watchdog"),
+                    isSessionEnding: () => Volatile.Read(ref _sessionEndingFlag) != 0);
                 return;
 
             case CliMode.RemoteCommand:
@@ -148,7 +151,6 @@ public partial class App : System.Windows.Application
             LogMessages.LogUnhandledDomainException(_logger, args.ExceptionObject as Exception);
             EmergencyCleanupOnCrash();
         };
-        SystemEvents.SessionEnding += OnSessionEnding;
 
         LogMessages.LogStartingUp(_logger);
         _watchdogHost = WatchdogHost.TryStart(_logger);
@@ -321,41 +323,42 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void OnSessionEnding(object? sender, SessionEndingEventArgs e)
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
-        if (_logger is not null)
-            LogMessages.LogSessionEnding(_logger, e.Reason);
+        // Never block Windows shutdown/logoff; perform only fast, non-blocking local cleanup.
+        e.Cancel = false;
+        Volatile.Write(ref _sessionEndingFlag, 1);
 
-        void RunCleanup()
+        if (_isWatchdogMode)
         {
-            if (Interlocked.Exchange(ref _sessionCleanupRan, 1) != 0)
-                return;
+            _auxiliaryLoggerProvider?.Flush();
+            base.OnSessionEnding(e);
+            return;
+        }
 
-            _fenceManager?.RestoreNativeDesktopIfHiddenByUs(waitForPositionRestore: true);
+        if (_logger is not null)
+            LogMessages.LogSessionEnding(_logger, e.ReasonSessionEnding);
+
+        if (Interlocked.Exchange(ref _sessionCleanupRan, 1) == 0)
+        {
+            // Release watchdog first so it exits cleanly without running standalone recovery during OS shutdown.
+            _watchdogHost?.SignalGracefulExit();
+            _fenceManager?.MarkSessionEnding();
+            _trayService?.PrepareForShutdown();
+            _fenceManager?.RestoreNativeDesktopIfHiddenByUs(waitForPositionRestore: false, notifyShell: false);
             _fenceManager?.SaveImmediate();
             _fileLoggerProvider?.Flush();
-            _watchdogHost?.SignalGracefulExit();
         }
 
-        try
-        {
-            if (Dispatcher.CheckAccess())
-                RunCleanup();
-            else
-                Dispatcher.Invoke(RunCleanup, System.Windows.Threading.DispatcherPriority.Send, CancellationToken.None, TimeSpan.FromSeconds(4));
-        }
-        catch
-        {
-            RunCleanup();
-        }
+        base.OnSessionEnding(e);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        SystemEvents.SessionEnding -= OnSessionEnding;
         if (_logger is not null)
             LogMessages.LogShuttingDown(_logger);
 
+        _watchdogHost?.SignalGracefulExit();
         ShellIconService.BindInstance(null);
         _startupSplash?.CloseImmediately();
         _startupSplash = null;
@@ -368,7 +371,6 @@ public partial class App : System.Windows.Application
         _fileLoggerProvider?.Flush();
         _fileLoggerProvider?.Dispose();
         _fileLoggerProvider = null;
-        _watchdogHost?.SignalGracefulExit();
         _watchdogHost?.Dispose();
         _auxiliaryLoggerProvider?.Flush();
         _auxiliaryLoggerProvider?.Dispose();

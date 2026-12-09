@@ -4,7 +4,7 @@
         xmlns:views="clr-namespace:FishZeta.Views"
         xmlns:res="clr-namespace:FishZeta.Resources"
         Title="{x:Static res:Strings.Tray_WindowTitle}"
-        Width="332"
+        Width="344"
         SizeToContent="Height"
         WindowStyle="None"
         Background="Transparent"
@@ -41,14 +41,32 @@
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="4" />
+            <Setter Property="Padding" Value="6" />
         </Style>
 
         <!-- Thin Horizontal Divider -->
         <Style x:Key="FlyoutDividerStyle" TargetType="Border">
             <Setter Property="Height" Value="1" />
             <Setter Property="Background" Value="{DynamicResource DividerStrokeBrush}" />
-            <Setter Property="Margin" Value="8,3" />
+            <Setter Property="Margin" Value="6,4" />
+        </Style>
+
+        <!-- Keyboard Shortcut Keycap Badge -->
+        <Style x:Key="KeycapBadgeStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource KeycapFillBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource KeycapBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Padding" Value="4,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- Maintenance Tool Group Header -->
+        <Style x:Key="ToolGroupHeaderStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="Margin" Value="9,6,9,2" />
         </Style>
 
         <!-- Quick Search Bar Button -->
@@ -66,7 +84,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="4"
+                                CornerRadius="6"
                                 Padding="10,7">
                             <ContentPresenter />
                         </Border>
@@ -84,27 +102,27 @@
             </Setter>
         </Style>
 
-        <!-- Win11 Quick Settings Toggle Tile -->
-        <Style x:Key="QuickTileToggleStyle" TargetType="{x:Type views:BoundToggleButton}">
+        <!-- Shared Base for 2x2 Quick Settings Tiles -->
+        <Style x:Key="QuickTileBaseStyle" TargetType="ButtonBase">
             <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeDefaultBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="Height" Value="50" />
-            <Setter Property="Margin" Value="2.5" />
+            <Setter Property="Height" Value="52" />
+            <Setter Property="Margin" Value="3" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisualStyle}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Stretch" />
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="{x:Type views:BoundToggleButton}">
+                    <ControlTemplate TargetType="ButtonBase">
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
-                                Padding="9,6"
+                                Padding="10,7"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <ScaleTransform x:Name="TileScale" ScaleX="1" ScaleY="1" />
@@ -112,23 +130,6 @@
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillSecondaryBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ControlStrokeHoverBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource AccentOnColorTextBrush}" />
-                            </Trigger>
-                            <MultiTrigger>
-                                <MultiTrigger.Conditions>
-                                    <Condition Property="IsChecked" Value="True" />
-                                    <Condition Property="IsMouseOver" Value="True" />
-                                </MultiTrigger.Conditions>
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentHoverBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
-                            </MultiTrigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
@@ -151,20 +152,52 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ControlFillSecondaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ControlFillTertiaryBrush}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
-        <!-- Win11 Quick Settings Action Tile -->
-        <Style x:Key="QuickTileActionStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeDefaultBrush}" />
+        <!-- Win11 Quick Settings Toggle Tile -->
+        <Style x:Key="QuickTileToggleStyle" TargetType="{x:Type views:BoundToggleButton}" BasedOn="{StaticResource QuickTileBaseStyle}">
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource AccentOnColorTextBrush}" />
+                </Trigger>
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsChecked" Value="True" />
+                        <Condition Property="IsMouseOver" Value="True" />
+                    </MultiTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
+                </MultiTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Win11 Quick Settings Action Tile (distinct subtle tint on hover) -->
+        <Style x:Key="QuickTileActionStyle" TargetType="Button" BasedOn="{StaticResource QuickTileBaseStyle}">
+            <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        </Style>
+
+        <!-- Compact 3-Column Create Strip Tile -->
+        <Style x:Key="CreateStripButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="Height" Value="50" />
-            <Setter Property="Margin" Value="2.5" />
+            <Setter Property="Margin" Value="2.5,0" />
+            <Setter Property="Padding" Value="6,8" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisualStyle}" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Stretch" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -173,12 +206,12 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
-                                Padding="9,6"
+                                Padding="{TemplateBinding Padding}"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
-                                <ScaleTransform x:Name="ActionTileScale" ScaleX="1" ScaleY="1" />
+                                <ScaleTransform x:Name="CreateScale" ScaleX="1" ScaleY="1" />
                             </Border.RenderTransform>
-                            <ContentPresenter />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -190,16 +223,16 @@
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="ActionTileScale" Storyboard.TargetProperty="ScaleX" To="0.97" Duration="0:0:0.07" />
-                                            <DoubleAnimation Storyboard.TargetName="ActionTileScale" Storyboard.TargetProperty="ScaleY" To="0.97" Duration="0:0:0.07" />
+                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleX" To="0.97" Duration="0:0:0.07" />
+                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleY" To="0.97" Duration="0:0:0.07" />
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.EnterActions>
                                 <Trigger.ExitActions>
                                     <BeginStoryboard>
                                         <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="ActionTileScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.10" />
-                                            <DoubleAnimation Storyboard.TargetName="ActionTileScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.10" />
+                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.10" />
+                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.10" />
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.ExitActions>
@@ -216,7 +249,7 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="Padding" Value="8,5.5" />
+            <Setter Property="Padding" Value="8,6" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisualStyle}" />
@@ -252,18 +285,18 @@
 
         <!-- Compact Maintenance Row Button -->
         <Style x:Key="FlyoutCompactRowButtonStyle" TargetType="Button" BasedOn="{StaticResource FlyoutRowButtonStyle}">
-            <Setter Property="Padding" Value="9,6" />
+            <Setter Property="Padding" Value="9,5.5" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         </Style>
 
-        <!-- Tactile Mini Pill Button (for NextPage / AddPage / Undo / Redo) -->
-        <Style x:Key="FlyoutMiniPillButtonStyle" TargetType="Button">
+        <!-- Tactile Mini Pill Button -->
+        <Style x:Key="FlyoutMiniPillButtonStyle" TargetType="ButtonBase">
             <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeDefaultBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="Padding" Value="7,5" />
             <Setter Property="Margin" Value="2" />
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="Cursor" Value="Hand" />
@@ -271,7 +304,7 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
+                    <ControlTemplate TargetType="ButtonBase">
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
@@ -281,13 +314,6 @@
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillSecondaryBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ControlStrokeHoverBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillTertiaryBrush}" />
-                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.42" />
                             </Trigger>
@@ -295,6 +321,42 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ControlFillSecondaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ControlFillTertiaryBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Mini Pill Toggle Button (for Peek Fences active indicator) -->
+        <Style x:Key="FlyoutMiniPillToggleStyle" TargetType="{x:Type views:BoundToggleButton}" BasedOn="{StaticResource FlyoutMiniPillButtonStyle}">
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentSubtleFillBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentSubtleBorderBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                </Trigger>
+                <MultiTrigger>
+                    <MultiTrigger.Conditions>
+                        <Condition Property="IsChecked" Value="True" />
+                        <Condition Property="IsMouseOver" Value="True" />
+                    </MultiTrigger.Conditions>
+                    <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverFillBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                </MultiTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Compact Stepper Icon Button -->
+        <Style x:Key="StepperIconButtonStyle" TargetType="Button" BasedOn="{StaticResource FlyoutMiniPillButtonStyle}">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="1.5,0" />
         </Style>
 
         <!-- Inline Segmented Option Button -->
@@ -303,8 +365,8 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
-            <Setter Property="FontSize" Value="11" />
-            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Padding" Value="8,4.5" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisualStyle}" />
             <Setter Property="Template">
@@ -374,7 +436,7 @@
             <Border Grid.Row="0"
                     BorderBrush="{DynamicResource DividerStrokeBrush}"
                     BorderThickness="0,0,0,1"
-                    Padding="12,8">
+                    Padding="12,9">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -426,7 +488,7 @@
                     <Style TargetType="ScrollBar" BasedOn="{StaticResource FenceSlimScrollBar}" />
                 </ScrollViewer.Resources>
 
-                <StackPanel Margin="9,8,9,6">
+                <StackPanel Margin="10,9,10,8">
                     <!-- Quick Search Bar -->
                     <Button Style="{StaticResource SearchPillButtonStyle}"
                             AutomationProperties.Name="{x:Static res:Strings.Tray_QuickSearchPlaceholder}"
@@ -449,11 +511,11 @@
                                        FontSize="12.5"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2"
-                                       Text="{Binding QuickSearchHotkey}"
-                                       FontSize="11"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       VerticalAlignment="Center" />
+                            <Border Grid.Column="2" Style="{StaticResource KeycapBadgeStyle}">
+                                <TextBlock Text="{Binding QuickSearchHotkey}"
+                                           FontSize="10"
+                                           Foreground="{DynamicResource TextMutedBrush}" />
+                            </Border>
                         </Grid>
                     </Button>
 
@@ -475,12 +537,16 @@
                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Top" />
-                                    <TextBlock Text="{Binding ToggleFencesHotkey}"
-                                               FontSize="10"
-                                               Opacity="0.72"
-                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Top" />
+                                    <Border HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            CornerRadius="3"
+                                            Padding="4,1"
+                                            Background="#1A000000">
+                                        <TextBlock Text="{Binding ToggleFencesHotkey}"
+                                                   FontSize="9.5"
+                                                   Opacity="0.82"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}" />
+                                    </Border>
                                 </Grid>
                                 <TextBlock Grid.Row="1"
                                            Text="{Binding VisibilityTileLabel}"
@@ -505,12 +571,16 @@
                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Top" />
-                                    <TextBlock Text="{Binding ToggleRollUpAllHotkey}"
-                                               FontSize="10"
-                                               Opacity="0.72"
-                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Top" />
+                                    <Border HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            CornerRadius="3"
+                                            Padding="4,1"
+                                            Background="#1A000000">
+                                        <TextBlock Text="{Binding ToggleRollUpAllHotkey}"
+                                                   FontSize="9.5"
+                                                   Opacity="0.82"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}" />
+                                    </Border>
                                 </Grid>
                                 <TextBlock Grid.Row="1"
                                            Text="{Binding RollUpTileLabel}"
@@ -535,12 +605,16 @@
                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Top" />
-                                    <TextBlock Text="{Binding ToggleLockHotkey}"
-                                               FontSize="10"
-                                               Opacity="0.72"
-                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Top" />
+                                    <Border HorizontalAlignment="Right"
+                                            VerticalAlignment="Top"
+                                            CornerRadius="3"
+                                            Padding="4,1"
+                                            Background="#1A000000">
+                                        <TextBlock Text="{Binding ToggleLockHotkey}"
+                                                   FontSize="9.5"
+                                                   Opacity="0.82"
+                                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}" />
+                                    </Border>
                                 </Grid>
                                 <TextBlock Grid.Row="1"
                                            Text="{Binding LockTileLabel}"
@@ -549,7 +623,7 @@
                             </Grid>
                         </views:BoundToggleButton>
 
-                        <!-- Tile 4: Organize Desktop Now -->
+                        <!-- Tile 4: Organize Desktop Now (Instant Action) -->
                         <Button Style="{StaticResource QuickTileActionStyle}"
                                 Command="{Binding OrganizeDesktopNowCommand}">
                             <Grid>
@@ -561,14 +635,23 @@
                                     <TextBlock FontFamily="{StaticResource FluentIconFont}"
                                                Text="&#xE8A9;"
                                                FontSize="15"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               Foreground="{DynamicResource AccentTextBrush}"
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Top" />
-                                    <TextBlock Text="{x:Static res:Strings.Tray_TileOrganizeBadge}"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               HorizontalAlignment="Right"
-                                               VerticalAlignment="Top" />
+                                    <StackPanel Orientation="Horizontal"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Top">
+                                        <TextBlock Text="{x:Static res:Strings.Tray_TileOrganizeBadge}"
+                                                   FontSize="10"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                                   Text="&#xE76C;"
+                                                   FontSize="8.5"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   Margin="3,1,0,0"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
                                 </Grid>
                                 <TextBlock Grid.Row="1"
                                            Text="{x:Static res:Strings.Tray_TileOrganizeLabel}"
@@ -578,139 +661,240 @@
                         </Button>
                     </UniformGrid>
 
-                    <!-- Primary Actions Card -->
-                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,6,0,0">
+                    <!-- 3-Column Compact Create Action Strip -->
+                    <UniformGrid Columns="3" Margin="-2.5,7,-2.5,0">
+                        <Button Style="{StaticResource CreateStripButtonStyle}"
+                                ToolTip="{x:Static res:Strings.Tray_CreateVirtualFence}"
+                                Command="{Binding CreateVirtualFenceCommand}">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           Text="&#xE710;"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource AccentTextBrush}"
+                                           HorizontalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Tray_CreateVirtualFenceShort}"
+                                           FontSize="11.5"
+                                           Margin="0,4,0,0"
+                                           TextTrimming="CharacterEllipsis"
+                                           HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Style="{StaticResource CreateStripButtonStyle}"
+                                ToolTip="{x:Static res:Strings.Tray_CreateFolderPortal}"
+                                Command="{Binding CreateFolderPortalFenceCommand}">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           Text="&#xE8B7;"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           HorizontalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Tray_CreateFolderPortalShort}"
+                                           FontSize="11.5"
+                                           Margin="0,4,0,0"
+                                           TextTrimming="CharacterEllipsis"
+                                           HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Style="{StaticResource CreateStripButtonStyle}"
+                                ToolTip="{x:Static res:Strings.Tray_CreateSmartFence}"
+                                Command="{Binding CreateSmartFenceCommand}">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           Text="&#xE71C;"
+                                           FontSize="14"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           HorizontalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Tray_CreateSmartFenceShort}"
+                                           FontSize="11.5"
+                                           Margin="0,4,0,0"
+                                           TextTrimming="CharacterEllipsis"
+                                           HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </UniformGrid>
+
+                    <!-- Workspace Controls Card (Desktop Pages Stepper + Layout Actions) -->
+                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,7,0,0" Padding="9,6">
                         <StackPanel>
-                            <Button Style="{StaticResource FlyoutRowButtonStyle}"
-                                    Command="{Binding CreateVirtualFenceCommand}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="24" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0"
-                                               FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE710;"
-                                               FontSize="13"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="{x:Static res:Strings.Tray_CreateVirtualFence}" VerticalAlignment="Center" />
-                                </Grid>
-                            </Button>
+                            <!-- Desktop Pages Stepper -->
+                            <Grid Margin="0,1,0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="{x:Static res:Strings.Tray_SectionPages}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource StepperIconButtonStyle}"
+                                            Command="{Binding PrevDesktopPageCommand}"
+                                            AutomationProperties.Name="{x:Static res:Strings.Tray_PrevPage}"
+                                            ToolTip="{x:Static res:Strings.Tray_PrevPage}">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE76B;" FontSize="9.5" />
+                                    </Button>
+                                    <Border MinWidth="38"
+                                            Height="24"
+                                            Margin="2,0"
+                                            Padding="6,0"
+                                            CornerRadius="4"
+                                            Background="{DynamicResource SurfaceCardSecondaryBrush}"
+                                            BorderBrush="{DynamicResource CardBorderBrush}"
+                                            BorderThickness="1">
+                                        <TextBlock Text="{Binding PageSummary}"
+                                                   FontSize="11.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AccentTextBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                    <Button Style="{StaticResource StepperIconButtonStyle}"
+                                            Command="{Binding NextDesktopPageCommand}"
+                                            AutomationProperties.Name="{x:Static res:Strings.Tray_NextPage}"
+                                            ToolTip="{x:Static res:Strings.Tray_NextPage}">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE76C;" FontSize="9.5" />
+                                    </Button>
+                                    <Button Style="{StaticResource StepperIconButtonStyle}"
+                                            Margin="5,0,0,0"
+                                            Command="{Binding AddDesktopPageCommand}"
+                                            AutomationProperties.Name="{x:Static res:Strings.Tray_AddPage}"
+                                            ToolTip="{x:Static res:Strings.Tray_AddPage}">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE710;" FontSize="9.5" />
+                                    </Button>
+                                    <Button Style="{StaticResource StepperIconButtonStyle}"
+                                            Margin="3,0,0,0"
+                                            Visibility="{Binding CanRemovePage, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding RemoveCurrentPageCommand}"
+                                            AutomationProperties.Name="{x:Static res:Strings.Tray_RemovePage}"
+                                            ToolTip="{x:Static res:Strings.Tray_RemovePage}">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                                   Text="&#xE711;"
+                                                   FontSize="9"
+                                                   Foreground="{DynamicResource StatusDangerFgBrush}" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
 
-                            <Button Style="{StaticResource FlyoutRowButtonStyle}"
-                                    Command="{Binding CreateFolderPortalFenceCommand}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="24" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0"
-                                               FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE8B7;"
-                                               FontSize="13.5"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="{x:Static res:Strings.Tray_CreateFolderPortal}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2"
-                                               FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE76C;"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                            </Button>
+                            <Border Style="{StaticResource FlyoutDividerStyle}" Margin="0,5" />
 
-                            <Button Style="{StaticResource FlyoutRowButtonStyle}"
-                                    Command="{Binding CreateSmartFenceCommand}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="24" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0"
-                                               FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE71C;"
-                                               FontSize="13"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="{x:Static res:Strings.Tray_CreateSmartFence}" VerticalAlignment="Center" />
-                                </Grid>
-                            </Button>
-
-                            <UniformGrid Columns="3" Margin="2,4,2,0">
-                                <Button Style="{StaticResource FlyoutMiniPillButtonStyle}"
-                                        Command="{Binding PrevDesktopPageCommand}"
-                                        ToolTip="{x:Static res:Strings.Tray_PrevPage}">
-                                    <TextBlock Text="{x:Static res:Strings.Tray_PrevPage}" />
-                                </Button>
-                                <Button Style="{StaticResource FlyoutMiniPillButtonStyle}"
-                                        Command="{Binding NextDesktopPageCommand}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{x:Static res:Strings.Tray_NextPage}" />
-                                        <TextBlock Text="{Binding PageSummary, StringFormat=' ({0})'}" Foreground="{DynamicResource AccentTextBrush}" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Style="{StaticResource FlyoutMiniPillButtonStyle}"
-                                        Command="{Binding AddDesktopPageCommand}">
-                                    <TextBlock Text="{x:Static res:Strings.Tray_AddPage}" />
-                                </Button>
-                            </UniformGrid>
-
-                            <UniformGrid Columns="3" Margin="2,0,2,2">
+                            <!-- Layout Actions (Undo / Redo / Peek) -->
+                            <UniformGrid Columns="3" Margin="-2,0,-2,0">
                                 <Button Style="{StaticResource FlyoutMiniPillButtonStyle}"
                                         IsEnabled="{Binding CanUndo}"
                                         ToolTip="{Binding UndoTooltip}"
                                         Command="{Binding UndoLayoutCommand}">
-                                    <TextBlock Text="{x:Static res:Strings.Tray_UndoAction}" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                                   Text="&#xE7A7;"
+                                                   FontSize="11"
+                                                   Margin="0,0,4,0"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_UndoAction}" VerticalAlignment="Center" />
+                                    </StackPanel>
                                 </Button>
                                 <Button Style="{StaticResource FlyoutMiniPillButtonStyle}"
                                         IsEnabled="{Binding CanRedo}"
                                         ToolTip="{Binding RedoTooltip}"
                                         Command="{Binding RedoLayoutCommand}">
-                                    <TextBlock Text="{x:Static res:Strings.Tray_RedoAction}" />
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                                   Text="&#xE7A6;"
+                                                   FontSize="11"
+                                                   Margin="0,0,4,0"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_RedoAction}" VerticalAlignment="Center" />
+                                    </StackPanel>
                                 </Button>
-                                <Button Style="{StaticResource FlyoutMiniPillButtonStyle}"
-                                        Command="{Binding TogglePeekFencesCommand}"
-                                        ToolTip="{x:Static res:Strings.Rules_HotkeyPeekFences}">
-                                    <TextBlock Text="{x:Static res:Strings.Tray_PeekFences}" />
-                                </Button>
+                                <views:BoundToggleButton Style="{StaticResource FlyoutMiniPillToggleStyle}"
+                                                         IsChecked="{Binding IsPeekModeActive, Mode=OneWay}"
+                                                         Command="{Binding TogglePeekFencesCommand}"
+                                                         ToolTip="{x:Static res:Strings.Rules_HotkeyPeekFences}">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                                   Text="&#xE890;"
+                                                   FontSize="11"
+                                                   Margin="0,0,4,0"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_PeekFences}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </views:BoundToggleButton>
                             </UniformGrid>
+                        </StackPanel>
+                    </Border>
 
-                            <Button Style="{StaticResource FlyoutMiniPillButtonStyle}"
-                                    Margin="2,0,2,2"
-                                    Visibility="{Binding CanRemovePage, Converter={StaticResource BoolToVis}}"
-                                    Command="{Binding RemoveCurrentPageCommand}">
-                                <TextBlock Text="{x:Static res:Strings.Tray_RemovePage}" />
-                            </Button>
+                    <!-- Preferences Card -->
+                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,7,0,0" Padding="9,5">
+                        <StackPanel>
+                            <Grid Margin="0,2.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="{x:Static res:Strings.Tray_HideFencedNativeIcons}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           VerticalAlignment="Center" />
+                                <views:BoundToggleButton Grid.Column="1"
+                                                         Style="{StaticResource FluentPillSwitchStyle}"
+                                                         IsChecked="{Binding HideFencedNativeIcons, Mode=OneWay}"
+                                                         Command="{Binding ToggleHideFencedNativeIconsCommand}" />
+                            </Grid>
 
-                            <Border Style="{StaticResource FlyoutDividerStyle}" />
+                            <Border Style="{StaticResource FlyoutDividerStyle}" Margin="0,4" />
 
-                            <Button Style="{StaticResource FlyoutRowButtonStyle}"
-                                    Command="{Binding OpenRulesAndSettingsCommand}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="24" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0"
-                                               FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE713;"
-                                               FontSize="13.5"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="{x:Static res:Strings.Tray_OpenRulesAndSettings}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2"
-                                               FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE76C;"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                            </Button>
+                            <Grid Margin="0,2.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="{x:Static res:Strings.Tray_RunAtStartup}"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           VerticalAlignment="Center" />
+                                <views:BoundToggleButton Grid.Column="1"
+                                                         Style="{StaticResource FluentPillSwitchStyle}"
+                                                         IsChecked="{Binding IsStartupEnabled, Mode=OneWay}"
+                                                         Command="{Binding ToggleStartupCommand}" />
+                            </Grid>
 
+                            <StackPanel Visibility="{Binding IsDesktopTakeOverEnabled, Converter={StaticResource BoolToVis}}">
+                                <Border Style="{StaticResource FlyoutDividerStyle}" Margin="0,5" />
+
+                                <TextBlock Text="{x:Static res:Strings.Tray_DesktopRightClick}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,0,0,5" />
+                                <Border Background="{DynamicResource SurfaceCardSecondaryBrush}"
+                                        BorderBrush="{DynamicResource CardBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="5"
+                                        Padding="2"
+                                        Margin="0,0,0,2">
+                                    <UniformGrid Columns="2">
+                                        <views:BoundToggleButton Style="{StaticResource FlyoutSegmentOptionStyle}"
+                                                                 Content="{x:Static res:Strings.Tray_RightClickFishZeta}"
+                                                                 ToolTip="{x:Static res:Strings.Tray_RightClickFishZetaTooltip}"
+                                                                 IsChecked="{Binding IsFishZetaRightClickMode, Mode=OneWay}"
+                                                                 Command="{Binding SelectFishZetaRightClickModeCommand}" />
+                                        <views:BoundToggleButton Style="{StaticResource FlyoutSegmentOptionStyle}"
+                                                                 Content="{x:Static res:Strings.Tray_RightClickNative}"
+                                                                 ToolTip="{x:Static res:Strings.Tray_RightClickNativeTooltip}"
+                                                                 IsChecked="{Binding IsDirectNativeRightClickMode, Mode=OneWay}"
+                                                                 Command="{Binding SelectDirectNativeRightClickModeCommand}" />
+                                    </UniformGrid>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Backup & Maintenance Tools Card -->
+                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,7,0,0" Padding="4">
+                        <StackPanel>
                             <Button Style="{StaticResource FlyoutRowButtonStyle}"
                                     Command="{Binding OpenBackupManagerCommand}">
                                 <Grid>
@@ -734,87 +918,9 @@
                                                VerticalAlignment="Center" />
                                 </Grid>
                             </Button>
-                        </StackPanel>
-                    </Border>
 
-                    <!-- Preferences Card -->
-                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,6,0,0" Padding="9,4">
-                        <StackPanel>
-                            <Grid Margin="0,2.5">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="{x:Static res:Strings.Tray_HideFencedNativeIcons}"
-                                           FontSize="12"
-                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                           VerticalAlignment="Center" />
-                                <views:BoundToggleButton Grid.Column="1"
-                                                         Style="{StaticResource FluentPillSwitchStyle}"
-                                                         IsChecked="{Binding HideFencedNativeIcons, Mode=OneWay}"
-                                                         Command="{Binding ToggleHideFencedNativeIconsCommand}" />
-                            </Grid>
+                            <Border Style="{StaticResource FlyoutDividerStyle}" Margin="6,3" />
 
-                            <Border Style="{StaticResource FlyoutDividerStyle}" Margin="0,4" />
-
-                            <Grid Margin="0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0"
-                                           Text="{x:Static res:Strings.Tray_RunAtStartup}"
-                                           FontSize="12"
-                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                           VerticalAlignment="Center" />
-                                <views:BoundToggleButton Grid.Column="1"
-                                                         Style="{StaticResource FluentPillSwitchStyle}"
-                                                         IsChecked="{Binding IsStartupEnabled, Mode=OneWay}"
-                                                         Command="{Binding ToggleStartupCommand}" />
-                            </Grid>
-
-                            <StackPanel Visibility="{Binding IsDesktopTakeOverEnabled, Converter={StaticResource BoolToVis}}">
-                                <Border Style="{StaticResource FlyoutDividerStyle}" Margin="0,4" />
-
-                                <Grid Margin="0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0"
-                                               Text="{x:Static res:Strings.Tray_DesktopRightClick}"
-                                               FontSize="12"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,10,0" />
-                                    <Border Grid.Column="1"
-                                            Background="{DynamicResource SurfaceCardSecondaryBrush}"
-                                            BorderBrush="{DynamicResource CardBorderBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="5"
-                                            Padding="2">
-                                        <UniformGrid Columns="2">
-                                            <views:BoundToggleButton Style="{StaticResource FlyoutSegmentOptionStyle}"
-                                                                     Content="{x:Static res:Strings.Tray_RightClickFishZeta}"
-                                                                     ToolTip="{x:Static res:Strings.Tray_RightClickFishZetaTooltip}"
-                                                                     IsChecked="{Binding IsFishZetaRightClickMode, Mode=OneWay}"
-                                                                     Command="{Binding SelectFishZetaRightClickModeCommand}" />
-                                            <views:BoundToggleButton Style="{StaticResource FlyoutSegmentOptionStyle}"
-                                                                     Content="{x:Static res:Strings.Tray_RightClickNative}"
-                                                                     ToolTip="{x:Static res:Strings.Tray_RightClickNativeTooltip}"
-                                                                     IsChecked="{Binding IsDirectNativeRightClickMode, Mode=OneWay}"
-                                                                     Command="{Binding SelectDirectNativeRightClickModeCommand}" />
-                                        </UniformGrid>
-                                    </Border>
-                                </Grid>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Collapsible Maintenance Tools Card -->
-                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,6,0,0">
-                        <StackPanel>
                             <Button Style="{StaticResource FlyoutRowButtonStyle}"
                                     Command="{Binding ToggleToolsExpandedCommand}">
                                 <Grid>
@@ -885,8 +991,9 @@
                                         views:FluentMotion.AnimateOnVisible="True"
                                         views:FluentMotion.SlideOffsetY="-6"
                                         Margin="0,2,0,2">
-                                <Border Style="{StaticResource FlyoutDividerStyle}" />
+                                <Border Style="{StaticResource FlyoutDividerStyle}" Margin="6,3" />
 
+                                <TextBlock Style="{StaticResource ToolGroupHeaderStyle}" Text="{x:Static res:Strings.Tray_ToolGroupIcons}" />
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
                                         Content="{x:Static res:Strings.Tray_ToolSyncNativeIcons}"
                                         Command="{Binding SyncNativeIconsNowCommand}" />
@@ -900,8 +1007,9 @@
                                         Content="{x:Static res:Strings.Tray_ToolClearIconCache}"
                                         Command="{Binding ClearIconCacheCommand}" />
 
-                                <Border Style="{StaticResource FlyoutDividerStyle}" />
+                                <Border Style="{StaticResource FlyoutDividerStyle}" Margin="6,4" />
 
+                                <TextBlock Style="{StaticResource ToolGroupHeaderStyle}" Text="{x:Static res:Strings.Tray_ToolGroupSnapshot}" />
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
                                         Content="{x:Static res:Strings.Tray_ToolSaveDesktopSnapshot}"
                                         Command="{Binding SaveNativeDesktopSnapshotCommand}" />
@@ -909,9 +1017,10 @@
                                         Content="{x:Static res:Strings.Tray_ToolRestoreDesktopSnapshot}"
                                         Command="{Binding RestoreNativeDesktopSnapshotCommand}" />
 
-                                <Border Style="{StaticResource FlyoutDividerStyle}" />
+                                <Border Style="{StaticResource FlyoutDividerStyle}" Margin="6,4" />
 
-                                <Grid Margin="9,5">
+                                <TextBlock Style="{StaticResource ToolGroupHeaderStyle}" Text="{x:Static res:Strings.Tray_ToolGroupDiagnostics}" />
+                                <Grid Margin="9,4">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -959,33 +1068,60 @@
 
                     <Button Grid.Column="0"
                             Style="{StaticResource FluentGhostButtonStyle}"
-                            Command="{Binding OpenAboutCommand}">
+                            Command="{Binding OpenRulesAndSettingsCommand}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                       Text="&#xE946;"
+                                       Text="&#xE713;"
                                        FontSize="13"
                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                        Margin="0,0,6,0"
                                        VerticalAlignment="Center" />
-                            <TextBlock Text="{x:Static res:Strings.Tray_About}" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Static res:Strings.Tray_SettingsFooter}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <Button Grid.Column="2"
-                            Style="{StaticResource FooterDangerGhostButtonStyle}"
-                            Command="{Binding ExitAppCommand}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                       Text="&#xE7E8;"
-                                       FontSize="13"
-                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                       Margin="0,0,6,0"
-                                       VerticalAlignment="Center" />
-                            <TextBlock Text="{x:Static res:Strings.Tray_Exit}" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource FluentGhostButtonStyle}"
+                                Padding="8,5"
+                                ToolTip="{x:Static res:Strings.Tray_About}"
+                                AutomationProperties.Name="{x:Static res:Strings.Tray_About}"
+                                Command="{Binding OpenAboutCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           Text="&#xE946;"
+                                           FontSize="12.5"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                           Margin="0,0,5,0"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Tray_About}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Style="{StaticResource FooterDangerGhostButtonStyle}"
+                                Padding="8,5"
+                                Margin="2,0,0,0"
+                                Command="{Binding ExitAppCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           Text="&#xE7E8;"
+                                           FontSize="12.5"
+                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                           Margin="0,0,5,0"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="{x:Static res:Strings.Tray_Exit}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Border>
+
+            <!-- Subtle Top Specular Highlight (clipped by ContentHostGrid to 8px DWMWCP_ROUND) -->
+            <Border Grid.Row="0"
+                    Height="1"
+                    Margin="0,1,0,0"
+                    VerticalAlignment="Top"
+                    Background="{DynamicResource OuterRimTopHighlightBrush}"
+                    IsHitTestVisible="False" />
         </Grid>
 
         <!-- Outer Border Overlay (crisp 1px Fluent rim matching DWMWCP_ROUND) -->

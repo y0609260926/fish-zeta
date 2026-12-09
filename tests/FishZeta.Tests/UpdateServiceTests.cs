@@ -818,6 +818,78 @@ public sealed class UpdateServiceTests
         }
     }
 
+    [Fact]
+    public void IsRuntimeAssemblyLoadFailure_DetectsMissingRuntimeAssemblyButNotRegularFiles()
+    {
+        var assemblyMissing = new FileNotFoundException(
+            "Could not load file or assembly 'System.IO.Compression, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089'.",
+            "System.IO.Compression, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089");
+        var wrappedAssemblyMissing = new InvalidOperationException("wrapper", assemblyMissing);
+        var fileLoad = new FileLoadException("Failed to load assembly");
+        var regularMissing = new FileNotFoundException("Missing exe", @"C:\App\FishZeta.exe");
+
+        Assert.True(UpdateService.IsRuntimeAssemblyLoadFailure(assemblyMissing));
+        Assert.True(UpdateService.IsRuntimeAssemblyLoadFailure(wrappedAssemblyMissing));
+        Assert.True(UpdateService.IsRuntimeAssemblyLoadFailure(fileLoad));
+        Assert.False(UpdateService.IsRuntimeAssemblyLoadFailure(regularMissing));
+    }
+
+    [Fact]
+    public async Task DownloadAndStageUpdateAsync_ReturnsRestartPromptWithoutFullFallbackOnRuntimeAssemblyLoadFailure()
+    {
+        var manifest = new UpdateManifest
+        {
+            Version = "1.2.8",
+            BuildVersion = "26A148",
+            AssetName = "FishZeta-v1.2.8-win-x64.zip",
+            DownloadUrl = "https://github.com/y0609260926/fish-zeta/releases/download/v1.2.8/FishZeta-v1.2.8-win-x64.zip",
+            Sha256 = new string('a', 64),
+            SizeBytes = 1024,
+            Patches =
+            [
+                new UpdatePatchManifest
+                {
+                    FromBuildVersion = "26A146",
+                    AssetName = "FishZeta-patch-26A146-to-26A148.zip",
+                    DownloadUrl = "https://github.com/y0609260926/fish-zeta/releases/download/v1.2.8/FishZeta-patch-26A146-to-26A148.zip",
+                    Sha256 = new string('b', 64),
+                    SizeBytes = 512
+                }
+            ]
+        };
+
+        var requestCount = 0;
+        using var http = CreateMockHttpClient(_ =>
+        {
+            requestCount++;
+            throw new FileNotFoundException(
+                "Could not load file or assembly 'System.IO.Compression, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089'.",
+                "System.IO.Compression, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089");
+        });
+
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            using var service = new UpdateService(
+                http,
+                new Version(1, 2, 7),
+                updatesRootDir: tempRoot,
+                currentBuildVersion: "26A146");
+
+            var result = await service.DownloadAndStageUpdateAsync(manifest);
+
+            Assert.False(result.Success);
+            Assert.Equal(1, requestCount);
+            Assert.Equal(FishZeta.Resources.Strings.Update_ErrorRestartRequired, result.ErrorMessage);
+            Assert.Equal(UpdateStage.Error, service.CurrentState.Stage);
+            Assert.Equal(FishZeta.Resources.Strings.Update_ErrorRestartRequired, service.CurrentState.ErrorMessage);
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+        }
+    }
+
     private static HttpClient CreateMockHttpClient(Func<HttpRequestMessage, HttpResponseMessage> handler)
         => new(new DelegateHttpMessageHandler(handler));
 

@@ -84,6 +84,19 @@ public sealed class NativeDesktopIconController : IDisposable
 
     internal bool UseDeferredShellWait => _useDeferredShellWait;
 
+    public void CancelPendingPositionRestore()
+    {
+        CancelPendingTask();
+        var pending = Interlocked.Exchange(ref _pendingRestore, null);
+        if (pending is not null)
+        {
+            lock (_pendingRestoreExecLock)
+            {
+                pending.Completed = true;
+            }
+        }
+    }
+
     public bool FlushPendingPositionRestore()
     {
         CancelPendingTask();
@@ -251,6 +264,9 @@ public sealed class NativeDesktopIconController : IDisposable
         bool waitForPositionRestore = false,
         Action? persistAfterPositionRestore = null)
     {
+        if (!notifyShell && !waitForPositionRestore)
+            CancelPendingPositionRestore();
+
         return ExecuteSync(
             config,
             hideDesired: false,

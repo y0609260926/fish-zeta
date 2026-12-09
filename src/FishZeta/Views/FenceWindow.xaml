@@ -61,10 +61,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="#22FFFFFF" />
+                                <Setter TargetName="Bg" Property="Background" Value="{Binding Data.HeaderButtonHoverBrush, Source={StaticResource VmProxy}}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="#36FFFFFF" />
+                                <Setter TargetName="Bg" Property="Background" Value="{Binding Data.HeaderButtonPressedBrush, Source={StaticResource VmProxy}}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -91,8 +91,42 @@
             </Setter>
         </Style>
 
+        <Style x:Key="TabChipButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{Binding Data.TextBrush, Source={StaticResource VmProxy}}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+            <Setter Property="Padding" Value="8,2.5" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{Binding Data.HeaderButtonHoverBrush, Source={StaticResource VmProxy}}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{Binding Data.HeaderButtonPressedBrush, Source={StaticResource VmProxy}}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="FenceItemBorderStyle" TargetType="Border" BasedOn="{StaticResource IconTileBorderStyle}">
             <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{Binding Data.TileHoverFillBrush, Source={StaticResource VmProxy}}" />
+                    <Setter Property="BorderBrush" Value="{Binding Data.TileHoverBorderBrush, Source={StaticResource VmProxy}}" />
+                </Trigger>
                 <DataTrigger Binding="{Binding Exists}" Value="False">
                     <Setter Property="Opacity" Value="0.45" />
                 </DataTrigger>
@@ -153,7 +187,7 @@
                                    LineStackingStrategy="BlockLineHeight"
                                    TextAlignment="Center"
                                    TextWrapping="Wrap"
-                                   MaxHeight="34"
+                                   MaxHeight="36"
                                    TextTrimming="CharacterEllipsis"
                                    Foreground="#B0000000"
                                    IsHitTestVisible="False">
@@ -178,7 +212,7 @@
                                    LineStackingStrategy="BlockLineHeight"
                                    TextAlignment="Center"
                                    TextWrapping="Wrap"
-                                   MaxHeight="34"
+                                   MaxHeight="36"
                                    TextTrimming="CharacterEllipsis" />
                     </Grid>
                 </StackPanel>
@@ -258,7 +292,7 @@
             <Border x:Name="HeaderBar"
                     Grid.Row="0"
                     Background="{Binding HeaderBrush}"
-                    BorderBrush="#1AFFFFFF"
+                    BorderBrush="{Binding HeaderDividerBrush}"
                     MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown"
                     MouseRightButtonUp="HeaderBar_MouseRightButtonUp">
                 <Border.Style>
@@ -325,7 +359,7 @@
                             <TextBox x:Name="RenameBox"
                                      AutomationProperties.Name="{x:Static res:Strings.FenceMenu_Rename}"
                                      Foreground="{Binding TextBrush}"
-                                     Background="#44000000"
+                                     Background="{Binding InlineInputBackgroundBrush}"
                                      BorderBrush="{DynamicResource AccentBrush}"
                                      BorderThickness="1"
                                      CaretBrush="{Binding TextBrush}"
@@ -343,6 +377,15 @@
 
                         <!-- Header Action Buttons -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Margin="0,0,4,0"
+                                       FontFamily="{StaticResource FluentIconFont}"
+                                       Text="&#xE72E;"
+                                       FontSize="10"
+                                       Foreground="{Binding TextBrush}"
+                                       Opacity="0.45"
+                                       VerticalAlignment="Center"
+                                       ToolTip="{x:Static res:Strings.Fence_LockedTooltip}"
+                                       Visibility="{Binding IsLocked, Converter={StaticResource BoolToVis}}" />
                             <Button Style="{StaticResource HeaderButtonStyle}"
                                     AutomationProperties.Name="{x:Static res:Strings.Fence_TooltipCancelLoad}"
                                     ToolTip="{x:Static res:Strings.Fence_TooltipCancelLoad}"
@@ -429,8 +472,8 @@
 
                 <!-- Tab Strip (shown when merged into multi-tab fence) -->
                 <Border Grid.Row="0"
-                        Background="#22000000"
-                        BorderBrush="#18FFFFFF"
+                        Background="{Binding SubBarBackgroundBrush}"
+                        BorderBrush="{Binding HeaderDividerBrush}"
                         BorderThickness="0,0,0,1"
                         Padding="6,3"
                         Visibility="{Binding HasTabs, Converter={StaticResource BoolToVis}}">
@@ -457,15 +500,9 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Button Content="{Binding Title}"
+                                            Style="{StaticResource TabChipButtonStyle}"
                                             Click="TabChip_Click"
-                                            Tag="{Binding}"
-                                            Margin="0,0,4,0"
-                                            Padding="8,2"
-                                            FontSize="11"
-                                            Foreground="{Binding DataContext.TextBrush, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            Background="Transparent"
-                                            BorderThickness="0"
-                                            Cursor="Hand" />
+                                            Tag="{Binding}" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -474,8 +511,8 @@
 
                 <!-- Portal Breadcrumb & Filter Bar (shown when navigated into a subfolder or extension filter is active) -->
                 <Border Grid.Row="1"
-                        Background="#28000000"
-                        BorderBrush="#1AFFFFFF"
+                        Background="{Binding SubBarBackgroundBrush}"
+                        BorderBrush="{Binding HeaderDividerBrush}"
                         BorderThickness="0,0,0,1"
                         Padding="6,3"
                         views:FluentMotion.AnimateOnVisible="True"
@@ -564,8 +601,8 @@
                         Visibility="Collapsed"
                         views:FluentMotion.AnimateOnVisible="True"
                         views:FluentMotion.SlideOffsetY="-6"
-                        Background="#32000000"
-                        BorderBrush="#1AFFFFFF"
+                        Background="{Binding SubBarBackgroundBrush}"
+                        BorderBrush="{Binding HeaderDividerBrush}"
                         BorderThickness="0,0,0,1"
                         Padding="8,5">
                     <Grid>
@@ -587,12 +624,12 @@
                               Margin="2,0,6,0" />
                         <Border Grid.Column="1"
                                 CornerRadius="5"
-                                Background="#2E000000"
+                                Background="{Binding InlineInputBackgroundBrush}"
                                 BorderThickness="1"
                                 Padding="6,2">
                             <Border.Style>
                                 <Style TargetType="Border">
-                                    <Setter Property="BorderBrush" Value="#38FFFFFF" />
+                                    <Setter Property="BorderBrush" Value="{Binding InlineInputBorderBrush}" />
                                     <Style.Triggers>
                                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
@@ -726,6 +763,14 @@
                 </Grid>
                     </Grid>
                 </Border>
+
+            <!-- Subtle Top Specular Highlight (clipped by ContentHostGrid to OuterCornerRadius) -->
+            <Border Grid.Row="0"
+                    Height="1"
+                    Margin="0,1,0,0"
+                    VerticalAlignment="Top"
+                    Background="{Binding TopHighlightBrush}"
+                    IsHitTestVisible="False" />
         </Grid>
 
         <!-- Outer Border Overlay (no conflation seam, no layout shift on 1px->2px focus/drag stroke) -->
@@ -755,13 +800,28 @@
         <!-- Edge Auto-Hide Dock Strip Handle -->
         <Border x:Name="EdgeDockStripOverlay"
                 Visibility="Collapsed"
-                Background="{DynamicResource AccentBrush}"
+                Background="{DynamicResource FlyoutSurfaceBrush}"
                 BorderBrush="{DynamicResource OuterRimBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="4"
-                Opacity="0.82"
                 Cursor="Hand"
-                ToolTip="{Binding Title}" />
+                ToolTip="{Binding Title}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Opacity" Value="0.82" />
+                    <Style.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Opacity" Value="1.0" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Border Margin="2"
+                    CornerRadius="2"
+                    Background="{DynamicResource AccentBrush}"
+                    Opacity="0.78" />
+        </Border>
 
         <!-- Resize Handles -->
         <Thumb x:Name="LeftThumb"

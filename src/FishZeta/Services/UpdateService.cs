@@ -396,7 +396,9 @@ public sealed class UpdateService : IUpdateService, IDisposable
         catch (Exception ex)
         {
             LogMessages.LogUpdateCheckFailed(_logger, ex, feedUrl);
-            var errMsg = string.Format(Strings.Update_ErrorCheckFailedFormat, ex.Message);
+            var errMsg = IsRuntimeAssemblyLoadFailure(ex)
+                ? Strings.Update_ErrorRestartRequired
+                : string.Format(Strings.Update_ErrorCheckFailedFormat, ex.Message);
             if (isManual)
                 SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, ErrorMessage: errMsg));
             else if (CurrentState.Stage == UpdateStage.Checking)
@@ -504,7 +506,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
                     TryDeleteDirectory(runnerDir);
                     throw;
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (!IsRuntimeAssemblyLoadFailure(ex))
                 {
                     LogMessages.LogUpdateDeltaFallback(_logger, matchedPatch.FromBuildVersion, ex.Message);
                     TryDeleteFile(zipPath);
@@ -577,10 +579,13 @@ public sealed class UpdateService : IUpdateService, IDisposable
         }
         catch (Exception ex)
         {
+            LogMessages.LogUpdateDownloadFailed(_logger, ex, manifest.DisplayVersionWithBuild);
             TryDeleteFile(deleteListPath);
             TryDeleteDirectory(stagingDir);
             TryDeleteDirectory(runnerDir);
-            var errMsg = string.Format(Strings.Update_ErrorDownloadFailedFormat, ex.Message);
+            var errMsg = IsRuntimeAssemblyLoadFailure(ex)
+                ? Strings.Update_ErrorRestartRequired
+                : string.Format(Strings.Update_ErrorDownloadFailedFormat, ex.Message);
             SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: errMsg));
             return new UpdateStageResult(false, ErrorMessage: errMsg);
         }
@@ -591,6 +596,25 @@ public sealed class UpdateService : IUpdateService, IDisposable
     }
 
     private sealed class HashMismatchException(string message) : Exception(message);
+
+    internal static bool IsRuntimeAssemblyLoadFailure(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is FileLoadException)
+                return true;
+
+            if (current is FileNotFoundException fnf
+                && !string.IsNullOrWhiteSpace(fnf.FileName)
+                && fnf.FileName.Contains("Version=", StringComparison.OrdinalIgnoreCase)
+                && fnf.FileName.Contains("PublicKeyToken=", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private async Task<(string VerifiedZipPath, UpdateDownloadProgress FinalProgress)> DownloadAndVerifyArchiveAsync(
         UpdateManifest manifest,

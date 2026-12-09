@@ -1326,6 +1326,9 @@
   <data name="Update_ErrorElevationCanceled" xml:space="preserve">
     <value>未能提升。</value>
   </data>
+  <data name="Update_ErrorRestartRequired" xml:space="preserve">
+    <value>重新启动程序。</value>
+  </data>
   <data name="Tray_CheckUpdates" xml:space="preserve">
     <value>检查更新</value>
   </data>
@@ -1575,5 +1578,35 @@
   </data>
   <data name="QuickSearch_SearchInputName" xml:space="preserve">
     <value>快速搜索输入框</value>
+  </data>
+  <data name="Tray_CreateVirtualFenceShort" xml:space="preserve">
+    <value>新建栅栏</value>
+  </data>
+  <data name="Tray_CreateFolderPortalShort" xml:space="preserve">
+    <value>文件夹映射</value>
+  </data>
+  <data name="Tray_CreateSmartFenceShort" xml:space="preserve">
+    <value>智能栅栏</value>
+  </data>
+  <data name="Tray_SectionPages" xml:space="preserve">
+    <value>桌面分页</value>
+  </data>
+  <data name="Tray_SectionLayoutActions" xml:space="preserve">
+    <value>布局操作</value>
+  </data>
+  <data name="Tray_ToolGroupIcons" xml:space="preserve">
+    <value>图标维护</value>
+  </data>
+  <data name="Tray_ToolGroupSnapshot" xml:space="preserve">
+    <value>桌面快照</value>
+  </data>
+  <data name="Tray_ToolGroupDiagnostics" xml:space="preserve">
+    <value>诊断与系统</value>
+  </data>
+  <data name="Tray_SettingsFooter" xml:space="preserve">
+    <value>规则与设置</value>
+  </data>
+  <data name="Fence_LockedTooltip" xml:space="preserve">
+    <value>位置已锁定</value>
   </data>
 </root>

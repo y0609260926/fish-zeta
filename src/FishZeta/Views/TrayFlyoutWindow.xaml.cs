@@ -178,7 +178,7 @@ public partial class TrayFlyoutWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (!_allowClose)
+        if (!_allowClose && System.Windows.Application.Current?.Dispatcher.HasShutdownStarted != true)
         {
             e.Cancel = true;
             HideFlyout();

@@ -1326,6 +1326,9 @@ The current layout will be backed up automatically first.</value>
   <data name="Update_ErrorElevationCanceled" xml:space="preserve">
     <value>Elevation was canceled.</value>
   </data>
+  <data name="Update_ErrorRestartRequired" xml:space="preserve">
+    <value>Restart the application.</value>
+  </data>
   <data name="Tray_CheckUpdates" xml:space="preserve">
     <value>Check for Updates</value>
   </data>
@@ -1587,5 +1590,35 @@ Elevation will be requested and the app will restart.</value>
   </data>
   <data name="MessageBox_TypeError" xml:space="preserve">
     <value>Error</value>
+  </data>
+  <data name="Tray_CreateVirtualFenceShort" xml:space="preserve">
+    <value>New Fence</value>
+  </data>
+  <data name="Tray_CreateFolderPortalShort" xml:space="preserve">
+    <value>Folder Portal</value>
+  </data>
+  <data name="Tray_CreateSmartFenceShort" xml:space="preserve">
+    <value>Smart Fence</value>
+  </data>
+  <data name="Tray_SectionPages" xml:space="preserve">
+    <value>Desktop Pages</value>
+  </data>
+  <data name="Tray_SectionLayoutActions" xml:space="preserve">
+    <value>Layout</value>
+  </data>
+  <data name="Tray_ToolGroupIcons" xml:space="preserve">
+    <value>Icons</value>
+  </data>
+  <data name="Tray_ToolGroupSnapshot" xml:space="preserve">
+    <value>Desktop Snapshot</value>
+  </data>
+  <data name="Tray_ToolGroupDiagnostics" xml:space="preserve">
+    <value>Diagnostics &amp; System</value>
+  </data>
+  <data name="Tray_SettingsFooter" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Fence_LockedTooltip" xml:space="preserve">
+    <value>Position locked</value>
   </data>
 </root>

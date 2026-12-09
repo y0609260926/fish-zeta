@@ -195,6 +195,21 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
         g.FillPath(brush, path);
     }
 
+    public void PrepareForShutdown()
+    {
+        var flyout = _flyoutWindow;
+        _flyoutWindow = null;
+        _flyoutViewModel = null;
+
+        if (flyout is null)
+            return;
+
+        if (flyout.Dispatcher.CheckAccess())
+            flyout.ForceClose();
+        else
+            _ = flyout.Dispatcher.BeginInvoke(flyout.ForceClose);
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -207,17 +222,7 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
         _manager.StateUpdated -= OnManagerStateUpdated;
         _notifyIcon.MouseUp -= OnNotifyIconMouseUp;
 
-        var flyout = _flyoutWindow;
-        _flyoutWindow = null;
-        _flyoutViewModel = null;
-
-        if (flyout is not null)
-        {
-            if (flyout.Dispatcher.CheckAccess())
-                flyout.ForceClose();
-            else
-                _ = flyout.Dispatcher.BeginInvoke(flyout.ForceClose);
-        }
+        PrepareForShutdown();
 
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();

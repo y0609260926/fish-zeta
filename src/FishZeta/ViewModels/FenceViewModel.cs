@@ -42,6 +42,15 @@ public sealed partial class FenceViewModel : ObservableObject
     private System.Windows.Media.Brush _headerBrush = null!;
     private System.Windows.Media.Brush _textBrush = null!;
     private System.Windows.Media.Brush _borderBrush = null!;
+    private System.Windows.Media.Brush _headerDividerBrush = null!;
+    private System.Windows.Media.Brush _headerButtonHoverBrush = null!;
+    private System.Windows.Media.Brush _headerButtonPressedBrush = null!;
+    private System.Windows.Media.Brush _subBarBackgroundBrush = null!;
+    private System.Windows.Media.Brush _tileHoverFillBrush = null!;
+    private System.Windows.Media.Brush _tileHoverBorderBrush = null!;
+    private System.Windows.Media.Brush _inlineInputBackgroundBrush = null!;
+    private System.Windows.Media.Brush _inlineInputBorderBrush = null!;
+    private System.Windows.Media.Brush _topHighlightBrush = null!;
 
     [ObservableProperty]
     private bool _isLocked;
@@ -589,6 +598,15 @@ public sealed partial class FenceViewModel : ObservableObject
     public System.Windows.Media.Brush HeaderBrush => _headerBrush;
     public System.Windows.Media.Brush TextBrush => _textBrush;
     public System.Windows.Media.Brush FenceBorderBrush => _borderBrush;
+    public System.Windows.Media.Brush HeaderDividerBrush => _headerDividerBrush;
+    public System.Windows.Media.Brush HeaderButtonHoverBrush => _headerButtonHoverBrush;
+    public System.Windows.Media.Brush HeaderButtonPressedBrush => _headerButtonPressedBrush;
+    public System.Windows.Media.Brush SubBarBackgroundBrush => _subBarBackgroundBrush;
+    public System.Windows.Media.Brush TileHoverFillBrush => _tileHoverFillBrush;
+    public System.Windows.Media.Brush TileHoverBorderBrush => _tileHoverBorderBrush;
+    public System.Windows.Media.Brush InlineInputBackgroundBrush => _inlineInputBackgroundBrush;
+    public System.Windows.Media.Brush InlineInputBorderBrush => _inlineInputBorderBrush;
+    public System.Windows.Media.Brush TopHighlightBrush => _topHighlightBrush;
     public bool FollowSystemTheme => Model.FollowSystemTheme;
     public bool UseIconTextShadow => _useIconTextShadow;
 
@@ -1823,11 +1841,7 @@ public sealed partial class FenceViewModel : ObservableObject
             return;
 
         RebuildBrushes();
-        OnPropertyChanged(nameof(BackgroundBrush));
-        OnPropertyChanged(nameof(HeaderBrush));
-        OnPropertyChanged(nameof(TextBrush));
-        OnPropertyChanged(nameof(FenceBorderBrush));
-        OnPropertyChanged(nameof(UseIconTextShadow));
+        NotifyBrushPropertiesChanged();
     }
 
     public void ApplyAppearance(
@@ -1865,11 +1879,7 @@ public sealed partial class FenceViewModel : ObservableObject
         OnPropertyChanged(nameof(OuterCornerRadiusValue));
         OnPropertyChanged(nameof(OuterCornerRadius));
         OnPropertyChanged(nameof(CenterIconsHorizontally));
-        OnPropertyChanged(nameof(BackgroundBrush));
-        OnPropertyChanged(nameof(HeaderBrush));
-        OnPropertyChanged(nameof(TextBrush));
-        OnPropertyChanged(nameof(FenceBorderBrush));
-        OnPropertyChanged(nameof(UseIconTextShadow));
+        NotifyBrushPropertiesChanged();
 
         if (blurChanged || cornerChanged)
             BackdropChanged?.Invoke(enableBlur, resolvedCorner);
@@ -1942,12 +1952,61 @@ public sealed partial class FenceViewModel : ObservableObject
 
     private void RebuildBrushes()
     {
-        var (_, _, textHex, borderHex) = GetEffectivePalette();
+        var (bgHex, _, textHex, borderHex) = GetEffectivePalette();
         RebuildTintBrushes();
         var textColor = BrushHelper.ParseColor(textHex, System.Windows.Media.Color.FromRgb(255, 255, 255));
         _textBrush = BrushHelper.CreateFrozenBrush(textColor);
         _borderBrush = BrushHelper.CreateSolidBrush(borderHex, System.Windows.Media.Color.FromArgb(31, 255, 255, 255));
         _useIconTextShadow = FenceOpacity < 0.68 && (0.299 * textColor.R + 0.587 * textColor.G + 0.114 * textColor.B) > 150;
+
+        var bgColor = BrushHelper.ParseColor(bgHex, System.Windows.Media.Color.FromRgb(32, 32, 32));
+        var isLightSurface = (0.299 * bgColor.R + 0.587 * bgColor.G + 0.114 * bgColor.B) > 140;
+
+        _headerDividerBrush = BrushHelper.CreateFrozenBrush(isLightSurface
+            ? System.Windows.Media.Color.FromArgb(24, 0, 0, 0)
+            : System.Windows.Media.Color.FromArgb(26, 255, 255, 255));
+        _headerButtonHoverBrush = BrushHelper.CreateFrozenBrush(isLightSurface
+            ? System.Windows.Media.Color.FromArgb(20, 0, 0, 0)
+            : System.Windows.Media.Color.FromArgb(32, 255, 255, 255));
+        _headerButtonPressedBrush = BrushHelper.CreateFrozenBrush(isLightSurface
+            ? System.Windows.Media.Color.FromArgb(34, 0, 0, 0)
+            : System.Windows.Media.Color.FromArgb(50, 255, 255, 255));
+        _subBarBackgroundBrush = BrushHelper.CreateFrozenBrush(isLightSurface
+            ? System.Windows.Media.Color.FromArgb(13, 0, 0, 0)
+            : System.Windows.Media.Color.FromArgb(34, 0, 0, 0));
+        _tileHoverFillBrush = BrushHelper.CreateFrozenBrush(isLightSurface
+            ? System.Windows.Media.Color.FromArgb(18, 0, 0, 0)
+            : System.Windows.Media.Color.FromArgb(28, 255, 255, 255));
+        _tileHoverBorderBrush = BrushHelper.CreateFrozenBrush(isLightSurface
+            ? System.Windows.Media.Color.FromArgb(30, 0, 0, 0)
+            : System.Windows.Media.Color.FromArgb(42, 255, 255, 255));
+        _inlineInputBackgroundBrush = BrushHelper.CreateFrozenBrush(isLightSurface
+            ? System.Windows.Media.Color.FromArgb(204, 255, 255, 255)
+            : System.Windows.Media.Color.FromArgb(56, 0, 0, 0));
+        _inlineInputBorderBrush = BrushHelper.CreateFrozenBrush(isLightSurface
+            ? System.Windows.Media.Color.FromArgb(40, 0, 0, 0)
+            : System.Windows.Media.Color.FromArgb(52, 255, 255, 255));
+        _topHighlightBrush = BrushHelper.CreateFrozenBrush(isLightSurface
+            ? System.Windows.Media.Color.FromArgb(136, 255, 255, 255)
+            : System.Windows.Media.Color.FromArgb(26, 255, 255, 255));
+    }
+
+    private void NotifyBrushPropertiesChanged()
+    {
+        OnPropertyChanged(nameof(BackgroundBrush));
+        OnPropertyChanged(nameof(HeaderBrush));
+        OnPropertyChanged(nameof(TextBrush));
+        OnPropertyChanged(nameof(FenceBorderBrush));
+        OnPropertyChanged(nameof(HeaderDividerBrush));
+        OnPropertyChanged(nameof(HeaderButtonHoverBrush));
+        OnPropertyChanged(nameof(HeaderButtonPressedBrush));
+        OnPropertyChanged(nameof(SubBarBackgroundBrush));
+        OnPropertyChanged(nameof(TileHoverFillBrush));
+        OnPropertyChanged(nameof(TileHoverBorderBrush));
+        OnPropertyChanged(nameof(InlineInputBackgroundBrush));
+        OnPropertyChanged(nameof(InlineInputBorderBrush));
+        OnPropertyChanged(nameof(TopHighlightBrush));
+        OnPropertyChanged(nameof(UseIconTextShadow));
     }
 
     private void RebuildTintBrushes()
