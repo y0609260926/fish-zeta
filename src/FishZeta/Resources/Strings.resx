@@ -723,7 +723,7 @@
     <value>自动归类规则</value>
   </data>
   <data name="Rules_HeaderSubtitle" xml:space="preserve">
-    <value>仅整理图标分组，不会移动原文件。规则按优先级顺序匹配。</value>
+    <value>规则按优先级顺序匹配。</value>
   </data>
   <data name="Rules_AddRule" xml:space="preserve">
     <value>添加规则</value>
@@ -982,7 +982,7 @@
     <value>在资源管理器中显示</value>
   </data>
   <data name="Notify_DiagnosticsExportFailed" xml:space="preserve">
-    <value>未能导出诊断报告，请查看日志。</value>
+    <value>未能导出诊断报告，检查日志。</value>
   </data>
   <data name="Notify_DesktopLayoutTitle" xml:space="preserve">
     <value>桌面布局</value>
@@ -994,7 +994,7 @@
     <value>未能读取桌面图标位置，请确认桌面处于可见状态。</value>
   </data>
   <data name="Notify_DesktopLayoutSaveFailed" xml:space="preserve">
-    <value>未能存储桌面图标位置，请查看日志。</value>
+    <value>未能存储桌面图标位置，检查日志。</value>
   </data>
   <data name="Notify_DesktopLayoutNoneSaved" xml:space="preserve">
     <value>尚未存储桌面图标布局。</value>
@@ -1003,7 +1003,7 @@
     <value>已恢复桌面图标位置（{0}/{1}）。</value>
   </data>
   <data name="Notify_DesktopLayoutRestoreFailed" xml:space="preserve">
-    <value>未能恢复桌面图标位置，请检查桌面状态。</value>
+    <value>未能恢复桌面图标位置。</value>
   </data>
   <data name="Notify_PermissionTitle" xml:space="preserve">
     <value>需要管理员权限</value>
@@ -1072,7 +1072,7 @@
     <value>快捷键冲突</value>
   </data>
   <data name="Notify_HotkeyConflictBodyFormat" xml:space="preserve">
-    <value>以下快捷键注册失败，可能已被其他应用占用：{0}</value>
+    <value>快捷键注册失败。\n可能已被其他应用占用：{0}</value>
   </data>
   <data name="QuickSearch_DesktopGroupLabel" xml:space="preserve">
     <value>桌面</value>
@@ -1102,7 +1102,7 @@
     <value>已切换至第 {0}/{1} 页。</value>
   </data>
   <data name="Notify_MonitorProfileAppliedFormat" xml:space="preserve">
-    <value>已切换至当前显示器的布局（{0} 个栅栏）。</value>
+    <value>已切换至当前显示器的布局。{0}</value>
   </data>
   <data name="Notify_StartupToggleFailed" xml:space="preserve">
     <value>未能更新 AutoRun 设置。</value>
@@ -1321,13 +1321,46 @@
     <value>验证失败。</value>
   </data>
   <data name="Update_ErrorLaunchUpdaterFailed" xml:space="preserve">
-    <value>无法启动更新程序。</value>
+    <value>引导失败。</value>
   </data>
   <data name="Update_ErrorElevationCanceled" xml:space="preserve">
     <value>未能提升。</value>
   </data>
   <data name="Update_ErrorRestartRequired" xml:space="preserve">
     <value>重新启动程序。</value>
+  </data>
+  <data name="Update_ErrorTimeout" xml:space="preserve">
+    <value>连接超时。</value>
+  </data>
+  <data name="Update_ErrorNetworkUnavailable" xml:space="preserve">
+    <value>连接失败。</value>
+  </data>
+  <data name="Update_ErrorTlsFailed" xml:space="preserve">
+    <value>安全连接失败。</value>
+  </data>
+  <data name="Update_ErrorHttpNotFound" xml:space="preserve">
+    <value>连接无效（HTTP 404）。</value>
+  </data>
+  <data name="Update_ErrorHttpForbidden" xml:space="preserve">
+    <value>服务器拒绝连接（HTTP 403）。</value>
+  </data>
+  <data name="Update_ErrorHttpRateLimited" xml:space="preserve">
+    <value>服务器拒绝连接（HTTP 429）。</value>
+  </data>
+  <data name="Update_ErrorHttpServerFormat" xml:space="preserve">
+    <value>服务器不可用（HTTP {0}）。</value>
+  </data>
+  <data name="Update_ErrorHttpStatusFormat" xml:space="preserve">
+    <value>服务器返回错误（HTTP {0}）。</value>
+  </data>
+  <data name="Update_ErrorInvalidPackage" xml:space="preserve">
+    <value>验证失败。</value>
+  </data>
+  <data name="Update_ErrorPermissionDenied" xml:space="preserve">
+    <value>需要提升。</value>
+  </data>
+  <data name="Update_ErrorDiskIO" xml:space="preserve">
+    <value>读写失败。</value>
   </data>
   <data name="Tray_CheckUpdates" xml:space="preserve">
     <value>检查更新</value>
@@ -1363,9 +1396,9 @@
     <value>以管理员身份重新启动</value>
   </data>
   <data name="Dialog_ConfirmRestartAdminMessage" xml:space="preserve">
-    <value>即将以管理员权限重新启动 FishZeta。
+    <value>即将请求提升。
 
-当前实例会先关闭并弹出系统 UAC 授权提示，是否继续？</value>
+当前实例会先关闭并请求提升。</value>
   </data>
   <data name="Update_ConfirmInstallTitle" xml:space="preserve">
     <value>安装更新</value>
@@ -1472,7 +1505,7 @@
     <value>快速预览</value>
   </data>
   <data name="QuickPreview_Unsupported" xml:space="preserve">
-    <value>此文件类型暂不支持内置预览，可按 Enter 使用默认程序打开。</value>
+    <value>不支持的内置预览。</value>
   </data>
   <data name="QuickPreview_OpenDefault" xml:space="preserve">
     <value>默认程序打开</value>
@@ -1487,10 +1520,10 @@
     <value>正在加载预览…</value>
   </data>
   <data name="QuickPreview_TruncatedNotice" xml:space="preserve">
-    <value>文件较大，仅展示前 128 KB 文本内容。</value>
+    <value>文件大小超出限制。</value>
   </data>
   <data name="QuickPreview_PdfNotice" xml:space="preserve">
-    <value>PDF 缩略图预览 · 按 Enter 使用默认阅读器打开完整文档。</value>
+    <value>不支持的内置预览。</value>
   </data>
   <data name="QuickPreview_FooterHint" xml:space="preserve">
     <value>Space / Esc 关闭 · Enter 打开 · Shift+Enter 定位</value>
@@ -1517,16 +1550,16 @@
     <value>深色</value>
   </data>
   <data name="Settings_LanguageLabel" xml:space="preserve">
-    <value>界面语言（重启后完全生效）</value>
+    <value>界面语言</value>
   </data>
   <data name="Settings_LanguageSystem" xml:space="preserve">
     <value>跟随系统</value>
   </data>
   <data name="Settings_ShowStartupSplash" xml:space="preserve">
-    <value>启动时显示欢迎过渡动画</value>
+    <value>启动时显示过程</value>
   </data>
   <data name="Settings_EnableQuickLook" xml:space="preserve">
-    <value>空格预览优先联动 QuickLook（若已安装）</value>
+    <value>预览偏好 QuickLook</value>
   </data>
   <data name="Settings_BackupRetention" xml:space="preserve">
     <value>自动保留快照数量</value>
@@ -1544,7 +1577,7 @@
     <value>下移规则优先级</value>
   </data>
   <data name="Rules_ColProcessName" xml:space="preserve">
-    <value>进程名 (.exe)</value>
+    <value>进程名</value>
   </data>
   <data name="Rules_ColHideAll" xml:space="preserve">
     <value>隐藏全部</value>
@@ -1556,13 +1589,13 @@
     <value>最近修改的文件</value>
   </data>
   <data name="FenceSettings_SmartQueryBroken" xml:space="preserve">
-    <value>失效的快捷方式 (.lnk)</value>
+    <value>失效的快捷方式</value>
   </data>
   <data name="FenceSettings_SmartQueryByExt" xml:space="preserve">
     <value>按扩展名筛选</value>
   </data>
   <data name="FenceSettings_SmartQueryExtensions" xml:space="preserve">
-    <value>扩展名（如 .pdf;.docx）</value>
+    <value>扩展名</value>
   </data>
   <data name="FenceSettings_SmartQueryDays" xml:space="preserve">
     <value>天数 (1–365)</value>
@@ -1574,7 +1607,7 @@
     <value>递归扫描子目录</value>
   </data>
   <data name="FenceSettings_FadeWhenInactive" xml:space="preserve">
-    <value>非活动时自动淡出（悬停恢复）</value>
+    <value>非活动时自动淡出</value>
   </data>
   <data name="QuickSearch_SearchInputName" xml:space="preserve">
     <value>快速搜索输入框</value>

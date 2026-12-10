@@ -2,8 +2,10 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -396,9 +398,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
         catch (Exception ex)
         {
             LogMessages.LogUpdateCheckFailed(_logger, ex, feedUrl);
-            var errMsg = IsRuntimeAssemblyLoadFailure(ex)
-                ? Strings.Update_ErrorRestartRequired
-                : string.Format(Strings.Update_ErrorCheckFailedFormat, ex.Message);
+            var errMsg = FormatUpdateErrorMessage(ex, isCheckOperation: true);
             if (isManual)
                 SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, ErrorMessage: errMsg));
             else if (CurrentState.Stage == UpdateStage.Checking)
@@ -560,7 +560,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
 
             return new UpdateStageResult(true, prepared);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             TryDeleteFile(deleteListPath);
             TryDeleteDirectory(stagingDir);
@@ -583,9 +583,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
             TryDeleteFile(deleteListPath);
             TryDeleteDirectory(stagingDir);
             TryDeleteDirectory(runnerDir);
-            var errMsg = IsRuntimeAssemblyLoadFailure(ex)
-                ? Strings.Update_ErrorRestartRequired
-                : string.Format(Strings.Update_ErrorDownloadFailedFormat, ex.Message);
+            var errMsg = FormatUpdateErrorMessage(ex, isCheckOperation: false);
             SetState(new UpdateStateSnapshot(UpdateStage.Error, CurrentVersion, LatestManifest: manifest, ErrorMessage: errMsg));
             return new UpdateStageResult(false, ErrorMessage: errMsg);
         }
@@ -596,6 +594,81 @@ public sealed class UpdateService : IUpdateService, IDisposable
     }
 
     private sealed class HashMismatchException(string message) : Exception(message);
+
+    internal static string FormatUpdateErrorMessage(Exception ex, bool isCheckOperation)
+    {
+        if (IsRuntimeAssemblyLoadFailure(ex))
+            return Strings.Update_ErrorRestartRequired;
+
+        if (IsTimeoutException(ex))
+            return Strings.Update_ErrorTimeout;
+
+        if (FindException<HttpRequestException>(ex) is { } httpEx)
+        {
+            if (httpEx.StatusCode is { } statusCode)
+            {
+                return statusCode switch
+                {
+                    HttpStatusCode.NotFound => Strings.Update_ErrorHttpNotFound,
+                    HttpStatusCode.Forbidden => Strings.Update_ErrorHttpForbidden,
+                    HttpStatusCode.TooManyRequests => Strings.Update_ErrorHttpRateLimited,
+                    _ when (int)statusCode is >= 500 and <= 599 =>
+                        string.Format(Strings.Update_ErrorHttpServerFormat, (int)statusCode),
+                    _ => string.Format(Strings.Update_ErrorHttpStatusFormat, (int)statusCode)
+                };
+            }
+
+            if (httpEx.HttpRequestError == HttpRequestError.SecureConnectionError)
+                return Strings.Update_ErrorTlsFailed;
+
+            return Strings.Update_ErrorNetworkUnavailable;
+        }
+
+        if (FindException<SocketException>(ex) is { } socketEx)
+        {
+            return socketEx.SocketErrorCode == SocketError.TimedOut
+                ? Strings.Update_ErrorTimeout
+                : Strings.Update_ErrorNetworkUnavailable;
+        }
+
+        if (FindException<JsonException>(ex) is not null || FindException<InvalidDataException>(ex) is not null)
+            return isCheckOperation ? Strings.Update_ErrorInvalidManifest : Strings.Update_ErrorInvalidPackage;
+
+        if (FindException<UnauthorizedAccessException>(ex) is not null)
+            return Strings.Update_ErrorPermissionDenied;
+
+        if (FindException<IOException>(ex) is not null)
+            return Strings.Update_ErrorDiskIO;
+
+        var fallbackFormat = isCheckOperation
+            ? Strings.Update_ErrorCheckFailedFormat
+            : Strings.Update_ErrorDownloadFailedFormat;
+        return string.Format(fallbackFormat, ex.Message);
+    }
+
+    private static bool IsTimeoutException(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is TimeoutException or OperationCanceledException)
+                return true;
+            if (current is SocketException { SocketErrorCode: SocketError.TimedOut })
+                return true;
+        }
+
+        return false;
+    }
+
+    private static TException? FindException<TException>(Exception ex) where TException : Exception
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is TException match)
+                return match;
+        }
+
+        return null;
+    }
 
     internal static bool IsRuntimeAssemblyLoadFailure(Exception ex)
     {
@@ -889,7 +962,7 @@ public sealed class UpdateService : IUpdateService, IDisposable
         }
         catch (Exception ex)
         {
-            errorMessage = string.Format(Strings.Update_ErrorDownloadFailedFormat, ex.Message);
+            errorMessage = FormatUpdateErrorMessage(ex, isCheckOperation: false);
             return false;
         }
     }

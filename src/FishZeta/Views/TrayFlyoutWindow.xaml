@@ -421,6 +421,27 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Solid Vector Icon Geometries (24x24 viewbox, EvenOdd fill) -->
+        <Geometry x:Key="IconSearchSolid">M10,2.5 A7.5,7.5 0 0,1 16.05,14.43 L21.2,19.58 A1.15,1.15 0 0,1 19.58,21.2 L14.43,16.05 A7.5,7.5 0 1,1 10,2.5 Z M10,5.2 A4.8,4.8 0 1,0 10,14.8 A4.8,4.8 0 1,0 10,5.2 Z</Geometry>
+        <Geometry x:Key="IconEyeSolid">M12,4.5 C6.5,4.5 2.04,8.05 0.6,12 C2.04,15.95 6.5,19.5 12,19.5 C17.5,19.5 21.96,15.95 23.4,12 C21.96,8.05 17.5,4.5 12,4.5 Z M12,15.5 A3.5,3.5 0 1,0 12,8.5 A3.5,3.5 0 1,0 12,15.5 Z M12,10.2 A1.8,1.8 0 1,1 12,13.8 A1.8,1.8 0 1,1 12,10.2 Z</Geometry>
+        <Geometry x:Key="IconChevronUpSolid">M5.2,16.2 L11.1,8.8 A1.2,1.2 0 0,1 12.9,8.8 L18.8,16.2 A1,1 0 0,1 18,17.8 L6,17.8 A1,1 0 0,1 5.2,16.2 Z</Geometry>
+        <Geometry x:Key="IconLockSolid">M7,10 V7 A5,5 0 0,1 17,7 V10 H18.5 A2.5,2.5 0 0,1 21,12.5 V19.5 A2.5,2.5 0 0,1 18.5,22 H5.5 A2.5,2.5 0 0,1 3,19.5 V12.5 A2.5,2.5 0 0,1 5.5,10 H7 Z M9.2,10 H14.8 V7 A2.8,2.8 0 0,0 9.2,7 V10 Z M12,14 A1.6,1.6 0 1,0 12,17.2 A1.6,1.6 0 1,0 12,14 Z</Geometry>
+        <Geometry x:Key="IconGridSolid">M3,4.5 A1.5,1.5 0 0,1 4.5,3 H9.5 A1.5,1.5 0 0,1 11,4.5 V9.5 A1.5,1.5 0 0,1 9.5,11 H4.5 A1.5,1.5 0 0,1 3,9.5 Z M13,4.5 A1.5,1.5 0 0,1 14.5,3 H19.5 A1.5,1.5 0 0,1 21,4.5 V9.5 A1.5,1.5 0 0,1 19.5,11 H14.5 A1.5,1.5 0 0,1 13,9.5 Z M3,14.5 A1.5,1.5 0 0,1 4.5,13 H9.5 A1.5,1.5 0 0,1 11,14.5 V19.5 A1.5,1.5 0 0,1 9.5,21 H4.5 A1.5,1.5 0 0,1 3,19.5 Z M13,14.5 A1.5,1.5 0 0,1 14.5,13 H19.5 A1.5,1.5 0 0,1 21,14.5 V19.5 A1.5,1.5 0 0,1 19.5,21 H14.5 A1.5,1.5 0 0,1 13,19.5 Z</Geometry>
+        <Geometry x:Key="IconAddCircleSolid">M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 Z M16.5,13 H13 V16.5 A1,1 0 0,1 11,16.5 V13 H7.5 A1,1 0 0,1 7.5,11 H11 V7.5 A1,1 0 0,1 13,7.5 V11 H16.5 A1,1 0 0,1 16.5,13 Z</Geometry>
+        <Geometry x:Key="IconFolderSolid">M2,6.5 A2.5,2.5 0 0,1 4.5,4 H9.2 A2,2 0 0,1 10.7,4.7 L12.2,6.5 H19.5 A2.5,2.5 0 0,1 22,9 V18.5 A2.5,2.5 0 0,1 19.5,21 H4.5 A2.5,2.5 0 0,1 2,18.5 Z</Geometry>
+        <Geometry x:Key="IconFilterSolid">M3.2,4.5 A1.2,1.2 0 0,1 4.2,3.5 H19.8 A1.2,1.2 0 0,1 20.8,5.5 L14.5,12.8 V18.8 A1.2,1.2 0 0,1 13.8,19.9 L10.8,21.4 A1,1 0 0,1 9.5,20.5 V12.8 L3.2,5.5 A1.2,1.2 0 0,1 3.2,4.5 Z</Geometry>
+        <Geometry x:Key="IconCaretLeftSolid">M15.2,5.2 L7.8,11.1 A1.2,1.2 0 0,0 7.8,12.9 L15.2,18.8 A1,1 0 0,0 16.8,18 V6 A1,1 0 0,0 15.2,5.2 Z</Geometry>
+        <Geometry x:Key="IconCaretRightSolid">M8.8,5.2 L16.2,11.1 A1.2,1.2 0 0,1 16.2,12.9 L8.8,18.8 A1,1 0 0,1 7.2,18 V6 A1,1 0 0,1 8.8,5.2 Z</Geometry>
+        <Geometry x:Key="IconAddSolid">M12,3.5 A1.5,1.5 0 0,1 13.5,5 V10.5 H19 A1.5,1.5 0 0,1 19,13.5 H13.5 V19 A1.5,1.5 0 0,1 10.5,19 V13.5 H5 A1.5,1.5 0 0,1 5,10.5 H10.5 V5 A1.5,1.5 0 0,1 12,3.5 Z</Geometry>
+        <Geometry x:Key="IconCloseSolid">M18.3,5.7 A1.3,1.3 0 0,0 16.5,5.7 L12,10.2 L7.5,5.7 A1.3,1.3 0 0,0 5.7,7.5 L10.2,12 L5.7,16.5 A1.3,1.3 0 0,0 7.5,18.3 L12,13.8 L16.5,18.3 A1.3,1.3 0 0,0 18.3,16.5 L13.8,12 L18.3,7.5 A1.3,1.3 0 0,0 18.3,5.7 Z</Geometry>
+        <Geometry x:Key="IconUndoSolid">M8.5,4.5 L3,9.5 L8.5,14.5 V11.2 H14 C16.8,11.2 19,13.4 19,16.2 C19,17.2 18.7,18.1 18.2,18.8 A1.2,1.2 0 0,0 20.1,20.3 C21,19.1 21.5,17.7 21.5,16.2 C21.5,12 18.1,8.6 14,8.6 H8.5 Z</Geometry>
+        <Geometry x:Key="IconRedoSolid">M15.5,4.5 L21,9.5 L15.5,14.5 V11.2 H10 C7.2,11.2 5,13.4 5,16.2 C5,17.2 5.3,18.1 5.8,18.8 A1.2,1.2 0 0,1 3.9,20.3 C3,19.1 2.5,17.7 2.5,16.2 C2.5,12 5.9,8.6 10,8.6 H15.5 Z</Geometry>
+        <Geometry x:Key="IconHistorySolid">M12,2.5 A9.5,9.5 0 1,0 21.5,12 A9.5,9.5 0 0,0 12,2.5 Z M12.8,7.2 V11.6 L16.2,13.6 A1,1 0 0,1 15.2,15.3 L11.3,13 A1,1 0 0,1 10.8,12.1 V7.2 A1,1 0 0,1 12.8,7.2 Z</Geometry>
+        <Geometry x:Key="IconWrenchSolid">M21.4,6.3 A5.5,5.5 0 0,1 14.1,13.6 L7.1,20.6 A1.8,1.8 0 0,1 4.5,18 L11.5,11 A5.5,5.5 0 0,1 18.8,3.7 L15.6,6.9 L17.9,9.2 Z</Geometry>
+        <Geometry x:Key="IconSettingsSolid">M12,8.5 A3.5,3.5 0 1,0 15.5,12 A3.5,3.5 0 0,0 12,8.5 Z M19.4,13 A7.7,7.7 0 0,0 19.4,11 L21.5,9.4 A0.5,0.5 0 0,0 21.6,8.7 L19.6,5.3 A0.5,0.5 0 0,0 19,5.1 L16.5,6.1 A7.3,7.3 0 0,0 14.8,5.1 L14.4,2.5 A0.5,0.5 0 0,0 13.9,2 H10.1 A0.5,0.5 0 0,0 9.6,2.5 L9.2,5.1 A7.3,7.3 0 0,0 7.5,6.1 L5,5.1 A0.5,0.5 0 0,0 4.4,5.3 L2.4,8.7 A0.5,0.5 0 0,0 2.5,9.4 L4.6,11 A7.7,7.7 0 0,0 4.6,13 L2.5,14.6 A0.5,0.5 0 0,0 2.4,15.3 L4.4,18.7 A0.5,0.5 0 0,0 5,18.9 L7.5,17.9 A7.3,7.3 0 0,0 9.2,18.9 L9.6,21.5 A0.5,0.5 0 0,0 10.1,22 H13.9 A0.5,0.5 0 0,0 14.4,21.5 L14.8,18.9 A7.3,7.3 0 0,0 16.5,17.9 L19,18.9 A0.5,0.5 0 0,0 19.6,18.7 L21.6,15.3 A0.5,0.5 0 0,0 21.5,14.6 Z</Geometry>
+        <Geometry x:Key="IconInfoSolid">M12,2 A10,10 0 1,0 22,12 A10,10 0 0,0 12,2 Z M13,17 A1,1 0 0,1 11,17 V11 A1,1 0 0,1 13,11 Z M12,8.5 A1.2,1.2 0 1,1 13.2,7.3 A1.2,1.2 0 0,1 12,8.5 Z</Geometry>
+        <Geometry x:Key="IconPowerSolid">M12,2 A10,10 0 1,0 22,12 A10,10 0 0,0 12,2 Z M12,5.5 A1.1,1.1 0 0,1 13.1,6.6 V11.4 A1.1,1.1 0 0,1 10.9,11.4 V6.6 A1.1,1.1 0 0,1 12,5.5 Z M15.9,8.1 A6,6 0 1,1 8.1,8.1 A1.05,1.05 0 0,1 9.5,9.7 A3.9,3.9 0 1,0 14.5,9.7 A1.05,1.05 0 0,1 15.9,8.1 Z</Geometry>
     </Window.Resources>
 
     <Grid>
@@ -445,13 +466,15 @@
 
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
                         <TextBlock Text="{x:Static res:Strings.App_Name}"
-                                   FontSize="13.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                   FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
+                                   FontSize="17"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextOptions.TextFormattingMode="Ideal" />
                         <TextBlock Text="{Binding StatusSummary}"
                                    FontSize="11"
                                    Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="0,2,0,0" />
+                                   Margin="0,1,0,0" />
                     </StackPanel>
 
                     <!-- Version / Update Chip Button -->
@@ -499,13 +522,14 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0"
-                                       FontFamily="{StaticResource FluentIconFont}"
-                                       Text="&#xE721;"
-                                       FontSize="13"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,0" />
+                            <Path Grid.Column="0"
+                                  Data="{StaticResource IconSearchSolid}"
+                                  Width="13"
+                                  Height="13"
+                                  Stretch="Uniform"
+                                  Fill="{DynamicResource TextMutedBrush}"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,8,0" />
                             <TextBlock Grid.Column="1"
                                        Text="{x:Static res:Strings.Tray_QuickSearchPlaceholder}"
                                        FontSize="12.5"
@@ -531,12 +555,13 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Grid Grid.Row="0">
-                                    <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE7B3;"
-                                               FontSize="15"
-                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
-                                               HorizontalAlignment="Left"
-                                               VerticalAlignment="Top" />
+                                    <Path Data="{StaticResource IconEyeSolid}"
+                                          Width="15"
+                                          Height="15"
+                                          Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
+                                          HorizontalAlignment="Left"
+                                          VerticalAlignment="Top" />
                                     <Border HorizontalAlignment="Right"
                                             VerticalAlignment="Top"
                                             CornerRadius="3"
@@ -565,12 +590,13 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Grid Grid.Row="0">
-                                    <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE70E;"
-                                               FontSize="14"
-                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
-                                               HorizontalAlignment="Left"
-                                               VerticalAlignment="Top" />
+                                    <Path Data="{StaticResource IconChevronUpSolid}"
+                                          Width="13"
+                                          Height="13"
+                                          Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
+                                          HorizontalAlignment="Left"
+                                          VerticalAlignment="Top" />
                                     <Border HorizontalAlignment="Right"
                                             VerticalAlignment="Top"
                                             CornerRadius="3"
@@ -599,12 +625,13 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Grid Grid.Row="0">
-                                    <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE72E;"
-                                               FontSize="14"
-                                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
-                                               HorizontalAlignment="Left"
-                                               VerticalAlignment="Top" />
+                                    <Path Data="{StaticResource IconLockSolid}"
+                                          Width="14"
+                                          Height="14"
+                                          Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
+                                          HorizontalAlignment="Left"
+                                          VerticalAlignment="Top" />
                                     <Border HorizontalAlignment="Right"
                                             VerticalAlignment="Top"
                                             CornerRadius="3"
@@ -632,12 +659,13 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Grid Grid.Row="0">
-                                    <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE8A9;"
-                                               FontSize="15"
-                                               Foreground="{DynamicResource AccentTextBrush}"
-                                               HorizontalAlignment="Left"
-                                               VerticalAlignment="Top" />
+                                    <Path Data="{StaticResource IconGridSolid}"
+                                          Width="14"
+                                          Height="14"
+                                          Stretch="Uniform"
+                                          Fill="{DynamicResource AccentTextBrush}"
+                                          HorizontalAlignment="Left"
+                                          VerticalAlignment="Top" />
                                     <StackPanel Orientation="Horizontal"
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Top">
@@ -645,12 +673,13 @@
                                                    FontSize="10"
                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                    VerticalAlignment="Center" />
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                                   Text="&#xE76C;"
-                                                   FontSize="8.5"
-                                                   Foreground="{DynamicResource TextMutedBrush}"
-                                                   Margin="3,1,0,0"
-                                                   VerticalAlignment="Center" />
+                                        <Path Data="{StaticResource IconCaretRightSolid}"
+                                              Width="7"
+                                              Height="7"
+                                              Stretch="Uniform"
+                                              Fill="{DynamicResource TextMutedBrush}"
+                                              Margin="3,1,0,0"
+                                              VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock Grid.Row="1"
@@ -667,11 +696,12 @@
                                 ToolTip="{x:Static res:Strings.Tray_CreateVirtualFence}"
                                 Command="{Binding CreateVirtualFenceCommand}">
                             <StackPanel HorizontalAlignment="Center">
-                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                           Text="&#xE710;"
-                                           FontSize="14"
-                                           Foreground="{DynamicResource AccentTextBrush}"
-                                           HorizontalAlignment="Center" />
+                                <Path Data="{StaticResource IconAddCircleSolid}"
+                                      Width="15"
+                                      Height="15"
+                                      Stretch="Uniform"
+                                      Fill="{DynamicResource AccentTextBrush}"
+                                      HorizontalAlignment="Center" />
                                 <TextBlock Text="{x:Static res:Strings.Tray_CreateVirtualFenceShort}"
                                            FontSize="11.5"
                                            Margin="0,4,0,0"
@@ -684,11 +714,12 @@
                                 ToolTip="{x:Static res:Strings.Tray_CreateFolderPortal}"
                                 Command="{Binding CreateFolderPortalFenceCommand}">
                             <StackPanel HorizontalAlignment="Center">
-                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                           Text="&#xE8B7;"
-                                           FontSize="14"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           HorizontalAlignment="Center" />
+                                <Path Data="{StaticResource IconFolderSolid}"
+                                      Width="15"
+                                      Height="15"
+                                      Stretch="Uniform"
+                                      Fill="{DynamicResource TextSecondaryBrush}"
+                                      HorizontalAlignment="Center" />
                                 <TextBlock Text="{x:Static res:Strings.Tray_CreateFolderPortalShort}"
                                            FontSize="11.5"
                                            Margin="0,4,0,0"
@@ -701,11 +732,12 @@
                                 ToolTip="{x:Static res:Strings.Tray_CreateSmartFence}"
                                 Command="{Binding CreateSmartFenceCommand}">
                             <StackPanel HorizontalAlignment="Center">
-                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                           Text="&#xE71C;"
-                                           FontSize="14"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           HorizontalAlignment="Center" />
+                                <Path Data="{StaticResource IconFilterSolid}"
+                                      Width="14"
+                                      Height="14"
+                                      Stretch="Uniform"
+                                      Fill="{DynamicResource TextSecondaryBrush}"
+                                      HorizontalAlignment="Center" />
                                 <TextBlock Text="{x:Static res:Strings.Tray_CreateSmartFenceShort}"
                                            FontSize="11.5"
                                            Margin="0,4,0,0"
@@ -734,7 +766,11 @@
                                             Command="{Binding PrevDesktopPageCommand}"
                                             AutomationProperties.Name="{x:Static res:Strings.Tray_PrevPage}"
                                             ToolTip="{x:Static res:Strings.Tray_PrevPage}">
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE76B;" FontSize="9.5" />
+                                        <Path Data="{StaticResource IconCaretLeftSolid}"
+                                              Width="8"
+                                              Height="8"
+                                              Stretch="Uniform"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                     </Button>
                                     <Border MinWidth="38"
                                             Height="24"
@@ -755,14 +791,22 @@
                                             Command="{Binding NextDesktopPageCommand}"
                                             AutomationProperties.Name="{x:Static res:Strings.Tray_NextPage}"
                                             ToolTip="{x:Static res:Strings.Tray_NextPage}">
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE76C;" FontSize="9.5" />
+                                        <Path Data="{StaticResource IconCaretRightSolid}"
+                                              Width="8"
+                                              Height="8"
+                                              Stretch="Uniform"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                     </Button>
                                     <Button Style="{StaticResource StepperIconButtonStyle}"
                                             Margin="5,0,0,0"
                                             Command="{Binding AddDesktopPageCommand}"
                                             AutomationProperties.Name="{x:Static res:Strings.Tray_AddPage}"
                                             ToolTip="{x:Static res:Strings.Tray_AddPage}">
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE710;" FontSize="9.5" />
+                                        <Path Data="{StaticResource IconAddSolid}"
+                                              Width="9.5"
+                                              Height="9.5"
+                                              Stretch="Uniform"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                     </Button>
                                     <Button Style="{StaticResource StepperIconButtonStyle}"
                                             Margin="3,0,0,0"
@@ -770,10 +814,11 @@
                                             Command="{Binding RemoveCurrentPageCommand}"
                                             AutomationProperties.Name="{x:Static res:Strings.Tray_RemovePage}"
                                             ToolTip="{x:Static res:Strings.Tray_RemovePage}">
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                                   Text="&#xE711;"
-                                                   FontSize="9"
-                                                   Foreground="{DynamicResource StatusDangerFgBrush}" />
+                                        <Path Data="{StaticResource IconCloseSolid}"
+                                              Width="8.5"
+                                              Height="8.5"
+                                              Stretch="Uniform"
+                                              Fill="{DynamicResource StatusDangerFgBrush}" />
                                     </Button>
                                 </StackPanel>
                             </Grid>
@@ -787,11 +832,13 @@
                                         ToolTip="{Binding UndoTooltip}"
                                         Command="{Binding UndoLayoutCommand}">
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                                   Text="&#xE7A7;"
-                                                   FontSize="11"
-                                                   Margin="0,0,4,0"
-                                                   VerticalAlignment="Center" />
+                                        <Path Data="{StaticResource IconUndoSolid}"
+                                              Width="11.5"
+                                              Height="11.5"
+                                              Stretch="Uniform"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              Margin="0,0,5,0"
+                                              VerticalAlignment="Center" />
                                         <TextBlock Text="{x:Static res:Strings.Tray_UndoAction}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
@@ -800,11 +847,13 @@
                                         ToolTip="{Binding RedoTooltip}"
                                         Command="{Binding RedoLayoutCommand}">
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                                   Text="&#xE7A6;"
-                                                   FontSize="11"
-                                                   Margin="0,0,4,0"
-                                                   VerticalAlignment="Center" />
+                                        <Path Data="{StaticResource IconRedoSolid}"
+                                              Width="11.5"
+                                              Height="11.5"
+                                              Stretch="Uniform"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              Margin="0,0,5,0"
+                                              VerticalAlignment="Center" />
                                         <TextBlock Text="{x:Static res:Strings.Tray_RedoAction}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
@@ -813,11 +862,13 @@
                                                          Command="{Binding TogglePeekFencesCommand}"
                                                          ToolTip="{x:Static res:Strings.Rules_HotkeyPeekFences}">
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                                   Text="&#xE890;"
-                                                   FontSize="11"
-                                                   Margin="0,0,4,0"
-                                                   VerticalAlignment="Center" />
+                                        <Path Data="{StaticResource IconEyeSolid}"
+                                              Width="12"
+                                              Height="12"
+                                              Stretch="Uniform"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
+                                              Margin="0,0,5,0"
+                                              VerticalAlignment="Center" />
                                         <TextBlock Text="{x:Static res:Strings.Tray_PeekFences}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </views:BoundToggleButton>
@@ -903,19 +954,22 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0"
-                                               FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE81C;"
-                                               FontSize="13.5"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               VerticalAlignment="Center" />
+                                    <Path Grid.Column="0"
+                                          Data="{StaticResource IconHistorySolid}"
+                                          Width="13.5"
+                                          Height="13.5"
+                                          Stretch="Uniform"
+                                          Fill="{DynamicResource TextSecondaryBrush}"
+                                          HorizontalAlignment="Left"
+                                          VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1" Text="{x:Static res:Strings.Tray_OpenBackupManager}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2"
-                                               FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE76C;"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               VerticalAlignment="Center" />
+                                    <Path Grid.Column="2"
+                                          Data="{StaticResource IconCaretRightSolid}"
+                                          Width="8"
+                                          Height="8"
+                                          Stretch="Uniform"
+                                          Fill="{DynamicResource TextMutedBrush}"
+                                          VerticalAlignment="Center" />
                                 </Grid>
                             </Button>
 
@@ -929,28 +983,31 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0"
-                                               FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE90F;"
-                                               FontSize="13.5"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               VerticalAlignment="Center" />
+                                    <Path Grid.Column="0"
+                                          Data="{StaticResource IconWrenchSolid}"
+                                          Width="13.5"
+                                          Height="13.5"
+                                          Stretch="Uniform"
+                                          Fill="{DynamicResource TextSecondaryBrush}"
+                                          HorizontalAlignment="Left"
+                                          VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="1"
                                                Text="{x:Static res:Strings.Tray_MaintenanceTools}"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2"
-                                               FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE76C;"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               VerticalAlignment="Center"
-                                               RenderTransformOrigin="0.5,0.5">
-                                        <TextBlock.RenderTransform>
+                                    <Path Grid.Column="2"
+                                          Data="{StaticResource IconCaretRightSolid}"
+                                          Width="8"
+                                          Height="8"
+                                          Stretch="Uniform"
+                                          Fill="{DynamicResource TextMutedBrush}"
+                                          VerticalAlignment="Center"
+                                          RenderTransformOrigin="0.5,0.5">
+                                        <Path.RenderTransform>
                                             <RotateTransform x:Name="ToolsChevronRotate" Angle="0" />
-                                        </TextBlock.RenderTransform>
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
+                                        </Path.RenderTransform>
+                                        <Path.Style>
+                                            <Style TargetType="Path">
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsToolsExpanded}" Value="True">
                                                         <DataTrigger.EnterActions>
@@ -982,8 +1039,8 @@
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                        </Path.Style>
+                                    </Path>
                                 </Grid>
                             </Button>
 
@@ -1070,12 +1127,13 @@
                             Style="{StaticResource FluentGhostButtonStyle}"
                             Command="{Binding OpenRulesAndSettingsCommand}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                       Text="&#xE713;"
-                                       FontSize="13"
-                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                       Margin="0,0,6,0"
-                                       VerticalAlignment="Center" />
+                            <Path Data="{StaticResource IconSettingsSolid}"
+                                  Width="13.5"
+                                  Height="13.5"
+                                  Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Margin="0,0,6,0"
+                                  VerticalAlignment="Center" />
                             <TextBlock Text="{x:Static res:Strings.Tray_SettingsFooter}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
@@ -1087,12 +1145,13 @@
                                 AutomationProperties.Name="{x:Static res:Strings.Tray_About}"
                                 Command="{Binding OpenAboutCommand}">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                           Text="&#xE946;"
-                                           FontSize="12.5"
-                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                           Margin="0,0,5,0"
-                                           VerticalAlignment="Center" />
+                                <Path Data="{StaticResource IconInfoSolid}"
+                                      Width="13"
+                                      Height="13"
+                                      Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Margin="0,0,5,0"
+                                      VerticalAlignment="Center" />
                                 <TextBlock Text="{x:Static res:Strings.Tray_About}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
@@ -1102,12 +1161,13 @@
                                 Margin="2,0,0,0"
                                 Command="{Binding ExitAppCommand}">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                           Text="&#xE7E8;"
-                                           FontSize="12.5"
-                                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                           Margin="0,0,5,0"
-                                           VerticalAlignment="Center" />
+                                <Path Data="{StaticResource IconPowerSolid}"
+                                      Width="13"
+                                      Height="13"
+                                      Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Margin="0,0,5,0"
+                                      VerticalAlignment="Center" />
                                 <TextBlock Text="{x:Static res:Strings.Tray_Exit}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>

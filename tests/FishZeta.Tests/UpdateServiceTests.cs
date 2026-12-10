@@ -890,6 +890,94 @@ public sealed class UpdateServiceTests
         }
     }
 
+    [Fact]
+    public void FormatUpdateErrorMessage_MapsSpecificExceptionsToLocalizedMessages()
+    {
+        Assert.Equal(
+            FishZeta.Resources.Strings.Update_ErrorTimeout,
+            UpdateService.FormatUpdateErrorMessage(new TaskCanceledException("timed out", new TimeoutException()), isCheckOperation: true));
+        Assert.Equal(
+            FishZeta.Resources.Strings.Update_ErrorTimeout,
+            UpdateService.FormatUpdateErrorMessage(new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.TimedOut), isCheckOperation: false));
+        Assert.Equal(
+            FishZeta.Resources.Strings.Update_ErrorNetworkUnavailable,
+            UpdateService.FormatUpdateErrorMessage(new HttpRequestException(HttpRequestError.ConnectionError, "unreachable"), isCheckOperation: true));
+        Assert.Equal(
+            FishZeta.Resources.Strings.Update_ErrorTlsFailed,
+            UpdateService.FormatUpdateErrorMessage(new HttpRequestException(HttpRequestError.SecureConnectionError, "tls"), isCheckOperation: true));
+        Assert.Equal(
+            FishZeta.Resources.Strings.Update_ErrorHttpNotFound,
+            UpdateService.FormatUpdateErrorMessage(new HttpRequestException("404", null, HttpStatusCode.NotFound), isCheckOperation: true));
+        Assert.Equal(
+            FishZeta.Resources.Strings.Update_ErrorHttpForbidden,
+            UpdateService.FormatUpdateErrorMessage(new HttpRequestException("403", null, HttpStatusCode.Forbidden), isCheckOperation: false));
+        Assert.Equal(
+            FishZeta.Resources.Strings.Update_ErrorHttpRateLimited,
+            UpdateService.FormatUpdateErrorMessage(new HttpRequestException("429", null, HttpStatusCode.TooManyRequests), isCheckOperation: true));
+        Assert.Equal(
+            string.Format(FishZeta.Resources.Strings.Update_ErrorHttpServerFormat, 503),
+            UpdateService.FormatUpdateErrorMessage(new HttpRequestException("503", null, HttpStatusCode.ServiceUnavailable), isCheckOperation: true));
+        Assert.Equal(
+            string.Format(FishZeta.Resources.Strings.Update_ErrorHttpStatusFormat, 400),
+            UpdateService.FormatUpdateErrorMessage(new HttpRequestException("400", null, HttpStatusCode.BadRequest), isCheckOperation: true));
+        Assert.Equal(
+            FishZeta.Resources.Strings.Update_ErrorInvalidManifest,
+            UpdateService.FormatUpdateErrorMessage(new JsonException("bad json"), isCheckOperation: true));
+        Assert.Equal(
+            FishZeta.Resources.Strings.Update_ErrorInvalidPackage,
+            UpdateService.FormatUpdateErrorMessage(new InvalidDataException("bad zip"), isCheckOperation: false));
+        Assert.Equal(
+            FishZeta.Resources.Strings.Update_ErrorPermissionDenied,
+            UpdateService.FormatUpdateErrorMessage(new UnauthorizedAccessException("denied"), isCheckOperation: false));
+        Assert.Equal(
+            FishZeta.Resources.Strings.Update_ErrorDiskIO,
+            UpdateService.FormatUpdateErrorMessage(new IOException("disk full"), isCheckOperation: false));
+        Assert.Equal(
+            string.Format(FishZeta.Resources.Strings.Update_ErrorCheckFailedFormat, "unexpected"),
+            UpdateService.FormatUpdateErrorMessage(new InvalidOperationException("unexpected"), isCheckOperation: true));
+    }
+
+    [Fact]
+    public async Task CheckForUpdatesAsync_HttpNotFound_ReturnsCategorizedNotFoundError()
+    {
+        using var http = CreateMockHttpClient(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        using var service = new UpdateService(http, new Version(1, 0, 0, 0));
+
+        var result = await service.CheckForUpdatesAsync("https://example.com/manifest.json", isManual: true);
+
+        Assert.Equal(UpdateCheckStatus.Error, result.Status);
+        Assert.Equal(FishZeta.Resources.Strings.Update_ErrorHttpNotFound, result.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task DownloadAndStageUpdateAsync_TimeoutWithoutUserCancellation_ReturnsTimeoutError()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            using var http = CreateMockHttpClient(_ => throw new TaskCanceledException("HttpClient.Timeout", new TimeoutException()));
+            using var service = new UpdateService(http, new Version(1, 0, 0, 0), updatesRootDir: tempRoot);
+
+            var manifest = new UpdateManifest
+            {
+                Version = "1.1.0.0",
+                AssetName = "FishZeta-1.1.0.zip",
+                DownloadUrl = "https://example.com/FishZeta-1.1.0.zip",
+                Sha256 = new string('a', 64)
+            };
+
+            var result = await service.DownloadAndStageUpdateAsync(manifest);
+
+            Assert.False(result.Success);
+            Assert.False(result.IsCanceled);
+            Assert.Equal(FishZeta.Resources.Strings.Update_ErrorTimeout, result.ErrorMessage);
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+        }
+    }
+
     private static HttpClient CreateMockHttpClient(Func<HttpRequestMessage, HttpResponseMessage> handler)
         => new(new DelegateHttpMessageHandler(handler));
 
