@@ -1660,4 +1660,34 @@ Elevation will be requested and the app will restart.</value>
   <data name="About_CacheShortTitle" xml:space="preserve">
     <value>Cache Diagnostics</value>
   </data>
+  <data name="Crash_WarningTitle" xml:space="preserve">
+    <value>FishZeta Exited Unexpectedly</value>
+  </data>
+  <data name="Crash_WarningBodyImmediate" xml:space="preserve">
+    <value>FishZeta exited unexpectedly or crashed. Native desktop icons have been restored automatically.</value>
+  </data>
+  <data name="Crash_WarningBodyStartup" xml:space="preserve">
+    <value>FishZeta exited unexpectedly during the previous session. Native desktop icons were restored; you can open the logs folder to inspect details.</value>
+  </data>
+  <data name="Crash_DetailTimeFormat" xml:space="preserve">
+    <value>Time: {0:yyyy-MM-dd HH:mm:ss}</value>
+  </data>
+  <data name="Crash_DetailExceptionFormat" xml:space="preserve">
+    <value>Error: {0}</value>
+  </data>
+  <data name="Crash_DetailReasonAbnormal" xml:space="preserve">
+    <value>Reason: Process terminated unexpectedly (crash or forced termination)</value>
+  </data>
+  <data name="Crash_ToastBody" xml:space="preserve">
+    <value>The previous session exited unexpectedly and desktop icons were restored. Click to open logs.</value>
+  </data>
+  <data name="Crash_ActionRestart" xml:space="preserve">
+    <value>Restart FishZeta</value>
+  </data>
+  <data name="Crash_ActionOpenLogs" xml:space="preserve">
+    <value>Open Logs</value>
+  </data>
+  <data name="Crash_ActionClose" xml:space="preserve">
+    <value>Close</value>
+  </data>
 </root>

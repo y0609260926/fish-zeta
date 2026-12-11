@@ -1648,4 +1648,34 @@
   <data name="About_CacheShortTitle" xml:space="preserve">
     <value>缓存诊断</value>
   </data>
+  <data name="Crash_WarningTitle" xml:space="preserve">
+    <value>FishZeta 异常退出</value>
+  </data>
+  <data name="Crash_WarningBodyImmediate" xml:space="preserve">
+    <value>FishZeta 发生崩溃。已启动恢复模式。</value>
+  </data>
+  <data name="Crash_WarningBodyStartup" xml:space="preserve">
+    <value>FishZeta 上次运行时发生异常。已启动恢复模式。检查日志。</value>
+  </data>
+  <data name="Crash_DetailTimeFormat" xml:space="preserve">
+    <value>发生时间：{0:yyyy-MM-dd HH:mm:ss}</value>
+  </data>
+  <data name="Crash_DetailExceptionFormat" xml:space="preserve">
+    <value>异常信息：{0}</value>
+  </data>
+  <data name="Crash_DetailReasonAbnormal" xml:space="preserve">
+    <value>致命错误：PROCESS_DEAD</value>
+  </data>
+  <data name="Crash_ToastBody" xml:space="preserve">
+    <value>进程发生异常退出，已启动恢复模式。检查日志目录。</value>
+  </data>
+  <data name="Crash_ActionRestart" xml:space="preserve">
+    <value>重启 FishZeta</value>
+  </data>
+  <data name="Crash_ActionOpenLogs" xml:space="preserve">
+    <value>打开日志目录</value>
+  </data>
+  <data name="Crash_ActionClose" xml:space="preserve">
+    <value>关闭</value>
+  </data>
 </root>

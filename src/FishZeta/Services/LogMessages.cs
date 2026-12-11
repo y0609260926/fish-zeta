@@ -214,4 +214,13 @@ internal static partial class LogMessages
 
     [LoggerMessage(EventId = 1069, Level = LogLevel.Error, Message = "Update download or staging failed for {Version}.")]
     public static partial void LogUpdateDownloadFailed(ILogger logger, Exception ex, string version);
+
+    [LoggerMessage(EventId = 1070, Level = LogLevel.Warning, Message = "Recorded crash report ({Kind}, PID={ProcessId}, Restored={DesktopIconsRestored}).")]
+    public static partial void LogCrashReportRecorded(ILogger logger, string kind, int processId, bool desktopIconsRestored);
+
+    [LoggerMessage(EventId = 1071, Level = LogLevel.Warning, Message = "Watchdog displayed abnormal exit warning for parent PID={ParentPid} (Action={Action}).")]
+    public static partial void LogWatchdogCrashWarningShown(ILogger logger, int parentPid, string action);
+
+    [LoggerMessage(EventId = 1072, Level = LogLevel.Warning, Message = "Detected pending crash report from previous session ({Kind}, PID={ProcessId}, ImmediateShown={ImmediateShown}).")]
+    public static partial void LogPreviousCrashDetected(ILogger logger, string kind, int processId, bool immediateShown);
 }

@@ -7,6 +7,16 @@ using WpfButton = System.Windows.Controls.Button;
 
 namespace FishZeta.Views;
 
+public sealed record FluentDialogAction(
+    string Id,
+    string Text,
+    bool IsPrimary = false,
+    bool IsDanger = false,
+    bool IsDefault = false,
+    bool IsCancel = false,
+    bool CloseOnClick = true,
+    Action? OnClick = null);
+
 public partial class FluentMessageBox : Window
 {
     internal const double CompactWidth = 380.0;
@@ -18,6 +28,7 @@ public partial class FluentMessageBox : Window
     private WpfButton? _initialFocusButton;
 
     public MessageBoxResult Result { get; private set; } = MessageBoxResult.None;
+    public string? SelectedActionId { get; private set; }
 
     internal readonly record struct IconVisualSpec(
         bool Visible,
@@ -46,6 +57,22 @@ public partial class FluentMessageBox : Window
 
         ApplySemanticChrome(icon);
         BuildButtons(button, icon);
+    }
+
+    private FluentMessageBox(string messageBoxText, string caption, MessageBoxImage icon, IReadOnlyList<FluentDialogAction> actions)
+    {
+        InitializeComponent();
+
+        _icon = icon;
+        _dismissResult = MessageBoxResult.None;
+
+        Width = ResolveDialogWidth(messageBoxText);
+        Title = caption;
+        CaptionTextBlock.Text = caption;
+        MessageTextBlock.Text = messageBoxText;
+
+        ApplySemanticChrome(icon);
+        BuildCustomButtons(actions);
     }
 
     public static MessageBoxResult Show(
@@ -79,6 +106,36 @@ public partial class FluentMessageBox : Window
 
         dialog.ShowDialog();
         return dialog.Result == MessageBoxResult.None ? dialog._dismissResult : dialog.Result;
+    }
+
+    public static string? ShowActions(
+        string messageBoxText,
+        string? caption,
+        MessageBoxImage icon,
+        IReadOnlyList<FluentDialogAction> actions,
+        Window? owner = null,
+        bool showInTaskbar = false)
+    {
+        var resolvedCaption = string.IsNullOrWhiteSpace(caption) ? Strings.App_Name : caption;
+        var dialog = new FluentMessageBox(messageBoxText, resolvedCaption, icon, actions)
+        {
+            ShowInTaskbar = showInTaskbar
+        };
+
+        if (owner is { IsLoaded: true, IsVisible: true })
+        {
+            dialog.Owner = owner;
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            dialog.Topmost = owner.Topmost;
+        }
+        else
+        {
+            dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            dialog.Topmost = true;
+        }
+
+        dialog.ShowDialog();
+        return dialog.SelectedActionId;
     }
 
     internal static double ResolveDialogWidth(string? messageBoxText)
@@ -227,6 +284,77 @@ public partial class FluentMessageBox : Window
             {
                 Result = spec.Result;
                 Close();
+            };
+
+            if (spec.IsDefault)
+                _initialFocusButton = btn;
+
+            ButtonsGrid.Children.Add(btn);
+        }
+    }
+
+    internal static IReadOnlyList<ButtonVisualSpec> ResolveCustomButtonSpecs(IReadOnlyList<FluentDialogAction> actions)
+    {
+        var list = new List<ButtonVisualSpec>(actions.Count);
+        for (var i = 0; i < actions.Count; i++)
+        {
+            var action = actions[i];
+            var styleKey = action.IsDanger
+                ? "FluentDangerButtonStyle"
+                : action.IsPrimary
+                    ? "FluentPrimaryButtonStyle"
+                    : "FluentSecondaryButtonStyle";
+
+            list.Add(new ButtonVisualSpec(
+                action.Text,
+                MessageBoxResult.None,
+                styleKey,
+                action.IsDefault,
+                action.IsCancel));
+        }
+        return list;
+    }
+
+    private void BuildCustomButtons(IReadOnlyList<FluentDialogAction> actions)
+    {
+        ButtonsGrid.Children.Clear();
+        _initialFocusButton = null;
+
+        var specs = ResolveCustomButtonSpecs(actions);
+        if (specs.Count == 1)
+        {
+            ButtonsGrid.Columns = 1;
+            ButtonsGrid.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+        }
+        else
+        {
+            ButtonsGrid.Columns = Math.Max(1, specs.Count);
+            ButtonsGrid.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
+        }
+
+        for (var i = 0; i < actions.Count; i++)
+        {
+            var action = actions[i];
+            var spec = specs[i];
+            var btn = new WpfButton
+            {
+                Content = spec.Text,
+                MinWidth = specs.Count == 1 ? 116 : 0,
+                MinHeight = 34,
+                IsDefault = spec.IsDefault,
+                IsCancel = spec.IsCancel,
+                Margin = i == 0 ? new Thickness(0) : new Thickness(10, 0, 0, 0)
+            };
+
+            btn.SetResourceReference(StyleProperty, spec.StyleResourceKey);
+            btn.Click += (_, _) =>
+            {
+                action.OnClick?.Invoke();
+                if (action.CloseOnClick)
+                {
+                    SelectedActionId = action.Id;
+                    Close();
+                }
             };
 
             if (spec.IsDefault)

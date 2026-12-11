@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Windows;
 using CommunityToolkit.Mvvm.Messaging;
 using FishZeta.Interop;
+using FishZeta.Messages;
+using FishZeta.Models;
 using FishZeta.Resources;
 using FishZeta.Services;
 using FishZeta.Views;
@@ -61,6 +63,7 @@ public partial class App : System.Windows.Application
                 _isWatchdogMode = true;
                 DetachConsoleIfNeeded(consoleAttached);
                 _auxiliaryLoggerProvider = new FileLoggerProvider();
+                var watchdogLogger = _auxiliaryLoggerProvider.CreateLogger("Watchdog");
                 CrashRecoveryService.RunWatchdogLoop(
                     outcome.ParentPid,
                     outcome.GracefulEventName,
@@ -70,8 +73,9 @@ public partial class App : System.Windows.Application
                         _auxiliaryLoggerProvider?.Flush();
                         Shutdown(0);
                     },
-                    _auxiliaryLoggerProvider.CreateLogger("Watchdog"),
-                    isSessionEnding: () => Volatile.Read(ref _sessionEndingFlag) != 0);
+                    watchdogLogger,
+                    isSessionEnding: () => Volatile.Read(ref _sessionEndingFlag) != 0,
+                    onAbnormalExit: (parentPid, restoredIcons) => ShowWatchdogCrashWarning(parentPid, restoredIcons, watchdogLogger));
                 return;
 
             case CliMode.RemoteCommand:
@@ -146,12 +150,13 @@ public partial class App : System.Windows.Application
         DispatcherUnhandledException += (_, args) =>
         {
             LogMessages.LogUnhandledUiException(_logger, args.Exception);
-            EmergencyCleanupOnCrash();
+            EmergencyCleanupOnCrash(CrashReportKind.UnhandledUiException, args.Exception);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
-            LogMessages.LogUnhandledDomainException(_logger, args.ExceptionObject as Exception);
-            EmergencyCleanupOnCrash();
+            var ex = args.ExceptionObject as Exception;
+            LogMessages.LogUnhandledDomainException(_logger, ex);
+            EmergencyCleanupOnCrash(CrashReportKind.UnhandledDomainException, ex);
         };
 
         LogMessages.LogStartingUp(_logger);
@@ -177,6 +182,7 @@ public partial class App : System.Windows.Application
         });
 
         _startupSplash?.SignalStartupReady();
+        NotifyPendingCrashReportOnStartup();
     }
 
     private ServiceProvider ConfigureServices()
@@ -301,7 +307,7 @@ public partial class App : System.Windows.Application
         return args;
     }
 
-    private void EmergencyCleanupOnCrash()
+    private void EmergencyCleanupOnCrash(string kind, Exception? exception)
     {
         if (Interlocked.Exchange(ref _crashCleanupRan, 1) != 0)
             return;
@@ -311,18 +317,112 @@ public partial class App : System.Windows.Application
         {
             _fenceManager?.RestoreNativeDesktopIfHiddenByUs(waitForPositionRestore: true);
             _fenceManager?.SaveImmediate();
-            _fileLoggerProvider?.Flush();
             cleanupSucceeded = true;
         }
         catch
         {
-            // Leave cleanupSucceeded = false so the watchdog runs standalone recovery
+            // Leave cleanupSucceeded = false so the watchdog also runs standalone recovery
+        }
+
+        try
+        {
+            var report = CrashWarningService.BuildFromException(kind, exception, Environment.ProcessId, cleanupSucceeded);
+            if (CrashWarningService.TryWriteReport(report) && _logger is not null)
+                LogMessages.LogCrashReportRecorded(_logger, report.Kind, report.ProcessId, report.DesktopIconsRestored);
+        }
+        catch
+        {
+            // Never throw while handling a fatal crash
         }
         finally
         {
-            if (cleanupSucceeded)
-                _watchdogHost?.SignalGracefulExit();
+            try { _fileLoggerProvider?.Flush(); } catch { }
+            // Intentionally do not signal graceful exit so the watchdog displays the crash warning after exit.
         }
+    }
+
+    private void ShowWatchdogCrashWarning(int parentPid, bool restoredIcons, ILogger logger)
+    {
+        ThemeService? watchdogTheme = null;
+        try
+        {
+            var config = new ConfigService().Load();
+            ApplyLanguagePreference(config.Language);
+            watchdogTheme = new ThemeService();
+            watchdogTheme.SetPreference(config.ThemePreference);
+            watchdogTheme.Initialize();
+        }
+        catch
+        {
+            // Keep default dark theme and system locale if config is unreadable
+        }
+
+        try
+        {
+            var report = CrashWarningService.PrepareWatchdogReport(parentPid, restoredIcons);
+            report.ImmediateWarningShown = true;
+            CrashWarningService.TryWriteReport(report);
+
+            var message = CrashWarningService.FormatWarningMessage(report, isStartupReminder: false);
+            var selected = FluentMessageBox.ShowActions(
+                message,
+                Strings.Crash_WarningTitle,
+                MessageBoxImage.Warning,
+                [
+                    new FluentDialogAction("close", Strings.Crash_ActionClose, IsCancel: true),
+                    new FluentDialogAction("open_logs", Strings.Crash_ActionOpenLogs, CloseOnClick: false, OnClick: () => CrashWarningService.OpenLogDirectory()),
+                    new FluentDialogAction("restart", Strings.Crash_ActionRestart, IsPrimary: true, IsDefault: true)
+                ],
+                showInTaskbar: true);
+
+            LogMessages.LogWatchdogCrashWarningShown(logger, parentPid, selected ?? "dismissed");
+            _auxiliaryLoggerProvider?.Flush();
+
+            if (selected == "restart")
+                CrashWarningService.TryRelaunchApp();
+        }
+        catch
+        {
+            // Ignore UI errors in watchdog warning path
+        }
+        finally
+        {
+            watchdogTheme?.Dispose();
+        }
+    }
+
+    private void NotifyPendingCrashReportOnStartup()
+    {
+        var report = CrashWarningService.TryConsumeReport();
+        if (report is null)
+            return;
+
+        if (_logger is not null)
+            LogMessages.LogPreviousCrashDetected(_logger, report.Kind, report.ProcessId, report.ImmediateWarningShown);
+
+        if (report.ImmediateWarningShown)
+        {
+            var messenger = _serviceProvider?.GetService<IMessenger>();
+            messenger?.Send(new TrayNotificationMessage(
+                Strings.Crash_WarningTitle,
+                Strings.Crash_ToastBody,
+                IsWarning: true,
+                ActionId: "open_logs",
+                ActionLabel: Strings.Crash_ActionOpenLogs));
+            return;
+        }
+
+        var message = CrashWarningService.FormatWarningMessage(report, isStartupReminder: true);
+        _ = Dispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.ApplicationIdle,
+            () => FluentMessageBox.ShowActions(
+                message,
+                Strings.Crash_WarningTitle,
+                MessageBoxImage.Warning,
+                [
+                    new FluentDialogAction("open_logs", Strings.Crash_ActionOpenLogs, CloseOnClick: false, OnClick: () => CrashWarningService.OpenLogDirectory()),
+                    new FluentDialogAction("ok", Strings.Common_Ok, IsPrimary: true, IsDefault: true, IsCancel: true)
+                ]));
     }
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
@@ -359,7 +459,8 @@ public partial class App : System.Windows.Application
         if (_logger is not null)
             LogMessages.LogShuttingDown(_logger);
 
-        _watchdogHost?.SignalGracefulExit();
+        if (Volatile.Read(ref _crashCleanupRan) == 0)
+            _watchdogHost?.SignalGracefulExit();
         ShellIconService.BindInstance(null);
         _startupSplash?.CloseImmediately();
         _startupSplash = null;

@@ -126,5 +126,7 @@ public sealed class ResourcesStringsTests
         Assert.NotEmpty(string.Format(Strings.Update_ErrorHttpServerFormat, 503));
         Assert.NotEmpty(string.Format(Strings.Update_ErrorHttpStatusFormat, 400));
         Assert.NotEmpty(string.Format(Strings.Tray_UpdateAvailableTooltipFormat, "1.1.0"));
+        Assert.NotEmpty(string.Format(Strings.Crash_DetailTimeFormat, now));
+        Assert.NotEmpty(string.Format(Strings.Crash_DetailExceptionFormat, "InvalidOperationException: test"));
     }
 }

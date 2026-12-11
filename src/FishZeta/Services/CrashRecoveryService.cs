@@ -203,7 +203,8 @@ public static class CrashRecoveryService
         Dispatcher staDispatcher,
         Action onExit,
         ILogger logger,
-        Func<bool>? isSessionEnding = null)
+        Func<bool>? isSessionEnding = null,
+        Action<int, bool>? onAbnormalExit = null)
     {
         // Try to open the parent's existing graceful-exit event.
         // If it no longer exists, the parent already exited cleanly before the watchdog finished starting.
@@ -269,7 +270,10 @@ public static class CrashRecoveryService
                 try
                 {
                     if (isSessionEnding?.Invoke() != true && !IsLiveInstanceRunning())
-                        RunStandaloneRestore(logger: logger);
+                    {
+                        var restored = RunStandaloneRestore(logger: logger);
+                        onAbnormalExit?.Invoke(parentPid, restored);
+                    }
                 }
                 finally
                 {
