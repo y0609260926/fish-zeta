@@ -195,4 +195,28 @@ public sealed class StartupServiceTests : IDisposable
     {
         Assert.Equal(expected, StartupService.TryExtractExecutablePath(commandLine));
     }
+
+    [Fact]
+    public void ScheduleAndClearOneTimeRestore_WritesAndRemovesRunOnceEntry()
+    {
+        var runOnceKeyPath = $@"{_rootKeyPath}\RunOnce";
+        var exePath = CreateDummyExe("FishZeta.exe");
+
+        // Clearing when missing should not throw
+        StartupService.ClearOneTimeRestoreCore(runOnceKeyPath, TestValueName);
+
+        Assert.True(StartupService.ScheduleOneTimeRestoreCore(runOnceKeyPath, TestValueName, exePath));
+        using (var key = Registry.CurrentUser.OpenSubKey(runOnceKeyPath, writable: false))
+        {
+            Assert.Equal(
+                $"\"{Path.GetFullPath(exePath)}\" {CrashRecoveryService.RestoreArg}",
+                key?.GetValue(TestValueName) as string);
+        }
+
+        StartupService.ClearOneTimeRestoreCore(runOnceKeyPath, TestValueName);
+        using (var key = Registry.CurrentUser.OpenSubKey(runOnceKeyPath, writable: false))
+        {
+            Assert.Null(key?.GetValue(TestValueName));
+        }
+    }
 }

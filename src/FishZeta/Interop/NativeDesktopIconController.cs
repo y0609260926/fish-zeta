@@ -579,7 +579,7 @@ public sealed class NativeDesktopIconController : IDisposable
                     restoreTargets[path] = new DesktopIconPos { X = savedVPos.X, Y = savedVPos.Y };
                     restoredKeys!.Add(path);
                 }
-                else
+                else if (shouldManagePositions)
                 {
                     config.NativeIconPositions.Remove(path);
                 }
@@ -589,7 +589,8 @@ public sealed class NativeDesktopIconController : IDisposable
 
             var deferredPositionRemoval = false;
             var fileRestoredOrGone = false;
-            if (File.Exists(path) || Directory.Exists(path))
+            var fileExists = File.Exists(path) || Directory.Exists(path);
+            if (fileExists)
             {
                 try
                 {
@@ -638,7 +639,7 @@ public sealed class NativeDesktopIconController : IDisposable
             if (fileRestoredOrGone)
             {
                 config.NativeHiddenAttributes.Remove(path);
-                if (!deferredPositionRemoval)
+                if (!deferredPositionRemoval && (!fileExists || shouldManagePositions))
                     config.NativeIconPositions.Remove(path);
             }
         }

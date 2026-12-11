@@ -7,8 +7,10 @@ namespace FishZeta.Services;
 public static class StartupService
 {
     private const string DefaultRunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+    private const string DefaultRunOnceKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce";
     private const string DefaultStartupApprovedRunKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     private const string DefaultValueName = "FishZeta";
+    private const string DefaultOneTimeRestoreValueName = "FishZetaRestore";
 
     public static bool IsEnabled(ILogger? logger = null)
         => IsEnabledCore(
@@ -37,6 +39,19 @@ public static class StartupService
             DefaultStartupApprovedRunKeyPath,
             DefaultValueName,
             Environment.ProcessPath,
+            logger);
+
+    public static bool ScheduleOneTimeRestore(ILogger? logger = null)
+        => ScheduleOneTimeRestoreCore(
+            DefaultRunOnceKeyPath,
+            DefaultOneTimeRestoreValueName,
+            Environment.ProcessPath,
+            logger);
+
+    public static void ClearOneTimeRestore(ILogger? logger = null)
+        => ClearOneTimeRestoreCore(
+            DefaultRunOnceKeyPath,
+            DefaultOneTimeRestoreValueName,
             logger);
 
     internal static bool IsEnabledCore(
@@ -154,6 +169,50 @@ public static class StartupService
             if (logger is not null)
                 LogMessages.LogStartupRegistryFailed(logger, ex, enabled: true);
             return false;
+        }
+    }
+
+    internal static bool ScheduleOneTimeRestoreCore(
+        string runOnceKeyPath,
+        string valueName,
+        string? currentExePath,
+        ILogger? logger = null)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(currentExePath) || !File.Exists(currentExePath))
+                return false;
+
+            var fullExePath = Path.GetFullPath(currentExePath);
+            using var key = Registry.CurrentUser.CreateSubKey(runOnceKeyPath, writable: true);
+            if (key is null)
+                return false;
+
+            key.SetValue(valueName, $"\"{fullExePath}\" {CrashRecoveryService.RestoreArg}", RegistryValueKind.String);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (logger is not null)
+                LogMessages.LogStartupRegistryFailed(logger, ex, enabled: true);
+            return false;
+        }
+    }
+
+    internal static void ClearOneTimeRestoreCore(
+        string runOnceKeyPath,
+        string valueName,
+        ILogger? logger = null)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(runOnceKeyPath, writable: true);
+            key?.DeleteValue(valueName, throwOnMissingValue: false);
+        }
+        catch (Exception ex)
+        {
+            if (logger is not null)
+                LogMessages.LogStartupRegistryFailed(logger, ex, enabled: false);
         }
     }
 

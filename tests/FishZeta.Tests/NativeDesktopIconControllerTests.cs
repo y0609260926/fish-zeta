@@ -911,6 +911,56 @@ public sealed class NativeDesktopIconControllerTests
         }
     }
 
+    [Fact]
+    public void RestoreAllHiddenIcons_WithoutShellPositionManagement_PreservesSavedPositionsForExistingFiles()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_preserve_pos_{Guid.NewGuid():N}");
+        var fakeDesktop = Path.Combine(tempRoot, "Desktop");
+        var fakePublic = Path.Combine(tempRoot, "PublicDesktop");
+        Directory.CreateDirectory(fakeDesktop);
+        Directory.CreateDirectory(fakePublic);
+
+        try
+        {
+            var existingPath = Path.Combine(fakeDesktop, "Existing.txt");
+            var deletedPath = Path.Combine(fakeDesktop, "Deleted.txt");
+            File.WriteAllText(existingPath, "data");
+            File.SetAttributes(existingPath, FileAttributes.Archive | FileAttributes.Hidden);
+
+            var config = new AppConfig
+            {
+                TakeOverDesktopIcons = false,
+                HideFencedNativeIcons = true,
+                NativeHiddenAttributes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [existingPath] = (int)FileAttributes.Archive,
+                    [deletedPath] = (int)FileAttributes.Archive
+                },
+                NativeIconPositions = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [existingPath] = new DesktopIconPos { X = 640, Y = 320 },
+                    [deletedPath] = new DesktopIconPos { X = 900, Y = 400 }
+                }
+            };
+
+            // Default controller uses ShellDesktopPositionService, so notifyShell: false skips shell position management
+            using var controller = new NativeDesktopIconController();
+            Assert.True(controller.RestoreAllHiddenIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+
+            Assert.Empty(config.NativeHiddenAttributes);
+            Assert.True((File.GetAttributes(existingPath) & FileAttributes.Hidden) == 0);
+            Assert.True(config.NativeIconPositions.TryGetValue(existingPath, out var preserved));
+            Assert.Equal(640, preserved!.X);
+            Assert.Equal(320, preserved.Y);
+            Assert.False(config.NativeIconPositions.ContainsKey(deletedPath));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private sealed class ScriptedDesktopPositionProvider(
         Func<Dictionary<string, DesktopIconPos>, Dictionary<string, DesktopIconPos>> onCapture,
         Func<IReadOnlyDictionary<string, DesktopIconPos>, Dictionary<string, DesktopIconPos>, int, int> onApply)

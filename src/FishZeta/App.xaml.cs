@@ -45,7 +45,9 @@ public partial class App : System.Windows.Application
         {
             case CliMode.Restore:
                 _auxiliaryLoggerProvider = new FileLoggerProvider();
-                var restored = CrashRecoveryService.RunStandaloneRestore(logger: _auxiliaryLoggerProvider.CreateLogger("CrashRecovery"));
+                var restored = CrashRecoveryService.RunStandaloneRestore(
+                    logger: _auxiliaryLoggerProvider.CreateLogger("CrashRecovery"),
+                    skipIfLiveInstanceRunning: true);
                 _auxiliaryLoggerProvider.Flush();
                 if (consoleAttached)
                 {
@@ -343,9 +345,8 @@ public partial class App : System.Windows.Application
         {
             // Release watchdog first so it exits cleanly without running standalone recovery during OS shutdown.
             _watchdogHost?.SignalGracefulExit();
-            _fenceManager?.MarkSessionEnding();
             _trayService?.PrepareForShutdown();
-            _fenceManager?.RestoreNativeDesktopIfHiddenByUs(waitForPositionRestore: false, notifyShell: false);
+            _fenceManager?.PrepareForSessionEnding();
             _fenceManager?.SaveImmediate();
             _fileLoggerProvider?.Flush();
         }

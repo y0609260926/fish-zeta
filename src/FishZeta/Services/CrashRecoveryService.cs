@@ -112,12 +112,58 @@ public static class CrashRecoveryService
         IDesktopIconPositionProvider? positionProvider = null,
         string? customUserDesktopDir = null,
         string? customPublicDesktopDir = null,
-        bool notifyShell = true)
+        bool notifyShell = true,
+        bool skipIfLiveInstanceRunning = false)
     {
+        if (skipIfLiveInstanceRunning && IsLiveInstanceRunning())
+        {
+            if (logger is not null)
+                LogMessages.LogStandaloneRestoreCompleted(logger, false);
+            return false;
+        }
+
         var configLogger = logger is not null ? new TypedLoggerAdapter<ConfigService>(logger) : null;
         var controllerLogger = logger is not null ? new TypedLoggerAdapter<NativeDesktopIconController>(logger) : null;
         var configService = new ConfigService(customConfigPath, configLogger);
         var config = configService.Load();
+
+        var hasHiddenIcons = config.NativeHiddenAttributes.Count > 0;
+        var shouldRestoreDesktopVisibility = notifyShell && config.TakeOverDesktopIcons;
+        if (!hasHiddenIcons && !shouldRestoreDesktopVisibility)
+        {
+            if (logger is not null)
+                LogMessages.LogStandaloneRestoreCompleted(logger, false);
+            return false;
+        }
+
+        if (notifyShell && positionProvider is null)
+        {
+            for (var attempt = 0; attempt < 60; attempt++)
+            {
+                if (skipIfLiveInstanceRunning && IsLiveInstanceRunning())
+                {
+                    if (logger is not null)
+                        LogMessages.LogStandaloneRestoreCompleted(logger, false);
+                    return false;
+                }
+
+                if (DesktopHostHelper.FindDesktopDefView() != IntPtr.Zero
+                    && DesktopHostHelper.FindDesktopListView() != IntPtr.Zero)
+                {
+                    break;
+                }
+
+                Thread.Sleep(250);
+            }
+        }
+
+        if (skipIfLiveInstanceRunning && IsLiveInstanceRunning())
+        {
+            if (logger is not null)
+                LogMessages.LogStandaloneRestoreCompleted(logger, false);
+            return false;
+        }
+
         using var controller = new NativeDesktopIconController(logger: controllerLogger, positionProvider: positionProvider);
 
         var restored = controller.RestoreAllHiddenIcons(
@@ -127,7 +173,7 @@ public static class CrashRecoveryService
             notifyShell,
             waitForPositionRestore: notifyShell);
 
-        if (notifyShell && config.TakeOverDesktopIcons)
+        if (shouldRestoreDesktopVisibility)
         {
             DesktopHostHelper.SetDesktopIconsVisible(true);
         }
