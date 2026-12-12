@@ -75,7 +75,11 @@
                                                              Storyboard.TargetProperty="X"
                                                              From="-120"
                                                              To="420"
-                                                             Duration="0:0:1.35" />
+                                                             Duration="0:0:1.35">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseInOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.EnterActions>
@@ -482,7 +486,29 @@
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="Background" Value="{DynamicResource CardBorderBrush}" />
+                                    <Setter Property="Opacity" Value="1" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                                            <DataTrigger.EnterActions>
+                                                <BeginStoryboard x:Name="RailPulseStoryboard">
+                                                    <Storyboard RepeatBehavior="Forever">
+                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                         From="1.0"
+                                                                         To="0.38"
+                                                                         Duration="0:0:0.8"
+                                                                         AutoReverse="True">
+                                                            <DoubleAnimation.EasingFunction>
+                                                                <SineEase EasingMode="EaseInOut" />
+                                                            </DoubleAnimation.EasingFunction>
+                                                        </DoubleAnimation>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </DataTrigger.EnterActions>
+                                            <DataTrigger.ExitActions>
+                                                <StopStoryboard BeginStoryboardName="RailPulseStoryboard" />
+                                            </DataTrigger.ExitActions>
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource StatusSuccessFgBrush}" />
                                         </DataTrigger>
@@ -500,6 +526,90 @@
                             </Border.Style>
                         </Border>
 
+                        <!-- Zero-Layout-Shift Top Checking Sweep Bar -->
+                        <Border Grid.Column="0"
+                                Grid.ColumnSpan="2"
+                                Height="2"
+                                VerticalAlignment="Top"
+                                IsHitTestVisible="False"
+                                ClipToBounds="True">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Opacity" Value="0" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
+                                            <DataTrigger.EnterActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                         To="1"
+                                                                         Duration="0:0:0.18">
+                                                            <DoubleAnimation.EasingFunction>
+                                                                <CubicEase EasingMode="EaseOut" />
+                                                            </DoubleAnimation.EasingFunction>
+                                                        </DoubleAnimation>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </DataTrigger.EnterActions>
+                                            <DataTrigger.ExitActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                         To="0"
+                                                                         Duration="0:0:0.2">
+                                                            <DoubleAnimation.EasingFunction>
+                                                                <CubicEase EasingMode="EaseOut" />
+                                                            </DoubleAnimation.EasingFunction>
+                                                        </DoubleAnimation>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </DataTrigger.ExitActions>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Border Width="160"
+                                    Height="2"
+                                    HorizontalAlignment="Left"
+                                    Background="{DynamicResource AccentBrush}">
+                                <Border.OpacityMask>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#00000000" Offset="0" />
+                                        <GradientStop Color="#FFFFFFFF" Offset="0.5" />
+                                        <GradientStop Color="#00000000" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.OpacityMask>
+                                <Border.RenderTransform>
+                                    <TranslateTransform X="-160" />
+                                </Border.RenderTransform>
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
+                                                <DataTrigger.EnterActions>
+                                                    <BeginStoryboard x:Name="CheckSweepStoryboard">
+                                                        <Storyboard RepeatBehavior="Forever">
+                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
+                                                                             From="-160"
+                                                                             To="460"
+                                                                             Duration="0:0:1.25">
+                                                                <DoubleAnimation.EasingFunction>
+                                                                    <CubicEase EasingMode="EaseInOut" />
+                                                                </DoubleAnimation.EasingFunction>
+                                                            </DoubleAnimation>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </DataTrigger.EnterActions>
+                                                <DataTrigger.ExitActions>
+                                                    <StopStoryboard BeginStoryboardName="CheckSweepStoryboard" />
+                                                </DataTrigger.ExitActions>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                            </Border>
+                        </Border>
+
                         <StackPanel Grid.Column="1" Margin="14,13,15,12">
                             <!-- Primary Row: Status & Action Buttons -->
                             <Grid>
@@ -513,71 +623,253 @@
                                         <TextBlock FontFamily="{StaticResource FluentIconFont}"
                                                    Text="&#xE895;"
                                                    FontSize="14"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
                                                    VerticalAlignment="Center"
-                                                   Margin="0,0,8,0" />
+                                                   Margin="0,0,8,0"
+                                                   RenderTransformOrigin="0.5,0.5">
+                                            <TextBlock.RenderTransform>
+                                                <RotateTransform Angle="0" />
+                                            </TextBlock.RenderTransform>
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                                            <DataTrigger.EnterActions>
+                                                                <BeginStoryboard x:Name="SyncSpinStoryboard">
+                                                                    <Storyboard RepeatBehavior="Forever">
+                                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                                         From="0"
+                                                                                         To="360"
+                                                                                         Duration="0:0:1.0" />
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </DataTrigger.EnterActions>
+                                                            <DataTrigger.ExitActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                                         To="360"
+                                                                                         Duration="0:0:0.28"
+                                                                                         FillBehavior="Stop">
+                                                                            <DoubleAnimation.EasingFunction>
+                                                                                <CubicEase EasingMode="EaseOut" />
+                                                                            </DoubleAnimation.EasingFunction>
+                                                                        </DoubleAnimation>
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </DataTrigger.ExitActions>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                         <TextBlock Text="{x:Static res:Strings.Update_SectionTitle}"
                                                    FontSize="13.5"
                                                    FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                                    VerticalAlignment="Center" />
 
-                                        <!-- Compact Semantic Status Badge -->
-                                        <Border CornerRadius="4"
-                                                BorderThickness="1"
-                                                Padding="7,1.5"
-                                                Margin="8,0,0,0"
-                                                VerticalAlignment="Center">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="{DynamicResource SurfaceCardSecondaryBrush}" />
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
-                                                            <Setter Property="Background" Value="{DynamicResource StatusSuccessBgBrush}" />
-                                                            <Setter Property="BorderBrush" Value="{DynamicResource StatusSuccessBorderBrush}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
-                                                            <Setter Property="Background" Value="{DynamicResource AccentSubtleFillBrush}" />
-                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentSubtleBorderBrush}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
-                                                            <Setter Property="Background" Value="{DynamicResource StatusSuccessBgBrush}" />
-                                                            <Setter Property="BorderBrush" Value="{DynamicResource StatusSuccessBorderBrush}" />
-                                                        </DataTrigger>
-                                                        <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
-                                                            <Setter Property="Background" Value="{DynamicResource StatusDangerBgBrush}" />
-                                                            <Setter Property="BorderBrush" Value="{DynamicResource StatusDangerBorderBrush}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock Text="{Binding UpdateBadgeText, NotifyOnTargetUpdated=True}"
-                                                       views:FluentMotion.AnimateOnTargetUpdated="True"
-                                                       FontSize="10.5"
-                                                       FontWeight="Medium"
-                                                       VerticalAlignment="Center">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                        <!-- Compact Textless Semantic Status Square -->
+                                        <Grid Width="16"
+                                              Height="16"
+                                              Margin="6,1,0,0"
+                                              VerticalAlignment="Center"
+                                              ToolTip="{Binding UpdateBadgeText}"
+                                              AutomationProperties.Name="{Binding UpdateBadgeText}">
+                                            <!-- Expanding Pulse Halo while Checking -->
+                                            <Border Width="9"
+                                                    Height="9"
+                                                    CornerRadius="2.5"
+                                                    Background="{DynamicResource AccentBrush}"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    IsHitTestVisible="False"
+                                                    RenderTransformOrigin="0.5,0.5">
+                                                <Border.RenderTransform>
+                                                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                                                </Border.RenderTransform>
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Opacity" Value="0" />
                                                         <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource StatusSuccessFgBrush}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource StatusSuccessFgBrush}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource StatusDangerFgBrush}" />
+                                                            <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
+                                                                <DataTrigger.EnterActions>
+                                                                    <BeginStoryboard x:Name="StatusPulseStoryboard">
+                                                                        <Storyboard RepeatBehavior="Forever" Duration="0:0:1.15">
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                                             From="1.0"
+                                                                                             To="2.0"
+                                                                                             Duration="0:0:0.95">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                                             From="1.0"
+                                                                                             To="2.0"
+                                                                                             Duration="0:0:0.95">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                                             From="0.55"
+                                                                                             To="0.0"
+                                                                                             Duration="0:0:0.95">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                        </Storyboard>
+                                                                    </BeginStoryboard>
+                                                                </DataTrigger.EnterActions>
+                                                                <DataTrigger.ExitActions>
+                                                                    <StopStoryboard BeginStoryboardName="StatusPulseStoryboard" />
+                                                                </DataTrigger.ExitActions>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Border>
+                                                </Border.Style>
+                                            </Border>
+
+                                            <!-- Semantic Status Square -->
+                                            <Border Width="9"
+                                                    Height="9"
+                                                    CornerRadius="2.5"
+                                                    BorderThickness="1"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    RenderTransformOrigin="0.5,0.5">
+                                                <Border.RenderTransform>
+                                                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                                                </Border.RenderTransform>
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource ControlFillSecondaryBrush}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource StatusSuccessFgBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource StatusSuccessFgBrush}" />
+                                                                <DataTrigger.EnterActions>
+                                                                    <BeginStoryboard>
+                                                                        <Storyboard>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                                             From="0.68"
+                                                                                             To="1.0"
+                                                                                             Duration="0:0:0.18"
+                                                                                             FillBehavior="Stop">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                                             From="0.68"
+                                                                                             To="1.0"
+                                                                                             Duration="0:0:0.18"
+                                                                                             FillBehavior="Stop">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                        </Storyboard>
+                                                                    </BeginStoryboard>
+                                                                </DataTrigger.EnterActions>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                                <DataTrigger.EnterActions>
+                                                                    <BeginStoryboard>
+                                                                        <Storyboard>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                                             From="0.68"
+                                                                                             To="1.0"
+                                                                                             Duration="0:0:0.18"
+                                                                                             FillBehavior="Stop">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                                             From="0.68"
+                                                                                             To="1.0"
+                                                                                             Duration="0:0:0.18"
+                                                                                             FillBehavior="Stop">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                        </Storyboard>
+                                                                    </BeginStoryboard>
+                                                                </DataTrigger.EnterActions>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource StatusSuccessFgBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource StatusSuccessFgBrush}" />
+                                                                <DataTrigger.EnterActions>
+                                                                    <BeginStoryboard>
+                                                                        <Storyboard>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                                             From="0.68"
+                                                                                             To="1.0"
+                                                                                             Duration="0:0:0.18"
+                                                                                             FillBehavior="Stop">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                                             From="0.68"
+                                                                                             To="1.0"
+                                                                                             Duration="0:0:0.18"
+                                                                                             FillBehavior="Stop">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                        </Storyboard>
+                                                                    </BeginStoryboard>
+                                                                </DataTrigger.EnterActions>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource StatusDangerFgBrush}" />
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource StatusDangerFgBrush}" />
+                                                                <DataTrigger.EnterActions>
+                                                                    <BeginStoryboard>
+                                                                        <Storyboard>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                                             From="0.68"
+                                                                                             To="1.0"
+                                                                                             Duration="0:0:0.18"
+                                                                                             FillBehavior="Stop">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                                             From="0.68"
+                                                                                             To="1.0"
+                                                                                             Duration="0:0:0.18"
+                                                                                             FillBehavior="Stop">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                        </Storyboard>
+                                                                    </BeginStoryboard>
+                                                                </DataTrigger.EnterActions>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                            </Border>
+                                        </Grid>
                                     </StackPanel>
 
                                     <!-- Update Status Line -->
