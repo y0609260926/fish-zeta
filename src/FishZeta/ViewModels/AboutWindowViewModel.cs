@@ -13,6 +13,8 @@ namespace FishZeta.ViewModels;
 
 public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
 {
+    private static readonly TimeSpan MinimumManualCheckDuration = TimeSpan.FromMilliseconds(1000);
+
     private readonly IShellIconService _iconService;
     private readonly IMessenger _messenger;
     private readonly IUpdateService? _updateService;
@@ -22,6 +24,9 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
     private readonly Action<string> _copyToClipboard;
     private CancellationTokenSource? _downloadCts;
     private CancellationTokenSource? _copiedBadgeCts;
+    private CancellationTokenSource? _manualCheckCts;
+    private bool _holdManualCheckResult;
+    private UpdateStateSnapshot? _pendingCheckSnapshot;
     private volatile bool _disposed;
 
     [ObservableProperty]
@@ -195,7 +200,37 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
         if (_updateService is null || !CanCheckForUpdates)
             return;
 
-        await _updateService.CheckForUpdatesAsync(_getCustomFeedUrl?.Invoke(), isManual: true);
+        _manualCheckCts?.Cancel();
+        _manualCheckCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _manualCheckCts = cts;
+
+        _holdManualCheckResult = true;
+        _pendingCheckSnapshot = null;
+
+        ApplyUpdateState(_updateService.CurrentState with { Stage = UpdateStage.Checking, ErrorMessage = null });
+
+        try
+        {
+            var checkTask = _updateService.CheckForUpdatesAsync(_getCustomFeedUrl?.Invoke(), isManual: true);
+            var minDelayTask = Task.Delay(MinimumManualCheckDuration, cts.Token);
+            try
+            {
+                await Task.WhenAll(checkTask, minDelayTask);
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+            }
+        }
+        finally
+        {
+            _holdManualCheckResult = false;
+            var snapshotToApply = _pendingCheckSnapshot;
+            _pendingCheckSnapshot = null;
+
+            if (!_disposed)
+                ApplyUpdateState(snapshotToApply ?? _updateService.CurrentState);
+        }
     }
 
     [RelayCommand]
@@ -322,6 +357,12 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
         if (_disposed)
             return;
 
+        if (_holdManualCheckResult && snapshot.Stage != UpdateStage.Checking)
+        {
+            _pendingCheckSnapshot = snapshot;
+            return;
+        }
+
         var manifest = snapshot.LatestManifest;
         var versionLabel = manifest?.DisplayVersionWithBuild ?? string.Empty;
 
@@ -412,5 +453,9 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
         _copiedBadgeCts?.Cancel();
         _copiedBadgeCts?.Dispose();
         _copiedBadgeCts = null;
+
+        _manualCheckCts?.Cancel();
+        _manualCheckCts?.Dispose();
+        _manualCheckCts = null;
     }
 }
