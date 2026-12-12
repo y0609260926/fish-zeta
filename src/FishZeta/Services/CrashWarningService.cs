@@ -114,6 +114,116 @@ public static class CrashWarningService
         return report;
     }
 
+    public static bool TryWriteActiveSession(int processId, string? sessionPath = null)
+    {
+        var path = string.IsNullOrWhiteSpace(sessionPath) ? AppPaths.SessionMarkerFile : sessionPath;
+        try
+        {
+            var marker = new ActiveSessionMarker
+            {
+                ProcessId = processId,
+                StartedUtc = DateTime.UtcNow,
+                AppVersion = AppVersionInfo.FromAssembly().FullDisplayText
+            };
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(marker, FishZetaJsonContext.Default.ActiveSessionMarker);
+            AtomicFileWriter.WriteBytes(path, bytes);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static ActiveSessionMarker? TryReadActiveSession(string? sessionPath = null)
+    {
+        var path = string.IsNullOrWhiteSpace(sessionPath) ? AppPaths.SessionMarkerFile : sessionPath;
+        try
+        {
+            if (!File.Exists(path))
+                return null;
+
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return JsonSerializer.Deserialize(fs, FishZetaJsonContext.Default.ActiveSessionMarker);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static bool TryClearActiveSession(string? sessionPath = null)
+    {
+        var path = string.IsNullOrWhiteSpace(sessionPath) ? AppPaths.SessionMarkerFile : sessionPath;
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool HasUncleanExitEvidenceForParent(
+        int parentPid,
+        string? reportPath = null,
+        string? sessionPath = null)
+    {
+        var report = TryReadReport(reportPath);
+        if (report is not null
+            && report.ProcessId == parentPid
+            && (DateTime.UtcNow - report.TimestampUtc) <= TimeSpan.FromMinutes(5))
+        {
+            return true;
+        }
+
+        var session = TryReadActiveSession(sessionPath);
+        return session is not null && session.ProcessId == parentPid;
+    }
+
+    public static CrashReport? TryConsumePendingCrashReport(
+        string? reportPath = null,
+        string? sessionPath = null)
+    {
+        var report = TryConsumeReport(reportPath);
+        var staleSession = TryReadActiveSession(sessionPath);
+        TryClearActiveSession(sessionPath);
+
+        if (report is not null)
+            return report;
+
+        if (staleSession is not null)
+            return BuildForAbnormalTermination(staleSession.ProcessId, desktopIconsRestored: false);
+
+        return null;
+    }
+
+    public static bool TryLaunchCrashWarningHelper(int parentPid, string? exePath = null)
+    {
+        var target = string.IsNullOrWhiteSpace(exePath) ? Environment.ProcessPath : exePath;
+        if (string.IsNullOrWhiteSpace(target) || parentPid <= 0)
+            return false;
+
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = target,
+                Arguments = $"{CrashRecoveryService.CrashWarningArg} {parentPid}",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+            return process is not null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static string FormatWarningMessage(CrashReport report, bool isStartupReminder)
     {
         var sb = new StringBuilder();
@@ -155,7 +265,7 @@ public static class CrashWarningService
         }
     }
 
-    public static bool TryRelaunchApp(string? exePath = null)
+    public static bool TryRelaunchApp(string? exePath = null, int? waitForParentPid = null)
     {
         var target = string.IsNullOrWhiteSpace(exePath) ? Environment.ProcessPath : exePath;
         if (string.IsNullOrWhiteSpace(target))
@@ -163,11 +273,15 @@ public static class CrashWarningService
 
         try
         {
-            using var process = Process.Start(new ProcessStartInfo
+            var startInfo = new ProcessStartInfo
             {
                 FileName = target,
                 UseShellExecute = true
-            });
+            };
+            if (waitForParentPid is > 0)
+                startInfo.Arguments = $"--wait-pid {waitForParentPid.Value}";
+
+            using var process = Process.Start(startInfo);
             return process is not null;
         }
         catch

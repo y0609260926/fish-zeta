@@ -161,4 +161,87 @@ public sealed class CrashWarningTests
         Assert.True(specs[2].IsDefault);
         Assert.Equal("FluentDangerButtonStyle", specs[3].StyleResourceKey);
     }
+
+    [Fact]
+    public void TryConsumePendingCrashReport_SynthesizesReportFromStaleSession_WhenNoCrashReportExists()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"fishzeta-session-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var reportPath = Path.Combine(tempDir, "crash-report.json");
+        var sessionPath = Path.Combine(tempDir, "session-active.json");
+
+        try
+        {
+            // Clean startup: no report, no stale session
+            Assert.Null(CrashWarningService.TryConsumePendingCrashReport(reportPath, sessionPath));
+
+            // Simulate abnormal exit where watchdog also died: only stale session marker remains
+            Assert.True(CrashWarningService.TryWriteActiveSession(processId: 5150, sessionPath));
+            var synthesized = CrashWarningService.TryConsumePendingCrashReport(reportPath, sessionPath);
+            Assert.NotNull(synthesized);
+            Assert.Equal(CrashReportKind.AbnormalTermination, synthesized.Kind);
+            Assert.Equal(5150, synthesized.ProcessId);
+            Assert.False(synthesized.ImmediateWarningShown);
+            Assert.False(File.Exists(sessionPath));
+
+            // Clean exit clears session marker -> next startup sees nothing
+            Assert.True(CrashWarningService.TryWriteActiveSession(processId: 6160, sessionPath));
+            Assert.True(CrashWarningService.TryClearActiveSession(sessionPath));
+            Assert.Null(CrashWarningService.TryConsumePendingCrashReport(reportPath, sessionPath));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void HasUncleanExitEvidenceForParent_MatchesCrashReportOrSessionMarker()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"fishzeta-evidence-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var reportPath = Path.Combine(tempDir, "crash-report.json");
+        var sessionPath = Path.Combine(tempDir, "session-active.json");
+
+        try
+        {
+            Assert.False(CrashWarningService.HasUncleanExitEvidenceForParent(1234, reportPath, sessionPath));
+
+            Assert.True(CrashWarningService.TryWriteActiveSession(1234, sessionPath));
+            Assert.True(CrashWarningService.HasUncleanExitEvidenceForParent(1234, reportPath, sessionPath));
+            Assert.False(CrashWarningService.HasUncleanExitEvidenceForParent(9999, reportPath, sessionPath));
+
+            Assert.True(CrashWarningService.TryClearActiveSession(sessionPath));
+            var report = CrashWarningService.BuildFromException(
+                CrashReportKind.UnhandledUiException,
+                new InvalidOperationException("Startup crash"),
+                processId: 4321,
+                desktopIconsRestored: true);
+            Assert.True(CrashWarningService.TryWriteReport(report, reportPath));
+
+            Assert.True(CrashWarningService.HasUncleanExitEvidenceForParent(4321, reportPath, sessionPath));
+            Assert.False(CrashWarningService.HasUncleanExitEvidenceForParent(1234, reportPath, sessionPath));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CrashWarningCliArgs_ParseValidAndRejectInvalid()
+    {
+        Assert.True(CrashRecoveryService.TryParseCrashWarningArgs(["--crash-warning", "4242"], out var pid));
+        Assert.Equal(4242, pid);
+
+        var parsed = CliCommandService.Parse(["--crash-warning", "4242"]);
+        Assert.Equal(CliMode.CrashWarning, parsed.Mode);
+        Assert.Equal(4242, parsed.ParentPid);
+
+        Assert.False(CrashRecoveryService.TryParseCrashWarningArgs(["--crash-warning"], out _));
+        Assert.False(CrashRecoveryService.TryParseCrashWarningArgs(["--crash-warning", "0"], out _));
+        Assert.False(CrashRecoveryService.TryParseCrashWarningArgs(["--crash-warning", "abc"], out _));
+    }
 }

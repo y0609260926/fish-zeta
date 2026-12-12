@@ -11,7 +11,8 @@ public enum CliMode
     Watchdog = 2,
     RemoteCommand = 3,
     HelpOrError = 4,
-    ApplyUpdate = 5
+    ApplyUpdate = 5,
+    CrashWarning = 6
 }
 
 public sealed record CliParseOutcome(
@@ -39,6 +40,13 @@ public static class CliCommandService
                 CliMode.Watchdog,
                 ParentPid: parentPid,
                 GracefulEventName: gracefulEventName);
+        }
+
+        if (CrashRecoveryService.TryParseCrashWarningArgs(args, out var crashParentPid))
+        {
+            return new CliParseOutcome(
+                CliMode.CrashWarning,
+                ParentPid: crashParentPid);
         }
 
         if (UpdateApplierService.TryParseApplyUpdateArgs(

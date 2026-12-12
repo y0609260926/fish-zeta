@@ -8,15 +8,50 @@ namespace FishZeta.Services;
 
 public sealed class WatchdogHost : IDisposable
 {
+    private const int MaxAutoRestarts = 5;
+
+    private readonly object _sync = new();
     private readonly EventWaitHandle _gracefulEvent;
-    private readonly Process _watchdogProcess;
+    private readonly string _exePath;
+    private readonly string _eventName;
+    private readonly ILogger _logger;
+    private Process? _watchdogProcess;
+    private int _restartCount;
     private int _signaled;
     private int _disposed;
 
-    private WatchdogHost(EventWaitHandle gracefulEvent, Process watchdogProcess)
+    private WatchdogHost(EventWaitHandle gracefulEvent, Process watchdogProcess, string exePath, string eventName, ILogger logger)
     {
         _gracefulEvent = gracefulEvent;
         _watchdogProcess = watchdogProcess;
+        _exePath = exePath;
+        _eventName = eventName;
+        _logger = logger;
+        AttachExitMonitor(watchdogProcess);
+    }
+
+    public bool IsAlive
+    {
+        get
+        {
+            if (Volatile.Read(ref _disposed) != 0 || Volatile.Read(ref _signaled) != 0)
+                return false;
+
+            lock (_sync)
+            {
+                if (_watchdogProcess is null)
+                    return false;
+
+                try
+                {
+                    return !_watchdogProcess.HasExited;
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+        }
     }
 
     public static WatchdogHost? TryStart(ILogger logger)
@@ -32,13 +67,7 @@ public sealed class WatchdogHost : IDisposable
         try
         {
             gracefulEvent = new EventWaitHandle(initialState: false, EventResetMode.ManualReset, eventName);
-            process = Process.Start(new ProcessStartInfo
-            {
-                FileName = exePath,
-                Arguments = $"{CrashRecoveryService.WatchdogArg} {Environment.ProcessId} {eventName}",
-                UseShellExecute = false,
-                CreateNoWindow = true
-            });
+            process = StartWatchdogProcess(exePath, eventName);
 
             if (process is null)
             {
@@ -47,7 +76,7 @@ public sealed class WatchdogHost : IDisposable
             }
 
             LogMessages.LogWatchdogStarted(logger, process.Id);
-            return new WatchdogHost(gracefulEvent, process);
+            return new WatchdogHost(gracefulEvent, process, exePath, eventName, logger);
         }
         catch (Exception ex)
         {
@@ -56,6 +85,99 @@ public sealed class WatchdogHost : IDisposable
             process?.Dispose();
             return null;
         }
+    }
+
+    private static Process? StartWatchdogProcess(string exePath, string eventName)
+    {
+        return Process.Start(new ProcessStartInfo
+        {
+            FileName = exePath,
+            Arguments = $"{CrashRecoveryService.WatchdogArg} {Environment.ProcessId} {eventName}",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        });
+    }
+
+    private void AttachExitMonitor(Process process)
+    {
+        try
+        {
+            process.EnableRaisingEvents = true;
+            process.Exited += OnWatchdogProcessExited;
+        }
+        catch
+        {
+            // Process may have already exited
+        }
+    }
+
+    private void OnWatchdogProcessExited(object? sender, EventArgs e)
+    {
+        if (Volatile.Read(ref _signaled) != 0 || Volatile.Read(ref _disposed) != 0)
+            return;
+
+        var exitedProcess = sender as Process;
+        var exitedPid = 0;
+        try { exitedPid = exitedProcess?.Id ?? 0; } catch { }
+
+        int attempt;
+        lock (_sync)
+        {
+            if (Volatile.Read(ref _signaled) != 0 || Volatile.Read(ref _disposed) != 0)
+                return;
+
+            if (!ReferenceEquals(_watchdogProcess, exitedProcess))
+                return;
+
+            if (_restartCount >= MaxAutoRestarts)
+                return;
+
+            _restartCount++;
+            attempt = _restartCount;
+        }
+
+        LogMessages.LogWatchdogExitedPrematurely(_logger, exitedPid, attempt, MaxAutoRestarts);
+
+        var delayMs = Math.Min(500 * attempt, 3000);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delayMs).ConfigureAwait(false);
+                if (Volatile.Read(ref _signaled) != 0 || Volatile.Read(ref _disposed) != 0)
+                    return;
+
+                var restarted = StartWatchdogProcess(_exePath, _eventName);
+                if (restarted is null)
+                    return;
+
+                Process? previous;
+                lock (_sync)
+                {
+                    if (Volatile.Read(ref _signaled) != 0 || Volatile.Read(ref _disposed) != 0)
+                    {
+                        try { restarted.Dispose(); } catch { }
+                        return;
+                    }
+
+                    previous = _watchdogProcess;
+                    _watchdogProcess = restarted;
+                }
+
+                AttachExitMonitor(restarted);
+                LogMessages.LogWatchdogStarted(_logger, restarted.Id);
+
+                if (previous is not null)
+                {
+                    try { previous.Exited -= OnWatchdogProcessExited; } catch { }
+                    try { previous.Dispose(); } catch { }
+                }
+            }
+            catch (Exception ex)
+            {
+                LogMessages.LogWatchdogStartFailed(_logger, ex);
+            }
+        });
     }
 
     public void SignalGracefulExit()
@@ -78,8 +200,19 @@ public sealed class WatchdogHost : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
+        Process? proc;
+        lock (_sync)
+        {
+            proc = _watchdogProcess;
+            _watchdogProcess = null;
+        }
+
         try { _gracefulEvent.Dispose(); } catch { }
-        try { _watchdogProcess.Dispose(); } catch { }
+        if (proc is not null)
+        {
+            try { proc.Exited -= OnWatchdogProcessExited; } catch { }
+            try { proc.Dispose(); } catch { }
+        }
     }
 }
 
@@ -87,6 +220,17 @@ public static class CrashRecoveryService
 {
     public const string WatchdogArg = "--watchdog";
     public const string RestoreArg = "--restore";
+    public const string CrashWarningArg = "--crash-warning";
+
+    public static bool TryParseCrashWarningArgs(string[] args, out int parentPid)
+    {
+        parentPid = 0;
+
+        if (args.Length < 2 || !args[0].Equals(CrashWarningArg, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return int.TryParse(args[1], out parentPid) && parentPid > 0;
+    }
 
     public static bool TryParseWatchdogArgs(string[] args, out int parentPid, out string gracefulEventName)
     {
@@ -207,9 +351,33 @@ public static class CrashRecoveryService
         Action<int, bool>? onAbnormalExit = null)
     {
         // Try to open the parent's existing graceful-exit event.
-        // If it no longer exists, the parent already exited cleanly before the watchdog finished starting.
+        // If it no longer exists, the parent already exited before the watchdog finished starting.
+        // Check unclean-exit evidence before assuming a graceful exit (guards against startup crashes).
         if (!EventWaitHandle.TryOpenExisting(gracefulEventName, out var gracefulEvent))
         {
+            if (isSessionEnding?.Invoke() != true
+                && !IsLiveInstanceRunning()
+                && CrashWarningService.HasUncleanExitEvidenceForParent(parentPid))
+            {
+                LogMessages.LogWatchdogAbnormalExitDetected(logger, parentPid);
+                _ = staDispatcher.BeginInvoke(() =>
+                {
+                    try
+                    {
+                        if (isSessionEnding?.Invoke() != true && !IsLiveInstanceRunning())
+                        {
+                            var restored = RunStandaloneRestore(logger: logger);
+                            onAbnormalExit?.Invoke(parentPid, restored);
+                        }
+                    }
+                    finally
+                    {
+                        onExit();
+                    }
+                });
+                return;
+            }
+
             LogMessages.LogWatchdogGracefulExitObserved(logger, parentPid);
             _ = staDispatcher.BeginInvoke(onExit);
             return;
@@ -284,6 +452,56 @@ public static class CrashRecoveryService
         {
             IsBackground = true,
             Name = "FishZeta.WatchdogWait"
+        };
+
+        waiter.Start();
+    }
+
+    public static void RunCrashWarningWait(
+        int parentPid,
+        Dispatcher staDispatcher,
+        Action onExit,
+        ILogger logger,
+        Action<int, bool> onShowWarning,
+        Func<bool>? isSessionEnding = null)
+    {
+        var waiter = new Thread(() =>
+        {
+            try
+            {
+                using var parent = Process.GetProcessById(parentPid);
+                parent.WaitForExit(10000);
+            }
+            catch
+            {
+                // Parent process has already exited
+            }
+
+            if (isSessionEnding?.Invoke() == true || IsLiveInstanceRunning())
+            {
+                _ = staDispatcher.BeginInvoke(onExit);
+                return;
+            }
+
+            _ = staDispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    if (isSessionEnding?.Invoke() != true && !IsLiveInstanceRunning())
+                    {
+                        var restored = RunStandaloneRestore(logger: logger);
+                        onShowWarning(parentPid, restored);
+                    }
+                }
+                finally
+                {
+                    onExit();
+                }
+            });
+        })
+        {
+            IsBackground = true,
+            Name = "FishZeta.CrashWarningWait"
         };
 
         waiter.Start();

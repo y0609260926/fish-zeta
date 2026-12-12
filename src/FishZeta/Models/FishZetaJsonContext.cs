@@ -13,6 +13,7 @@ namespace FishZeta.Models;
 [JsonSerializable(typeof(IpcCommandResponse))]
 [JsonSerializable(typeof(UpdateManifest))]
 [JsonSerializable(typeof(CrashReport))]
+[JsonSerializable(typeof(ActiveSessionMarker))]
 [JsonSerializable(typeof(Dictionary<string, DesktopIconPos>))]
 internal sealed partial class FishZetaJsonContext : JsonSerializerContext
 {

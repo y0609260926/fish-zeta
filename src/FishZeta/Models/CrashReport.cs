@@ -18,3 +18,10 @@ public sealed class CrashReport
     public bool DesktopIconsRestored { get; set; }
     public bool ImmediateWarningShown { get; set; }
 }
+
+public sealed class ActiveSessionMarker
+{
+    public int ProcessId { get; set; }
+    public DateTime StartedUtc { get; set; } = DateTime.UtcNow;
+    public string AppVersion { get; set; } = string.Empty;
+}

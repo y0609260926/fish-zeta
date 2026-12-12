@@ -223,4 +223,7 @@ internal static partial class LogMessages
 
     [LoggerMessage(EventId = 1072, Level = LogLevel.Warning, Message = "Detected pending crash report from previous session ({Kind}, PID={ProcessId}, ImmediateShown={ImmediateShown}).")]
     public static partial void LogPreviousCrashDetected(ILogger logger, string kind, int processId, bool immediateShown);
+
+    [LoggerMessage(EventId = 1073, Level = LogLevel.Warning, Message = "Watchdog process (PID={WatchdogPid}) exited prematurely; attempting restart {Attempt}/{MaxAttempts}.")]
+    public static partial void LogWatchdogExitedPrematurely(ILogger logger, int watchdogPid, int attempt, int maxAttempts);
 }

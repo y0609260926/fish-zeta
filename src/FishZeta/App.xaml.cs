@@ -78,6 +78,24 @@ public partial class App : System.Windows.Application
                     onAbnormalExit: (parentPid, restoredIcons) => ShowWatchdogCrashWarning(parentPid, restoredIcons, watchdogLogger));
                 return;
 
+            case CliMode.CrashWarning:
+                _isWatchdogMode = true;
+                DetachConsoleIfNeeded(consoleAttached);
+                _auxiliaryLoggerProvider = new FileLoggerProvider();
+                var crashWarnLogger = _auxiliaryLoggerProvider.CreateLogger("CrashWarning");
+                CrashRecoveryService.RunCrashWarningWait(
+                    outcome.ParentPid,
+                    Dispatcher,
+                    () =>
+                    {
+                        _auxiliaryLoggerProvider?.Flush();
+                        Shutdown(0);
+                    },
+                    crashWarnLogger,
+                    (parentPid, restoredIcons) => ShowWatchdogCrashWarning(parentPid, restoredIcons, crashWarnLogger),
+                    isSessionEnding: () => Volatile.Read(ref _sessionEndingFlag) != 0);
+                return;
+
             case CliMode.RemoteCommand:
                 var remoteResponse = SingleInstanceIpcService.TrySendCommand(outcome.RemoteCommand!, outcome.RemoteArg);
                 if (consoleAttached)
@@ -160,6 +178,8 @@ public partial class App : System.Windows.Application
         };
 
         LogMessages.LogStartingUp(_logger);
+        var pendingCrashReport = CrashWarningService.TryConsumePendingCrashReport();
+        CrashWarningService.TryWriteActiveSession(Environment.ProcessId);
         _watchdogHost = WatchdogHost.TryStart(_logger);
         _trayService = _serviceProvider.GetRequiredService<TrayIconService>();
         _fenceManager.Initialize();
@@ -182,7 +202,7 @@ public partial class App : System.Windows.Application
         });
 
         _startupSplash?.SignalStartupReady();
-        NotifyPendingCrashReportOnStartup();
+        NotifyPendingCrashReportOnStartup(pendingCrashReport);
     }
 
     private ServiceProvider ConfigureServices()
@@ -324,9 +344,10 @@ public partial class App : System.Windows.Application
             // Leave cleanupSucceeded = false so the watchdog also runs standalone recovery
         }
 
+        CrashReport? report = null;
         try
         {
-            var report = CrashWarningService.BuildFromException(kind, exception, Environment.ProcessId, cleanupSucceeded);
+            report = CrashWarningService.BuildFromException(kind, exception, Environment.ProcessId, cleanupSucceeded);
             if (CrashWarningService.TryWriteReport(report) && _logger is not null)
                 LogMessages.LogCrashReportRecorded(_logger, report.Kind, report.ProcessId, report.DesktopIconsRestored);
         }
@@ -334,10 +355,49 @@ public partial class App : System.Windows.Application
         {
             // Never throw while handling a fatal crash
         }
-        finally
+
+        try
         {
-            try { _fileLoggerProvider?.Flush(); } catch { }
-            // Intentionally do not signal graceful exit so the watchdog displays the crash warning after exit.
+            _fileLoggerProvider?.Flush();
+        }
+        catch
+        {
+            // Ignore flush errors on crash path
+        }
+
+        // If the watchdog is still alive, let it display the warning cleanly after this process exits.
+        // If the watchdog exited prematurely or failed to start, spawn a one-shot crash-warning helper
+        // (or fall back to an in-process UI dialog if spawning fails on the UI thread).
+        if (_watchdogHost?.IsAlive != true)
+        {
+            var helperLaunched = CrashWarningService.TryLaunchCrashWarningHelper(Environment.ProcessId);
+            if (!helperLaunched && report is not null && Dispatcher.CheckAccess())
+            {
+                try
+                {
+                    report.ImmediateWarningShown = true;
+                    CrashWarningService.TryWriteReport(report);
+
+                    var message = CrashWarningService.FormatWarningMessage(report, isStartupReminder: false);
+                    var selected = FluentMessageBox.ShowActions(
+                        message,
+                        Strings.Crash_WarningTitle,
+                        MessageBoxImage.Warning,
+                        [
+                            new FluentDialogAction("close", Strings.Crash_ActionClose, IsCancel: true),
+                            new FluentDialogAction("open_logs", Strings.Crash_ActionOpenLogs, CloseOnClick: false, OnClick: () => CrashWarningService.OpenLogDirectory()),
+                            new FluentDialogAction("restart", Strings.Crash_ActionRestart, IsPrimary: true, IsDefault: true)
+                        ],
+                        showInTaskbar: true);
+
+                    if (selected == "restart")
+                        CrashWarningService.TryRelaunchApp(waitForParentPid: Environment.ProcessId);
+                }
+                catch
+                {
+                    // Never throw while handling a fatal crash
+                }
+            }
         }
     }
 
@@ -391,9 +451,8 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private void NotifyPendingCrashReportOnStartup()
+    private void NotifyPendingCrashReportOnStartup(CrashReport? report)
     {
-        var report = CrashWarningService.TryConsumeReport();
         if (report is null)
             return;
 
@@ -444,6 +503,7 @@ public partial class App : System.Windows.Application
         if (Interlocked.Exchange(ref _sessionCleanupRan, 1) == 0)
         {
             // Release watchdog first so it exits cleanly without running standalone recovery during OS shutdown.
+            CrashWarningService.TryClearActiveSession();
             _watchdogHost?.SignalGracefulExit();
             _trayService?.PrepareForShutdown();
             _fenceManager?.PrepareForSessionEnding();
@@ -460,7 +520,10 @@ public partial class App : System.Windows.Application
             LogMessages.LogShuttingDown(_logger);
 
         if (Volatile.Read(ref _crashCleanupRan) == 0)
+        {
+            CrashWarningService.TryClearActiveSession();
             _watchdogHost?.SignalGracefulExit();
+        }
         ShellIconService.BindInstance(null);
         _startupSplash?.CloseImmediately();
         _startupSplash = null;
