@@ -446,6 +446,373 @@ namespace FishZeta.Bootstrapper.Tests
             }
         }
 
+        [Fact]
+        public void BootstrapperVersionInfo_FromAssembly_ReadsEmbeddedBuildMetadata()
+        {
+            var info = BootstrapperVersionInfo.FromAssembly(typeof(BootstrapperSelfUpdateService).Assembly);
+            Assert.False(string.IsNullOrWhiteSpace(info.BuildVersion));
+            Assert.True(info.TryGetParsedBuild(out _));
+            Assert.Contains($"({info.BuildVersion})", info.FullDisplayText);
+        }
+
+        [Theory]
+        [InlineData("26A160", "26A159", true)]
+        [InlineData("26A159a", "26A159", true)]
+        [InlineData("26A160", "26A159z", true)]
+        [InlineData("26B1", "26A999", true)]
+        [InlineData("26AA1", "26Z999", true)]
+        [InlineData("27A1", "26Z999", true)]
+        [InlineData("26A159", "26A159", false)]
+        [InlineData("26A158", "26A159", false)]
+        public void BootstrapperBuildVersion_ComparesOrderedTrains(string higher, string lower, bool expectedHigher)
+        {
+            Assert.True(BootstrapperBuildVersion.TryParse(higher, out var a));
+            Assert.True(BootstrapperBuildVersion.TryParse(lower, out var b));
+            Assert.Equal(expectedHigher, a > b);
+        }
+
+        [Fact]
+        public void BootstrapperSelfUpdateService_IsUpdateAvailable_HandlesBuildVersionSemVerAndHashDedup()
+        {
+            var validHash = new string('a', 64);
+            var current = new BootstrapperVersionInfo(new Version(1, 3, 5), "26A158");
+
+            var newerBuild = new BootstrapperManifest
+            {
+                Version = "1.3.5",
+                BuildVersion = "26A159",
+                DownloadUrl = "https://example.test/FishZetaLauncher.exe",
+                Sha256 = validHash,
+                SizeBytes = 200_000
+            };
+            Assert.True(BootstrapperSelfUpdateService.IsUpdateAvailable(newerBuild, current));
+
+            var sameBuild = new BootstrapperManifest
+            {
+                Version = "1.3.6",
+                BuildVersion = "26A158",
+                DownloadUrl = "https://example.test/FishZetaLauncher.exe",
+                Sha256 = validHash,
+                SizeBytes = 200_000
+            };
+            Assert.False(BootstrapperSelfUpdateService.IsUpdateAvailable(sameBuild, current));
+
+            var newerSemVerLegacy = new BootstrapperManifest
+            {
+                Version = "1.3.6",
+                BuildVersion = null,
+                DownloadUrl = "https://example.test/FishZetaLauncher.exe",
+                Sha256 = validHash,
+                SizeBytes = 200_000
+            };
+            Assert.True(BootstrapperSelfUpdateService.IsUpdateAvailable(newerSemVerLegacy, current));
+
+            var invalidUrl = new BootstrapperManifest
+            {
+                Version = "2.0.0",
+                BuildVersion = "27A1",
+                DownloadUrl = "http://example.com/FishZetaLauncher.exe",
+                Sha256 = validHash,
+                SizeBytes = 200_000
+            };
+            Assert.False(BootstrapperSelfUpdateService.IsUpdateAvailable(invalidUrl, current));
+
+            // Self-hash deduplication: even when remote version looks newer, skip if current binary hash matches.
+            var tempExe = Path.Combine(Path.GetTempPath(), "FishZetaDedupTest_" + Guid.NewGuid().ToString("N") + ".exe");
+            try
+            {
+                var content = Encoding.UTF8.GetBytes("MZ-identical-launcher-binary-payload-padding-012345678901234567890123456789");
+                File.WriteAllBytes(tempExe, content);
+                string fileSha;
+                using (var sha = SHA256.Create())
+                    fileSha = ReleaseDownloadService.BytesToHexLower(sha.ComputeHash(content));
+
+                var sameBinaryManifest = new BootstrapperManifest
+                {
+                    Version = "9.9.9",
+                    BuildVersion = "99Z999",
+                    DownloadUrl = "https://example.test/FishZetaLauncher.exe",
+                    Sha256 = fileSha,
+                    SizeBytes = content.Length
+                };
+                Assert.False(BootstrapperSelfUpdateService.IsUpdateAvailable(sameBinaryManifest, current, tempExe));
+            }
+            finally
+            {
+                if (File.Exists(tempExe))
+                    File.Delete(tempExe);
+            }
+        }
+
+        [Fact]
+        public void CommandLineOptions_ParsesAndRoundTripsSelfUpdateArguments()
+        {
+            var args = new[]
+            {
+                "--apply-self-update",
+                "--self-update-target", @"C:\Apps\Fish Zeta\FishZetaLauncher.exe",
+                "--auto-install",
+                "--install-dir", @"C:\Apps\Fish Zeta",
+                "--wait-pid", "9876"
+            };
+
+            var parsed = CommandLineOptions.Parse(args);
+            Assert.True(parsed.IsSelfUpdateApply);
+            Assert.False(parsed.IsSelfUpdateWorker);
+            Assert.False(parsed.SkipSelfUpdate);
+            Assert.Equal(@"C:\Apps\Fish Zeta\FishZetaLauncher.exe", parsed.SelfUpdateTargetPath);
+            Assert.True(parsed.AutoInstall);
+            Assert.Equal(9876, parsed.WaitPid);
+
+            var argLine = parsed.ToArgumentString();
+            Assert.Contains("--apply-self-update", argLine);
+            Assert.Contains("--self-update-target", argLine);
+            Assert.Contains("--auto-install", argLine);
+            Assert.Contains("--wait-pid 9876", argLine);
+
+            var worker = CommandLineOptions.Parse(new[] { "--self-update-worker" });
+            Assert.True(worker.IsSelfUpdateWorker);
+            Assert.True(worker.SkipSelfUpdate);
+            Assert.Contains("--self-update-worker", worker.ToArgumentString());
+            Assert.Contains("--skip-self-update", worker.ToArgumentString());
+        }
+
+        [Fact]
+        public void BootstrapperSelfUpdateService_BuildHandoffAndPostApplyOptions_PreserveFlagsAndPreventLoops()
+        {
+            var original = new CommandLineOptions
+            {
+                AutoInstall = true,
+                EnableAutoStart = true,
+                CreateDesktopShortcut = false,
+                InstallDirectory = @"D:\Apps\FishZeta",
+                ManifestUrl = "https://example.test/update-manifest.json"
+            };
+
+            var inPlace = BootstrapperSelfUpdateService.BuildHandoffOptions(
+                original,
+                SelfUpdateHandoffMode.InPlaceReplace,
+                @"D:\Downloads\FishZetaLauncher.exe",
+                currentPid: 1111);
+            Assert.True(inPlace.IsSelfUpdateApply);
+            Assert.False(inPlace.IsSelfUpdateWorker);
+            Assert.False(inPlace.SkipSelfUpdate);
+            Assert.Equal(@"D:\Downloads\FishZetaLauncher.exe", inPlace.SelfUpdateTargetPath);
+            Assert.Equal(1111, inPlace.WaitPid);
+            Assert.True(inPlace.AutoInstall);
+            Assert.True(inPlace.EnableAutoStart);
+            Assert.False(inPlace.CreateDesktopShortcut);
+            Assert.Equal(@"D:\Apps\FishZeta", inPlace.InstallDirectory);
+            Assert.Equal("https://example.test/update-manifest.json", inPlace.ManifestUrl);
+
+            var postApply = BootstrapperSelfUpdateService.BuildPostApplyRelaunchOptions(inPlace, workerPid: 2222);
+            Assert.False(postApply.IsSelfUpdateApply);
+            Assert.False(postApply.IsSelfUpdateWorker);
+            Assert.Null(postApply.SelfUpdateTargetPath);
+            Assert.True(postApply.SkipSelfUpdate);
+            Assert.Equal(2222, postApply.WaitPid);
+            Assert.True(postApply.AutoInstall);
+            Assert.Equal(@"D:\Apps\FishZeta", postApply.InstallDirectory);
+
+            var tempMode = BootstrapperSelfUpdateService.BuildHandoffOptions(
+                original,
+                SelfUpdateHandoffMode.RunFromTemp,
+                @"C:\Program Files\FishZeta\FishZetaLauncher.exe",
+                currentPid: 3333);
+            Assert.False(tempMode.IsSelfUpdateApply);
+            Assert.True(tempMode.IsSelfUpdateWorker);
+            Assert.True(tempMode.SkipSelfUpdate);
+            Assert.Null(tempMode.SelfUpdateTargetPath);
+            Assert.Equal(3333, tempMode.WaitPid);
+            Assert.True(tempMode.AutoInstall);
+        }
+
+        [Fact]
+        public async Task ReleaseDownloadService_FetchManifest_DeserializesOptionalBootstrapperSection()
+        {
+            var pkgHash = new string('1', 64);
+            var launcherHash = new string('2', 64);
+            var manifestWithBootstrapper = $@"{{
+                ""version"": ""1.3.7"",
+                ""buildVersion"": ""26A160"",
+                ""assetName"": ""FishZeta-v1.3.7-win-x64.zip"",
+                ""downloadUrl"": ""https://example.test/FishZeta-v1.3.7-win-x64.zip"",
+                ""sha256"": ""{pkgHash}"",
+                ""sizeBytes"": 1024,
+                ""bootstrapper"": {{
+                    ""version"": ""1.3.7"",
+                    ""buildVersion"": ""26A160"",
+                    ""assetName"": ""FishZetaLauncher.exe"",
+                    ""downloadUrl"": ""https://example.test/FishZetaLauncher.exe"",
+                    ""sha256"": ""{launcherHash}"",
+                    ""sizeBytes"": 245760
+                }}
+            }}";
+
+            using (var httpClient = new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(manifestWithBootstrapper, Encoding.UTF8, "application/json")
+            })))
+            using (var service = new ReleaseDownloadService(httpClient))
+            {
+                var manifest = await service.FetchManifestAsync("https://example.test/update-manifest.json");
+                Assert.NotNull(manifest.Bootstrapper);
+                Assert.Equal("1.3.7", manifest.Bootstrapper!.Version);
+                Assert.Equal("26A160", manifest.Bootstrapper.BuildVersion);
+                Assert.Equal("1.3.7 (26A160)", manifest.Bootstrapper.DisplayVersion);
+                Assert.Equal("FishZetaLauncher.exe", manifest.Bootstrapper.AssetName);
+                Assert.Equal("https://example.test/FishZetaLauncher.exe", manifest.Bootstrapper.DownloadUrl);
+                Assert.Equal(launcherHash, manifest.Bootstrapper.Sha256);
+                Assert.Equal(245760, manifest.Bootstrapper.SizeBytes);
+            }
+        }
+
+        [Fact]
+        public async Task BootstrapperSelfUpdateService_DownloadAndVerify_ValidatesHashAndPeHeader()
+        {
+            var pePayload = new byte[128];
+            pePayload[0] = (byte)'M';
+            pePayload[1] = (byte)'Z';
+            for (var i = 2; i < pePayload.Length; i++)
+                pePayload[i] = (byte)(i & 0xFF);
+
+            var nonPePayload = Encoding.UTF8.GetBytes("<html><body>Not an executable payload padding 012345678901234567890123456789</body></html>");
+
+            string peSha;
+            string nonPeSha;
+            using (var sha = SHA256.Create())
+            {
+                peSha = ReleaseDownloadService.BytesToHexLower(sha.ComputeHash(pePayload));
+                nonPeSha = ReleaseDownloadService.BytesToHexLower(sha.ComputeHash(nonPePayload));
+            }
+
+            using (var httpClient = new HttpClient(new StubHttpHandler(req =>
+            {
+                var bytes = req.RequestUri!.AbsolutePath.EndsWith("bad.exe", StringComparison.Ordinal)
+                    ? nonPePayload
+                    : pePayload;
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(bytes)
+                };
+            })))
+            using (var downloadService = new ReleaseDownloadService(httpClient))
+            {
+                var selfUpdate = new BootstrapperSelfUpdateService(
+                    downloadService,
+                    new BootstrapperVersionInfo(new Version(1, 0, 0), "26A100"));
+
+                var validManifest = new BootstrapperManifest
+                {
+                    Version = "1.3.7",
+                    BuildVersion = "26A160",
+                    DownloadUrl = "https://example.test/FishZetaLauncher.exe",
+                    Sha256 = peSha,
+                    SizeBytes = pePayload.Length
+                };
+
+                var downloadedPath = await selfUpdate.DownloadAndVerifyAsync(validManifest);
+                try
+                {
+                    Assert.True(File.Exists(downloadedPath));
+                    Assert.True(BootstrapperSelfUpdateService.IsRunningFromSelfUpdateTempDir(downloadedPath));
+                    Assert.Equal(pePayload, File.ReadAllBytes(downloadedPath));
+                }
+                finally
+                {
+                    var tempDir = Path.GetDirectoryName(downloadedPath);
+                    BootstrapperSelfUpdateService.TryCleanupTempDirForExe(downloadedPath);
+                    Assert.False(Directory.Exists(tempDir));
+                }
+
+                // Non-PE payload must be rejected even with matching SHA-256
+                var nonPeManifest = new BootstrapperManifest
+                {
+                    Version = "1.3.7",
+                    BuildVersion = "26A160",
+                    DownloadUrl = "https://example.test/bad.exe",
+                    Sha256 = nonPeSha,
+                    SizeBytes = nonPePayload.Length
+                };
+                await Assert.ThrowsAsync<InvalidDataException>(() => selfUpdate.DownloadAndVerifyAsync(nonPeManifest));
+
+                // Hash mismatch must be rejected
+                var wrongHashManifest = new BootstrapperManifest
+                {
+                    Version = "1.3.7",
+                    BuildVersion = "26A160",
+                    DownloadUrl = "https://example.test/FishZetaLauncher.exe",
+                    Sha256 = new string('f', 64),
+                    SizeBytes = pePayload.Length
+                };
+                await Assert.ThrowsAsync<InvalidDataException>(() => selfUpdate.DownloadAndVerifyAsync(wrongHashManifest));
+            }
+        }
+
+        [Fact]
+        public void BootstrapperSelfUpdateService_TryReplaceExecutableWithRetry_ReplacesReadOnlyTargetAndRejectsUnsafeTargets()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "FishZetaSelfReplaceTest_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+
+            try
+            {
+                var sourceExe = Path.Combine(root, "new.exe");
+                var targetExe = Path.Combine(root, "FishZetaLauncher.exe");
+                var nonExeTarget = Path.Combine(root, "readme.txt");
+
+                File.WriteAllText(sourceExe, "MZ-new-version-payload");
+                File.WriteAllText(targetExe, "MZ-old-version-payload");
+                File.WriteAllText(nonExeTarget, "not-an-exe");
+                File.SetAttributes(targetExe, FileAttributes.ReadOnly);
+
+                // Unsafe targets rejected
+                Assert.False(BootstrapperSelfUpdateService.TryReplaceExecutableWithRetry(sourceExe, nonExeTarget, maxAttempts: 1, retryDelayMs: 20));
+                Assert.False(BootstrapperSelfUpdateService.TryReplaceExecutableWithRetry(sourceExe, sourceExe, maxAttempts: 1, retryDelayMs: 20));
+                Assert.False(BootstrapperSelfUpdateService.TryReplaceExecutableWithRetry(sourceExe, "relative.exe", maxAttempts: 1, retryDelayMs: 20));
+                Assert.False(BootstrapperSelfUpdateService.TryReplaceExecutableWithRetry(sourceExe, Path.Combine(root, "missing.exe"), maxAttempts: 1, retryDelayMs: 20));
+
+                // Valid replacement succeeds even when target was read-only and leaves no staging residue
+                var replaced = BootstrapperSelfUpdateService.TryReplaceExecutableWithRetry(sourceExe, targetExe, maxAttempts: 3, retryDelayMs: 20);
+                Assert.True(replaced);
+                Assert.Equal("MZ-new-version-payload", File.ReadAllText(targetExe));
+                Assert.Empty(Directory.GetFiles(root, "*.updating.*"));
+            }
+            finally
+            {
+                if (Directory.Exists(root))
+                {
+                    foreach (var f in Directory.GetFiles(root))
+                    {
+                        try { File.SetAttributes(f, FileAttributes.Normal); } catch { }
+                    }
+                    Directory.Delete(root, recursive: true);
+                }
+            }
+        }
+
+        [Fact]
+        public async Task SimulationService_SelfUpdateScenario_ReportsProgressWithoutSideEffects()
+        {
+            Assert.True(SimulationScenarios.TryParse("self-update", out var parsed));
+            Assert.Equal(SimulationScenario.BootstrapperSelfUpdate, parsed);
+
+            var sim = new SimulationService();
+            var manifest = await sim.FetchSimulatedManifestAsync(SimulationScenario.BootstrapperSelfUpdate, speedMultiplier: 100.0);
+            Assert.NotNull(manifest.Bootstrapper);
+            Assert.True(BootstrapperSelfUpdateService.IsValidManifest(manifest.Bootstrapper));
+
+            var reports = new List<(string Title, string Subtitle, double? Pct, bool Indet)>();
+            await sim.SimulateSelfUpdateAsync(
+                manifest.Bootstrapper!,
+                speedMultiplier: 100.0,
+                reportStatus: (t, s, p, i) => reports.Add((t, s, p, i)));
+
+            Assert.True(reports.Count >= 10);
+            Assert.Contains(reports, r => r.Pct.HasValue && r.Pct.Value >= 100.0 && !r.Indet);
+            Assert.Equal(BootstrapStrings.StartupSelfUpdateRestarting, reports.Last().Subtitle);
+        }
+
         private sealed class SyncProgress<T> : IProgress<T>
         {
             private readonly Action<T> _callback;

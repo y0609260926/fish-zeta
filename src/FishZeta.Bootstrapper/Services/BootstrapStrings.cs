@@ -38,6 +38,10 @@ namespace FishZeta.Bootstrapper.Services
         public static string ManifestLoading => T("正在连接...", "Fetching latest release info...");
         public static string StartupFetchingTitle => T("正在连接...", "Fetching latest online version...");
         public static string StartupFetchingSubtitle => T("正在连接服务器", "Connecting to release server and checking runtime environment");
+        public static string StartupSelfUpdatingTitleFmt => T("正在更新启动器至 v{0}...", "Updating launcher to v{0}...");
+        public static string StartupSelfUpdatingSubtitle => T("正在下载新版启动器...", "Downloading latest launcher executable...");
+        public static string StartupSelfUpdateVerifying => T("正在校验启动器完整性 (SHA-256)...", "Verifying launcher checksum (SHA-256)...");
+        public static string StartupSelfUpdateRestarting => T("正在重启新版启动器...", "Restarting updated launcher...");
         public static string ManifestReadyFmt => T("v{0} · 包 {1}", "Latest v{0} · Package {1}");
         public static string ManifestFailedFmt => T("连接失败：{0}", "Failed to load release manifest: {0}");
         public static string RetryButton => T("重试", "Retry");
@@ -122,6 +126,7 @@ namespace FishZeta.Bootstrapper.Services
         public static string SimScenarioManifestError => T("异常：获取版本清单超时/失败", "Error: Manifest Fetch Failed");
         public static string SimScenarioHashError => T("异常：安装包 SHA-256 校验不匹配", "Error: SHA-256 Hash Mismatch");
         public static string SimScenarioDotNetError => T("异常：.NET 10 静默安装失败 (1603)", "Error: .NET 10 Setup Failed (1603)");
+        public static string SimScenarioSelfUpdate => T("启动器自我更新（下载校验并重启）", "Bootstrapper Self-Update (download, verify & restart)");
         public static string SimManifestNetworkError => T("[模拟] 无法连接到 GitHub Releases (网络超时)", "[SIM] Unable to reach GitHub Releases (timeout)");
 
         public static string FormatBytes(long bytes)

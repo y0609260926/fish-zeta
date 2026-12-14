@@ -39,6 +39,7 @@ namespace FishZeta.Bootstrapper
         private readonly SimulationService _simulationService = new SimulationService();
         private readonly HttpClient _httpClient;
         private readonly ReleaseDownloadService _downloadService;
+        private readonly BootstrapperSelfUpdateService _selfUpdateService;
         private readonly DotNetRuntimeInstallerService _runtimeInstaller;
         private readonly InstallationService _installationService;
 
@@ -60,6 +61,7 @@ namespace FishZeta.Bootstrapper
         private Storyboard? _startupEmblemStoryboard;
         private Storyboard? _startupPulseStoryboard;
         private CancellationTokenSource? _manifestFetchCts;
+        private CancellationTokenSource? _selfUpdateCts;
         private static readonly object UiRngLock = new object();
         private static readonly Random UiRng = new Random();
 
@@ -68,6 +70,7 @@ namespace FishZeta.Bootstrapper
             _cliOptions = cliOptions;
             _httpClient = ReleaseDownloadService.CreateDefaultHttpClient();
             _downloadService = new ReleaseDownloadService(_httpClient);
+            _selfUpdateService = new BootstrapperSelfUpdateService(_downloadService);
             _runtimeInstaller = new DotNetRuntimeInstallerService(_httpClient, _downloadService);
             _installationService = new InstallationService(_downloadService, _runtimeInstaller);
 
@@ -241,7 +244,9 @@ namespace FishZeta.Bootstrapper
             StartMenuShortcutCheckBox.IsChecked = _cliOptions.CreateStartMenuShortcut;
             AutoStartCheckBox.IsChecked = _cliOptions.EnableAutoStart;
 
-            await RunStartupOnlineVersionCheckAsync();
+            var handedOff = await RunStartupOnlineVersionCheckAsync();
+            if (handedOff || !IsLoaded)
+                return;
 
             if (_cliOptions.AutoInstall && _loadedManifest != null && _lastReport?.CanProceed == true)
             {
@@ -321,8 +326,13 @@ namespace FishZeta.Bootstrapper
                 return UiRng.Next(minInclusive, maxExclusive);
         }
 
-        private async Task RunStartupOnlineVersionCheckAsync()
+        private async Task<bool> RunStartupOnlineVersionCheckAsync()
         {
+            StartupFetchingTitleText.Text = BootstrapStrings.StartupFetchingTitle;
+            StartupFetchingSubtitleText.Text = BootstrapStrings.StartupFetchingSubtitle;
+            StartupLoadingProgressBar.IsIndeterminate = true;
+            StartupLoadingProgressBar.Value = 0;
+
             SwitchPage(ViewPage.StartupLoading);
             UpdateDevBarVisualState();
             SetBrandEmblemSpeed(2.4);
@@ -337,22 +347,177 @@ namespace FishZeta.Bootstrapper
 
             try
             {
-                await Task.WhenAll(minDelayTask, fetchTask);
+                await fetchTask;
             }
             catch
             {
                 // Manifest errors are already reflected in ReleaseBadgeText & Retry button
             }
 
+            if (IsLoaded && _currentPage == ViewPage.StartupLoading && _loadedManifest != null)
+            {
+                if (await TryRunBootstrapperSelfUpdateAsync(_loadedManifest))
+                    return true;
+            }
+
+            try
+            {
+                await minDelayTask;
+            }
+            catch
+            {
+                // Ignore delay cancellation
+            }
+
             SetBrandEmblemSpeed(1.0);
             if (!IsLoaded)
-                return;
+                return false;
 
             if (_currentPage == ViewPage.StartupLoading)
             {
                 SwitchPage(ViewPage.InstallSetup);
                 UpdateDevBarVisualState();
                 RefreshEnvironmentChecks();
+            }
+
+            return false;
+        }
+
+        private bool ShouldCheckRealSelfUpdate(ReleaseManifest manifest)
+            => _runMode == RunMode.Real
+               && !_cliOptions.SkipSelfUpdate
+               && !_cliOptions.IsUninstall
+               && !_cliOptions.Sandbox
+               && _selfUpdateService.IsUpdateAvailable(manifest.Bootstrapper);
+
+        private async Task<bool> TryRunBootstrapperSelfUpdateAsync(ReleaseManifest manifest)
+        {
+            if (!IsLoaded)
+                return false;
+
+            if (_runMode == RunMode.Simulate &&
+                _simulationScenario == SimulationScenario.BootstrapperSelfUpdate &&
+                manifest.Bootstrapper != null)
+            {
+                _selfUpdateCts?.Cancel();
+                _selfUpdateCts?.Dispose();
+                var simCts = new CancellationTokenSource();
+                _selfUpdateCts = simCts;
+
+                try
+                {
+                    if (_currentPage != ViewPage.StartupLoading)
+                        SwitchPage(ViewPage.StartupLoading);
+                    SetBrandEmblemSpeed(2.4);
+
+                    await _simulationService.SimulateSelfUpdateAsync(
+                        manifest.Bootstrapper,
+                        GetSimulationSpeedMultiplier(),
+                        (title, subtitle, pct, indet) => Dispatcher.Invoke(() =>
+                        {
+                            StartupFetchingTitleText.Text = title;
+                            StartupFetchingSubtitleText.Text = subtitle;
+                            StartupLoadingProgressBar.IsIndeterminate = indet;
+                            if (pct.HasValue)
+                                StartupLoadingProgressBar.Value = pct.Value;
+                        }),
+                        simCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return !IsLoaded;
+                }
+                finally
+                {
+                    if (_selfUpdateCts == simCts)
+                    {
+                        _selfUpdateCts = null;
+                        simCts.Dispose();
+                    }
+                }
+
+                return false;
+            }
+
+            if (!ShouldCheckRealSelfUpdate(manifest) || manifest.Bootstrapper == null)
+                return false;
+
+            var bootstrapper = manifest.Bootstrapper;
+            _selfUpdateCts?.Cancel();
+            _selfUpdateCts?.Dispose();
+            var cts = new CancellationTokenSource();
+            _selfUpdateCts = cts;
+
+            string? downloadedExe = null;
+            try
+            {
+                if (_currentPage != ViewPage.StartupLoading)
+                    SwitchPage(ViewPage.StartupLoading);
+                SetBrandEmblemSpeed(2.4);
+
+                StartupFetchingTitleText.Text = string.Format(
+                    BootstrapStrings.StartupSelfUpdatingTitleFmt,
+                    bootstrapper.DisplayVersion);
+                StartupFetchingSubtitleText.Text = BootstrapStrings.StartupSelfUpdatingSubtitle;
+                StartupLoadingProgressBar.IsIndeterminate = bootstrapper.SizeBytes <= 0;
+                StartupLoadingProgressBar.Value = 0;
+
+                var dlProgress = new Progress<TransferProgress>(p =>
+                {
+                    if (!IsLoaded)
+                        return;
+
+                    StartupLoadingProgressBar.IsIndeterminate = p.TotalBytes <= 0;
+                    StartupLoadingProgressBar.Value = p.Percentage;
+
+                    var speed = BootstrapStrings.FormatSpeed(p.BytesPerSecond);
+                    StartupFetchingSubtitleText.Text = p.TotalBytes > 0
+                        ? $"{BootstrapStrings.FormatBytes(p.BytesReceived)} / {BootstrapStrings.FormatBytes(p.TotalBytes)}" +
+                          (string.IsNullOrEmpty(speed) ? string.Empty : $" · {speed}")
+                        : BootstrapStrings.FormatBytes(p.BytesReceived);
+                });
+
+                downloadedExe = await _selfUpdateService.DownloadAndVerifyAsync(
+                    bootstrapper,
+                    dlProgress,
+                    cts.Token);
+
+                if (cts.IsCancellationRequested || !IsLoaded)
+                {
+                    BootstrapperSelfUpdateService.TryCleanupTempDirForExe(downloadedExe);
+                    return true;
+                }
+
+                StartupLoadingProgressBar.IsIndeterminate = true;
+                StartupFetchingSubtitleText.Text = BootstrapStrings.StartupSelfUpdateRestarting;
+
+                if (BootstrapperSelfUpdateService.TryLaunchHandoff(downloadedExe, _cliOptions, out _))
+                {
+                    Close();
+                    return true;
+                }
+
+                BootstrapperSelfUpdateService.TryCleanupTempDirForExe(downloadedExe);
+                return false;
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                BootstrapperSelfUpdateService.TryCleanupTempDirForExe(downloadedExe);
+                return !IsLoaded;
+            }
+            catch
+            {
+                BootstrapperSelfUpdateService.TryCleanupTempDirForExe(downloadedExe);
+                // Degrade gracefully on any self-update error and continue with current bootstrapper.
+                return false;
+            }
+            finally
+            {
+                if (_selfUpdateCts == cts)
+                {
+                    _selfUpdateCts = null;
+                    cts.Dispose();
+                }
             }
         }
 
@@ -620,11 +785,14 @@ namespace FishZeta.Bootstrapper
                     CreateStartMenuShortcut = installOpts.CreateStartMenuShortcut,
                     EnableAutoStart = installOpts.EnableAutoStart,
                     LaunchAfterInstall = installOpts.LaunchAfterInstall,
-                    Sandbox = installOpts.SandboxMode
+                    Sandbox = installOpts.SandboxMode,
+                    IsSelfUpdateWorker = _cliOptions.IsSelfUpdateWorker,
+                    SkipSelfUpdate = true
                 };
 
                 if (InstallationService.TryRelaunchElevated(elevatedCli))
                 {
+                    (Application.Current as App)?.SuppressTempCleanupOnExit();
                     Close();
                     return;
                 }
@@ -690,6 +858,7 @@ namespace FishZeta.Bootstrapper
 
                 if (InstallationService.TryRelaunchElevated(elevatedCli))
                 {
+                    (Application.Current as App)?.SuppressTempCleanupOnExit();
                     Close();
                     return;
                 }
@@ -782,6 +951,20 @@ namespace FishZeta.Bootstrapper
         private async void RetryManifestButton_Click(object sender, RoutedEventArgs e)
         {
             await LoadReleaseManifestAsync();
+
+            if (IsLoaded && _loadedManifest != null && ShouldCheckRealSelfUpdate(_loadedManifest))
+            {
+                if (await TryRunBootstrapperSelfUpdateAsync(_loadedManifest))
+                    return;
+
+                SetBrandEmblemSpeed(1.0);
+                if (IsLoaded && _currentPage == ViewPage.StartupLoading)
+                {
+                    SwitchPage(ViewPage.InstallSetup);
+                    UpdateDevBarVisualState();
+                    RefreshEnvironmentChecks();
+                }
+            }
         }
 
         private async void PrimaryActionButton_Click(object sender, RoutedEventArgs e)
@@ -993,6 +1176,10 @@ namespace FishZeta.Bootstrapper
 
             _manifestFetchCts?.Cancel();
             _manifestFetchCts?.Dispose();
+            _manifestFetchCts = null;
+            _selfUpdateCts?.Cancel();
+            _selfUpdateCts?.Dispose();
+            _selfUpdateCts = null;
             SetStartupAnimationsActive(false);
             try { _brandEmblemStoryboard?.Stop(BrandEmblemHost); } catch { }
             _brandEmblemStoryboard = null;

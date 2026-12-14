@@ -21,6 +21,10 @@ namespace FishZeta.Bootstrapper.Services
         public bool Simulate { get; set; }
         public string? SimulationScenarioKey { get; set; }
         public bool Sandbox { get; set; }
+        public bool SkipSelfUpdate { get; set; }
+        public bool IsSelfUpdateWorker { get; set; }
+        public bool IsSelfUpdateApply { get; set; }
+        public string? SelfUpdateTargetPath { get; set; }
 
         public static CommandLineOptions Parse(string[]? args)
         {
@@ -101,6 +105,23 @@ namespace FishZeta.Bootstrapper.Services
                 {
                     opts.Sandbox = true;
                 }
+                else if (arg.Equals("--skip-self-update", StringComparison.OrdinalIgnoreCase))
+                {
+                    opts.SkipSelfUpdate = true;
+                }
+                else if (arg.Equals("--self-update-worker", StringComparison.OrdinalIgnoreCase))
+                {
+                    opts.IsSelfUpdateWorker = true;
+                    opts.SkipSelfUpdate = true;
+                }
+                else if (arg.Equals("--apply-self-update", StringComparison.OrdinalIgnoreCase))
+                {
+                    opts.IsSelfUpdateApply = true;
+                }
+                else if (arg.Equals("--self-update-target", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    opts.SelfUpdateTargetPath = args[++i];
+                }
             }
 
             return opts;
@@ -140,8 +161,42 @@ namespace FishZeta.Bootstrapper.Services
                 parts.Add("--sim-scenario " + QuoteArg(SimulationScenarioKey!));
             if (Sandbox)
                 parts.Add("--sandbox");
+            if (IsSelfUpdateApply)
+                parts.Add("--apply-self-update");
+            if (!string.IsNullOrWhiteSpace(SelfUpdateTargetPath))
+                parts.Add("--self-update-target " + QuoteArg(SelfUpdateTargetPath!));
+            if (IsSelfUpdateWorker)
+                parts.Add("--self-update-worker");
+            if (SkipSelfUpdate)
+                parts.Add("--skip-self-update");
 
             return string.Join(" ", parts);
+        }
+
+        public CommandLineOptions Clone()
+        {
+            return new CommandLineOptions
+            {
+                IsUninstall = IsUninstall,
+                IsUninstallWorker = IsUninstallWorker,
+                Quiet = Quiet,
+                AutoInstall = AutoInstall,
+                KeepUserData = KeepUserData,
+                CreateDesktopShortcut = CreateDesktopShortcut,
+                CreateStartMenuShortcut = CreateStartMenuShortcut,
+                EnableAutoStart = EnableAutoStart,
+                LaunchAfterInstall = LaunchAfterInstall,
+                InstallDirectory = InstallDirectory,
+                ManifestUrl = ManifestUrl,
+                WaitPid = WaitPid,
+                Simulate = Simulate,
+                SimulationScenarioKey = SimulationScenarioKey,
+                Sandbox = Sandbox,
+                SkipSelfUpdate = SkipSelfUpdate,
+                IsSelfUpdateWorker = IsSelfUpdateWorker,
+                IsSelfUpdateApply = IsSelfUpdateApply,
+                SelfUpdateTargetPath = SelfUpdateTargetPath
+            };
         }
 
         internal static string QuoteArg(string value)

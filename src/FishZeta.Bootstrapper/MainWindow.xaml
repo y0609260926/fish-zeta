@@ -516,8 +516,12 @@
                                    HorizontalAlignment="Center"
                                    Margin="0,0,0,18" />
 
-                        <ProgressBar Style="{StaticResource FluentProgressBarStyle}"
+                        <ProgressBar x:Name="StartupLoadingProgressBar"
+                                     Style="{StaticResource FluentProgressBarStyle}"
                                      Width="280"
+                                     Minimum="0"
+                                     Maximum="100"
+                                     Value="0"
                                      IsIndeterminate="True"
                                      HorizontalAlignment="Center" />
                     </StackPanel>

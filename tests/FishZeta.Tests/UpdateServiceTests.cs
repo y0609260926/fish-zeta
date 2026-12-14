@@ -100,6 +100,41 @@ public sealed class UpdateServiceTests
     }
 
     [Fact]
+    public async Task CheckForUpdatesAsync_IgnoresBootstrapperSectionInManifest()
+    {
+        var json = $$"""
+        {
+          "version": "1.3.7",
+          "buildVersion": "26A160",
+          "releaseNotes": "- Includes bootstrapper metadata",
+          "assetName": "FishZeta-v1.3.7-win-x64.zip",
+          "downloadUrl": "https://github.com/y0609260926/fish-zeta/releases/download/v1.3.7/FishZeta-v1.3.7-win-x64.zip",
+          "sha256": "{{new string('c', 64)}}",
+          "sizeBytes": 4096,
+          "bootstrapper": {
+            "version": "1.3.7",
+            "buildVersion": "26A160",
+            "assetName": "FishZetaLauncher.exe",
+            "downloadUrl": "https://github.com/y0609260926/fish-zeta/releases/download/v1.3.7/FishZetaLauncher.exe",
+            "sha256": "{{new string('d', 64)}}",
+            "sizeBytes": 245760
+          }
+        }
+        """;
+
+        using var http = CreateMockHttpClient(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        });
+        using var service = new UpdateService(http, new Version(1, 3, 6), currentBuildVersion: "26A159");
+
+        var result = await service.CheckForUpdatesAsync(isManual: true);
+
+        Assert.Equal(UpdateCheckStatus.UpdateAvailable, result.Status);
+        Assert.Equal("1.3.7 (26A160)", result.Manifest!.DisplayVersionWithBuild);
+    }
+
+    [Fact]
     public void AppVersionInfo_FromAssembly_ReadsEmbeddedAppleBuildVersion()
     {
         var info = AppVersionInfo.FromAssembly(typeof(UpdateService).Assembly);

@@ -11,8 +11,8 @@
     <Prefer32Bit>false</Prefer32Bit>
     <AssemblyName>FishZetaLauncher</AssemblyName>
     <RootNamespace>FishZeta.Bootstrapper</RootNamespace>
-    <Version>1.2.5</Version>
-    <AppBuildVersion>26A143</AppBuildVersion>
+    <Version>0.0.2</Version>
+    <AppBuildVersion>1A003</AppBuildVersion>
     <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>FishZeta Launcher</Product>
@@ -24,6 +24,11 @@
     <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="AppDisplayVersion" Value="$(Version)" />
+    <AssemblyMetadata Include="AppBuildVersion" Value="$(AppBuildVersion)" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="FishZeta.Bootstrapper.Tests" />

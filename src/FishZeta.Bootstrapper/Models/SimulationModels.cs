@@ -14,7 +14,8 @@ namespace FishZeta.Bootstrapper.Models
         LowDiskSpace = 5,
         ManifestError = 6,
         HashMismatchError = 7,
-        DotNetInstallError = 8
+        DotNetInstallError = 8,
+        BootstrapperSelfUpdate = 9
     }
 
     public sealed class SimulationScenarioOption
@@ -47,7 +48,8 @@ namespace FishZeta.Bootstrapper.Models
                 new SimulationScenarioOption(SimulationScenario.LowDiskSpace, "low-disk", BootstrapStrings.SimScenarioLowDisk),
                 new SimulationScenarioOption(SimulationScenario.ManifestError, "manifest-error", BootstrapStrings.SimScenarioManifestError),
                 new SimulationScenarioOption(SimulationScenario.HashMismatchError, "hash-error", BootstrapStrings.SimScenarioHashError),
-                new SimulationScenarioOption(SimulationScenario.DotNetInstallError, "dotnet-error", BootstrapStrings.SimScenarioDotNetError)
+                new SimulationScenarioOption(SimulationScenario.DotNetInstallError, "dotnet-error", BootstrapStrings.SimScenarioDotNetError),
+                new SimulationScenarioOption(SimulationScenario.BootstrapperSelfUpdate, "self-update", BootstrapStrings.SimScenarioSelfUpdate)
             };
         }
 
@@ -97,6 +99,10 @@ namespace FishZeta.Bootstrapper.Models
                 case "dotnet-error":
                 case "dotneterror":
                     scenario = SimulationScenario.DotNetInstallError;
+                    return true;
+                case "self-update":
+                case "selfupdate":
+                    scenario = SimulationScenario.BootstrapperSelfUpdate;
                     return true;
                 default:
                     return false;

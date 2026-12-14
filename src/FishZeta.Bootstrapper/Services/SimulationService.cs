@@ -141,8 +141,47 @@ namespace FishZeta.Bootstrapper.Services
                 Sha256 = new string('a', 64),
                 SizeBytes = 10_540_000,
                 DeploymentMode = "framework-dependent",
-                DotNetDesktopRuntimeVersion = "10.0"
+                DotNetDesktopRuntimeVersion = "10.0",
+                Bootstrapper = scenario == SimulationScenario.BootstrapperSelfUpdate
+                    ? new BootstrapperManifest
+                    {
+                        Version = "1.3.7",
+                        BuildVersion = "26A160",
+                        AssetName = "FishZetaLauncher.exe",
+                        DownloadUrl = "https://127.0.0.1/simulated/FishZetaLauncher.exe",
+                        Sha256 = new string('b', 64),
+                        SizeBytes = 248_000
+                    }
+                    : null
             };
+        }
+
+        public async Task SimulateSelfUpdateAsync(
+            BootstrapperManifest manifest,
+            double speedMultiplier = 1.0,
+            Action<string, string, double?, bool>? reportStatus = null,
+            CancellationToken cancellationToken = default)
+        {
+            var title = string.Format(BootstrapStrings.StartupSelfUpdatingTitleFmt, manifest.DisplayVersion);
+            var totalBytes = manifest.SizeBytes > 0 ? manifest.SizeBytes : 248_000;
+            const int steps = 8;
+
+            for (var i = 1; i <= steps; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var ratio = (double)i / steps;
+                var received = (long)(totalBytes * ratio);
+                var fakeSpeed = (1.6 + NextRandomDouble() * 4.2) * 1024 * 1024;
+                var detail = $"[SIM] {BootstrapStrings.FormatBytes(received)} / {BootstrapStrings.FormatBytes(totalBytes)} · {BootstrapStrings.FormatSpeed(fakeSpeed)}";
+                reportStatus?.Invoke(title, detail, ratio * 100.0, false);
+                await DelayScaledAsync(110, speedMultiplier, cancellationToken).ConfigureAwait(false);
+            }
+
+            reportStatus?.Invoke(title, BootstrapStrings.StartupSelfUpdateVerifying, 100.0, true);
+            await DelayScaledAsync(320, speedMultiplier, cancellationToken).ConfigureAwait(false);
+
+            reportStatus?.Invoke(title, BootstrapStrings.StartupSelfUpdateRestarting, 100.0, true);
+            await DelayScaledAsync(420, speedMultiplier, cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<OperationOutcome> SimulateInstallAsync(

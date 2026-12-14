@@ -248,29 +248,10 @@ if ([string]::IsNullOrWhiteSpace($notesText)) {
     $notesText = "FishZeta $resolvedTag ($cleanBuildVersion)"
 }
 
-$manifest = [ordered]@{
-    version                     = $cleanVersion
-    buildVersion                = $cleanBuildVersion
-    publishedAt                 = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-    releaseNotes                = $notesText.Trim()
-    releasePageUrl              = $releasePageUrl
-    assetName                   = $assetName
-    downloadUrl                 = $downloadUrl
-    sha256                      = $sha256
-    sizeBytes                   = $fileInfo.Length
-    deploymentMode              = $deploymentMode
-    dotnetDesktopRuntimeVersion = if ($isSelfContained) { $null } else { "10.0" }
-    patches                     = @($patches)
-}
-
-$manifestJson = $manifest | ConvertTo-Json -Depth 6
-[System.IO.File]::WriteAllText($manifestPath, $manifestJson + "`n", $utf8NoBom)
-[System.IO.File]::WriteAllText($notesOutPath, $notesText.Trim() + "`n", $utf8NoBom)
-
-Remove-Item -Recurse -Force $publishDir
-
 $launcherSha256 = $null
+$launcherSizeBytes = $null
 $launcherSizeKb = $null
+$bootstrapperManifest = $null
 if (-not $SkipBootstrapper -and (Test-Path $bootstrapperProjectPath)) {
     if (Test-Path $bootstrapperBuildDir) {
         Remove-Item -Recurse -Force $bootstrapperBuildDir
@@ -296,8 +277,42 @@ if (-not $SkipBootstrapper -and (Test-Path $bootstrapperProjectPath)) {
     Copy-Item -Path $builtLauncher -Destination $launcherOutPath -Force
     Remove-Item -Recurse -Force $bootstrapperBuildDir
     $launcherSha256 = Get-FastSha256Hex $launcherOutPath
-    $launcherSizeKb = [Math]::Round((Get-Item $launcherOutPath).Length / 1KB, 1)
+    $launcherSizeBytes = (Get-Item $launcherOutPath).Length
+    $launcherSizeKb = [Math]::Round($launcherSizeBytes / 1KB, 1)
+
+    $bootstrapperManifest = [ordered]@{
+        version      = $cleanVersion
+        buildVersion = $cleanBuildVersion
+        assetName    = "FishZetaLauncher.exe"
+        downloadUrl  = "$baseDownloadPrefix/FishZetaLauncher.exe"
+        sha256       = $launcherSha256
+        sizeBytes    = $launcherSizeBytes
+    }
 }
+
+$manifest = [ordered]@{
+    version                     = $cleanVersion
+    buildVersion                = $cleanBuildVersion
+    publishedAt                 = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    releaseNotes                = $notesText.Trim()
+    releasePageUrl              = $releasePageUrl
+    assetName                   = $assetName
+    downloadUrl                 = $downloadUrl
+    sha256                      = $sha256
+    sizeBytes                   = $fileInfo.Length
+    deploymentMode              = $deploymentMode
+    dotnetDesktopRuntimeVersion = if ($isSelfContained) { $null } else { "10.0" }
+    patches                     = @($patches)
+}
+if ($null -ne $bootstrapperManifest) {
+    $manifest["bootstrapper"] = $bootstrapperManifest
+}
+
+$manifestJson = $manifest | ConvertTo-Json -Depth 6
+[System.IO.File]::WriteAllText($manifestPath, $manifestJson + "`n", $utf8NoBom)
+[System.IO.File]::WriteAllText($notesOutPath, $notesText.Trim() + "`n", $utf8NoBom)
+
+Remove-Item -Recurse -Force $publishDir
 
 Write-Host ""
 Write-Host "Release artifacts generated:"

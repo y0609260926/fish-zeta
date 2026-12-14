@@ -11,16 +11,41 @@ namespace FishZeta.Bootstrapper
     {
         private bool _cleanupTempWorkerDirOnExit;
 
+        internal void SuppressTempCleanupOnExit()
+        {
+            _cleanupTempWorkerDirOnExit = false;
+        }
+
         protected override async void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
 
             var options = CommandLineOptions.Parse(e.Args);
-            _cleanupTempWorkerDirOnExit = options.IsUninstallWorker;
+            _cleanupTempWorkerDirOnExit = options.IsUninstallWorker
+                || options.IsSelfUpdateWorker
+                || options.IsSelfUpdateApply;
 
             if (options.WaitPid > 0)
             {
                 await WaitForParentExitAsync(options.WaitPid);
+            }
+
+            // If launched as a staged self-update applier, replace the original launcher and relaunch it.
+            // If replacement fails (e.g. file locked), gracefully continue running directly from this verified copy.
+            if (options.IsSelfUpdateApply)
+            {
+                var appliedAndRelaunched = await Task.Run(
+                    () => BootstrapperSelfUpdateService.TryApplyInPlaceUpdateAndRelaunch(options));
+                if (appliedAndRelaunched)
+                {
+                    Shutdown(0);
+                    return;
+                }
+
+                options.IsSelfUpdateApply = false;
+                options.SelfUpdateTargetPath = null;
+                options.IsSelfUpdateWorker = true;
+                options.SkipSelfUpdate = true;
             }
 
             // If uninstalling while running from inside the install folder, hand off to a temp copy
@@ -75,8 +100,9 @@ namespace FishZeta.Bootstrapper
 
                 var tempRoot = System.IO.Path.GetFullPath(System.IO.Path.GetTempPath());
                 var dirName = System.IO.Path.GetFileName(dir!.TrimEnd('\\'));
-                if (!InstallationService.IsPathInsideDirectory(dir!, tempRoot) ||
-                    !dirName.StartsWith("FishZetaUninstall_", StringComparison.OrdinalIgnoreCase))
+                var isKnownTempDir = dirName.StartsWith("FishZetaUninstall_", StringComparison.OrdinalIgnoreCase)
+                    || dirName.StartsWith(BootstrapperSelfUpdateService.TempDirectoryPrefix, StringComparison.OrdinalIgnoreCase);
+                if (!InstallationService.IsPathInsideDirectory(dir!, tempRoot) || !isKnownTempDir)
                 {
                     return;
                 }
@@ -84,7 +110,7 @@ namespace FishZeta.Bootstrapper
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = "cmd.exe",
-                    Arguments = $"/c ping -n 2 127.0.0.1 >nul & rd /s /q \"{dir}\"",
+                    Arguments = $"/c ping -n 3 127.0.0.1 >nul & rd /s /q \"{dir}\"",
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     WindowStyle = ProcessWindowStyle.Hidden
@@ -161,6 +187,29 @@ namespace FishZeta.Bootstrapper
                     return 2;
 
                 var manifest = await downloadService.FetchManifestAsync(cli.ManifestUrl);
+
+                if (!cli.SkipSelfUpdate && !cli.Sandbox)
+                {
+                    var selfUpdateService = new BootstrapperSelfUpdateService(downloadService);
+                    if (selfUpdateService.IsUpdateAvailable(manifest.Bootstrapper))
+                    {
+                        string? downloadedExe = null;
+                        try
+                        {
+                            downloadedExe = await selfUpdateService.DownloadAndVerifyAsync(manifest.Bootstrapper!);
+                            if (BootstrapperSelfUpdateService.TryLaunchHandoff(downloadedExe, cli, out _))
+                                return 0;
+
+                            BootstrapperSelfUpdateService.TryCleanupTempDirForExe(downloadedExe);
+                        }
+                        catch
+                        {
+                            BootstrapperSelfUpdateService.TryCleanupTempDirForExe(downloadedExe);
+                            // Degrade gracefully and continue installing with current bootstrapper.
+                        }
+                    }
+                }
+
                 var outcome = await installService.InstallAsync(
                     new InstallOptions
                     {
