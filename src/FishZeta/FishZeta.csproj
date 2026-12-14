@@ -14,11 +14,12 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>FishZeta</AssemblyName>
     <RootNamespace>FishZeta</RootNamespace>
-    <Version>1.3.5</Version>
-    <AppBuildVersion>26A158</AppBuildVersion>
+    <Version>1.3.6</Version>
+    <AppBuildVersion>26A159</AppBuildVersion>
     <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\FishZeta.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
