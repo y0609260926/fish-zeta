@@ -11,6 +11,7 @@ GetCursorPos
 IsWindow
 IsWindowVisible
 ShowWindow
+ShowWindowAsync
 SetForegroundWindow
 RegisterWindowMessage
 GetWindowThreadProcessId
@@ -48,6 +49,8 @@ LVM_HITTEST
 WM_WINDOWPOSCHANGING
 WM_COMMAND
 WM_SYSCOMMAND
+WM_QUERYENDSESSION
+WM_ENDSESSION
 WM_INITMENUPOPUP
 WM_MENUCHAR
 WM_DRAWITEM

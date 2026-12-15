@@ -776,20 +776,16 @@ public sealed class FenceManager :
         }
     }
 
-    public void MarkSessionEnding() => _isSessionEnding = true;
-
     public void PrepareForSessionEnding()
     {
         _isSessionEnding = true;
         _nativeIconController.CancelPendingPositionRestore();
 
-        // Keep fenced icons hidden across OS shutdown so Explorer does not scramble their desktop
-        // order on reboot before FishZeta runs. If auto-start is disabled, schedule a one-time
-        // standalone restore at next logon once Explorer is ready.
-        if (Config.NativeHiddenAttributes.Count > 0 && !StartupService.IsEnabled(_logger))
-            StartupService.ScheduleOneTimeRestore(_logger);
-        else
-            StartupService.ClearOneTimeRestore(_logger);
+        // Release parked desktop icons directly on confirmed OS shutdown/logoff without blocking on
+        // Explorer shell notifications or COM position polling. NativeIconPositions are preserved
+        // for existing files so later normal exits can still restore original coordinates.
+        RestoreNativeDesktopIfHiddenByUs(waitForPositionRestore: false, notifyShell: false);
+        StartupService.ClearOneTimeRestore(_logger);
     }
 
     public void RestoreNativeDesktopIfHiddenByUs(bool waitForPositionRestore = false, bool notifyShell = true)
@@ -804,6 +800,8 @@ public sealed class FenceManager :
         {
             if (notifyShell)
                 DesktopHostHelper.SetDesktopIconsVisible(true);
+            else
+                DesktopHostHelper.RestoreDesktopIconsVisibleForShutdown();
             _nativeDesktopHiddenByUs = false;
             LogMessages.LogRestoredDesktopVisibility(_logger);
         }

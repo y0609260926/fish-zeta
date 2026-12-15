@@ -470,6 +470,7 @@ public static unsafe class DesktopHostHelper
     }
 
     private static readonly uint WmTaskbarCreated = PInvoke.RegisterWindowMessage("TaskbarCreated");
+    private static volatile bool _usedExplorerToggleToHide;
 
     public static bool SetDesktopIconsVisible(bool visible)
     {
@@ -484,7 +485,11 @@ public static unsafe class DesktopHostHelper
             }
 
             if (PInvoke.IsWindowVisible(lvHwnd) == visible)
+            {
+                if (visible)
+                    _usedExplorerToggleToHide = false;
                 return true;
+            }
         }
 
         // Fallback to Explorer SHELLDLL_DefView toggle command if ShowWindow did not change state
@@ -492,12 +497,40 @@ public static unsafe class DesktopHostHelper
         {
             var currentlyVisible = listView != IntPtr.Zero && PInvoke.IsWindowVisible(new HWND(listView));
             if (currentlyVisible != visible)
+            {
                 ToggleDesktopIcons(defView);
+                _usedExplorerToggleToHide = !visible;
+            }
         }
 
-        return listView != IntPtr.Zero
+        var succeeded = listView != IntPtr.Zero
             ? PInvoke.IsWindowVisible(new HWND(listView)) == visible
             : AreDesktopIconsVisible() == visible;
+        if (visible && succeeded)
+            _usedExplorerToggleToHide = false;
+        return succeeded;
+    }
+
+    public static void RestoreDesktopIconsVisibleForShutdown()
+    {
+        var defView = FindDesktopDefView();
+        var listView = FindDesktopListViewFromDefView(defView);
+
+        if (_usedExplorerToggleToHide && defView != IntPtr.Zero)
+        {
+            var currentlyVisible = listView != IntPtr.Zero && PInvoke.IsWindowVisible(new HWND(listView));
+            if (!currentlyVisible)
+                ToggleDesktopIcons(defView);
+            _usedExplorerToggleToHide = false;
+            return;
+        }
+
+        if (listView != IntPtr.Zero)
+        {
+            var lvHwnd = new HWND(listView);
+            if (!PInvoke.IsWindowVisible(lvHwnd))
+                PInvoke.ShowWindowAsync(lvHwnd, SHOW_WINDOW_CMD.SW_SHOW);
+        }
     }
 
     private static IntPtr FindDesktopListViewFromDefView(IntPtr defView)

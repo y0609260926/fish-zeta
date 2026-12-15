@@ -961,6 +961,159 @@ public sealed class NativeDesktopIconControllerTests
         }
     }
 
+    [Fact]
+    public void SessionEndingRelease_ThenRehideOnNextStart_PreservesOriginalIconPosition()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_shutdown_rehide_{Guid.NewGuid():N}");
+        var fakeDesktop = Path.Combine(tempRoot, "Desktop");
+        var fakePublic = Path.Combine(tempRoot, "PublicDesktop");
+        Directory.CreateDirectory(fakeDesktop);
+        Directory.CreateDirectory(fakePublic);
+
+        try
+        {
+            var filePath = Path.Combine(fakeDesktop, "Report.pdf");
+            File.WriteAllText(filePath, "data");
+            File.SetAttributes(filePath, FileAttributes.Archive | FileAttributes.Hidden | FileAttributes.System);
+
+            var config = new AppConfig
+            {
+                TakeOverDesktopIcons = false,
+                HideFencedNativeIcons = true,
+                NativeHiddenAttributes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [filePath] = (int)FileAttributes.Archive
+                },
+                NativeIconPositions = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [filePath] = new DesktopIconPos { X = 640, Y = 320 }
+                },
+                Fences =
+                [
+                    new FenceModel
+                    {
+                        Title = "Docs",
+                        Items = [new FenceItemModel { Path = filePath }]
+                    }
+                ]
+            };
+
+            // Shutdown path: release attributes immediately without waiting on Explorer shell
+            using (var shutdownController = new NativeDesktopIconController())
+            {
+                Assert.True(shutdownController.RestoreAllHiddenIcons(
+                    config,
+                    fakeDesktop,
+                    fakePublic,
+                    notifyShell: false,
+                    waitForPositionRestore: false));
+            }
+
+            Assert.Empty(config.NativeHiddenAttributes);
+            var releasedAttrs = File.GetAttributes(filePath);
+            Assert.True((releasedAttrs & FileAttributes.Hidden) == 0);
+            Assert.True((releasedAttrs & FileAttributes.System) == 0);
+
+            // Next startup: Explorer placed the icon at a default reboot slot (0, 0); re-hiding must keep (640, 320)
+            var provider = new ScriptedDesktopPositionProvider(
+                onCapture: live => new Dictionary<string, DesktopIconPos>(live, StringComparer.OrdinalIgnoreCase),
+                onApply: (_, _, _) => 0);
+            provider.LivePositions[filePath] = new DesktopIconPos { X = 0, Y = 0 };
+
+            using (var startupController = new NativeDesktopIconController(
+                logger: null,
+                provider,
+                useDeferredShellWait: false))
+            {
+                Assert.True(startupController.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+            }
+
+            Assert.True((File.GetAttributes(filePath) & FileAttributes.Hidden) != 0);
+            Assert.True(config.NativeIconPositions.TryGetValue(filePath, out var kept));
+            Assert.Equal(640, kept!.X);
+            Assert.Equal(320, kept.Y);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SessionEndMonitor_QueryEndSessionAndCancelledEndSession_DoNotTriggerCleanup()
+    {
+        const int WmQueryEndSession = 0x0011;
+        const int WmEndSession = 0x0016;
+        const int WmNull = 0x0000;
+
+        var triggered = 0;
+
+        Assert.True(SessionEndMonitor.TryHandleWindowMessage(
+            WmQueryEndSession,
+            IntPtr.Zero,
+            IntPtr.Zero,
+            _ => triggered++,
+            out var queryResult));
+        Assert.Equal(new IntPtr(1), queryResult);
+        Assert.Equal(0, triggered);
+
+        // wParam == 0 indicates shutdown was cancelled by user or another app
+        Assert.True(SessionEndMonitor.TryHandleWindowMessage(
+            WmEndSession,
+            IntPtr.Zero,
+            IntPtr.Zero,
+            _ => triggered++,
+            out var cancelResult));
+        Assert.Equal(IntPtr.Zero, cancelResult);
+        Assert.Equal(0, triggered);
+
+        Assert.False(SessionEndMonitor.TryHandleWindowMessage(
+            WmNull,
+            IntPtr.Zero,
+            IntPtr.Zero,
+            _ => triggered++,
+            out _));
+        Assert.Equal(0, triggered);
+    }
+
+    [Fact]
+    public void SessionEndMonitor_ConfirmedEndSession_ReportsShutdownOrLogoffReason()
+    {
+        const int WmEndSession = 0x0016;
+
+        System.Windows.ReasonSessionEnding? shutdownReason = null;
+        Assert.True(SessionEndMonitor.TryHandleWindowMessage(
+            WmEndSession,
+            new IntPtr(1),
+            IntPtr.Zero,
+            r => shutdownReason = r,
+            out var res1));
+        Assert.Equal(IntPtr.Zero, res1);
+        Assert.Equal(System.Windows.ReasonSessionEnding.Shutdown, shutdownReason);
+
+        System.Windows.ReasonSessionEnding? logoffReason = null;
+        var logoffLParam = unchecked((IntPtr)(long)0x80000000UL);
+        Assert.True(SessionEndMonitor.TryHandleWindowMessage(
+            WmEndSession,
+            new IntPtr(1),
+            logoffLParam,
+            r => logoffReason = r,
+            out var res2));
+        Assert.Equal(IntPtr.Zero, res2);
+        Assert.Equal(System.Windows.ReasonSessionEnding.Logoff, logoffReason);
+
+        System.Windows.ReasonSessionEnding? signExtendedLogoffReason = null;
+        var signExtendedLParam = unchecked((IntPtr)(long)0xFFFFFFFF80000000UL);
+        Assert.True(SessionEndMonitor.TryHandleWindowMessage(
+            WmEndSession,
+            new IntPtr(1),
+            signExtendedLParam,
+            r => signExtendedLogoffReason = r,
+            out _));
+        Assert.Equal(System.Windows.ReasonSessionEnding.Logoff, signExtendedLogoffReason);
+    }
+
     private sealed class ScriptedDesktopPositionProvider(
         Func<Dictionary<string, DesktopIconPos>, Dictionary<string, DesktopIconPos>> onCapture,
         Func<IReadOnlyDictionary<string, DesktopIconPos>, Dictionary<string, DesktopIconPos>, int, int> onApply)

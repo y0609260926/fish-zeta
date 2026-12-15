@@ -26,6 +26,7 @@ public partial class App : System.Windows.Application
     private SingleInstanceIpcService? _ipcService;
     private WatchdogHost? _watchdogHost;
     private StartupSplashHost? _startupSplash;
+    private SessionEndMonitor? _sessionEndMonitor;
     private FileLoggerProvider? _auxiliaryLoggerProvider;
     private ILogger<App>? _logger;
     private int _crashCleanupRan;
@@ -63,6 +64,7 @@ public partial class App : System.Windows.Application
                 _isWatchdogMode = true;
                 DetachConsoleIfNeeded(consoleAttached);
                 _auxiliaryLoggerProvider = new FileLoggerProvider();
+                _sessionEndMonitor = new SessionEndMonitor(OnSessionEndedMessage);
                 var watchdogLogger = _auxiliaryLoggerProvider.CreateLogger("Watchdog");
                 CrashRecoveryService.RunWatchdogLoop(
                     outcome.ParentPid,
@@ -82,6 +84,7 @@ public partial class App : System.Windows.Application
                 _isWatchdogMode = true;
                 DetachConsoleIfNeeded(consoleAttached);
                 _auxiliaryLoggerProvider = new FileLoggerProvider();
+                _sessionEndMonitor = new SessionEndMonitor(OnSessionEndedMessage);
                 var crashWarnLogger = _auxiliaryLoggerProvider.CreateLogger("CrashWarning");
                 CrashRecoveryService.RunCrashWarningWait(
                     outcome.ParentPid,
@@ -178,6 +181,7 @@ public partial class App : System.Windows.Application
         };
 
         LogMessages.LogStartingUp(_logger);
+        _sessionEndMonitor = new SessionEndMonitor(OnSessionEndedMessage);
         var pendingCrashReport = CrashWarningService.TryConsumePendingCrashReport();
         CrashWarningService.TryWriteActiveSession(Environment.ProcessId);
         _watchdogHost = WatchdogHost.TryStart(_logger);
@@ -486,36 +490,59 @@ public partial class App : System.Windows.Application
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
-        // Never block Windows shutdown/logoff; perform only fast, non-blocking local cleanup.
+        // Never block Windows shutdown/logoff during WM_QUERYENDSESSION.
+        // Defer destructive cleanup and icon release until WM_ENDSESSION confirms the session is actually ending,
+        // so cancelling shutdown leaves the app and watchdog fully intact.
         e.Cancel = false;
+        base.OnSessionEnding(e);
+    }
+
+    private void OnSessionEndedMessage(ReasonSessionEnding reason)
+    {
+        HandleConfirmedSessionEnding(reason);
+        if (_isWatchdogMode || Windows.Count == 0)
+            _ = Dispatcher.BeginInvoke(() => Shutdown(0));
+    }
+
+    private void HandleConfirmedSessionEnding(ReasonSessionEnding reason)
+    {
         Volatile.Write(ref _sessionEndingFlag, 1);
 
         if (_isWatchdogMode)
         {
             _auxiliaryLoggerProvider?.Flush();
-            base.OnSessionEnding(e);
             return;
         }
 
-        if (_logger is not null)
-            LogMessages.LogSessionEnding(_logger, e.ReasonSessionEnding);
+        if (Interlocked.Exchange(ref _sessionCleanupRan, 1) != 0)
+            return;
 
-        if (Interlocked.Exchange(ref _sessionCleanupRan, 1) == 0)
+        if (_logger is not null)
+            LogMessages.LogSessionEnding(_logger, reason);
+
+        try
         {
-            // Release watchdog first so it exits cleanly without running standalone recovery during OS shutdown.
-            CrashWarningService.TryClearActiveSession();
-            _watchdogHost?.SignalGracefulExit();
             _trayService?.PrepareForShutdown();
             _fenceManager?.PrepareForSessionEnding();
             _fenceManager?.SaveImmediate();
+        }
+        finally
+        {
+            CrashWarningService.TryClearActiveSession();
+            _watchdogHost?.SignalGracefulExit();
             _fileLoggerProvider?.Flush();
         }
-
-        base.OnSessionEnding(e);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        if (!_isWatchdogMode
+            && Volatile.Read(ref _crashCleanupRan) == 0
+            && (Volatile.Read(ref _sessionEndingFlag) != 0 || SessionEndMonitor.IsSystemShuttingDown()))
+        {
+            HandleConfirmedSessionEnding(ReasonSessionEnding.Shutdown);
+        }
+
         if (_logger is not null)
             LogMessages.LogShuttingDown(_logger);
 
@@ -524,6 +551,8 @@ public partial class App : System.Windows.Application
             CrashWarningService.TryClearActiveSession();
             _watchdogHost?.SignalGracefulExit();
         }
+        _sessionEndMonitor?.Dispose();
+        _sessionEndMonitor = null;
         ShellIconService.BindInstance(null);
         _startupSplash?.CloseImmediately();
         _startupSplash = null;
