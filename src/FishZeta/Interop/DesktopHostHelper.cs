@@ -197,6 +197,20 @@ public static unsafe class DesktopHostHelper
         SetImmersiveDarkMode(new HWND(rawHwnd), isLight);
     }
 
+    public static void SetWindowCloaked(Window window, bool cloaked)
+    {
+        var rawHwnd = new WindowInteropHelper(window).Handle;
+        if (rawHwnd == IntPtr.Zero)
+            return;
+
+        var value = cloaked ? 1 : 0;
+        PInvoke.DwmSetWindowAttribute(
+            new HWND(rawHwnd),
+            DWMWINDOWATTRIBUTE.DWMWA_CLOAK,
+            &value,
+            sizeof(int));
+    }
+
     public static void ApplyDragBackdrop(Window window, bool enableBlur, bool isDragging)
     {
         if (!enableBlur)

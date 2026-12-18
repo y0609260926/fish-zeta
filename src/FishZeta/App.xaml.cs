@@ -186,6 +186,14 @@ public partial class App : System.Windows.Application
         CrashWarningService.TryWriteActiveSession(Environment.ProcessId);
         _watchdogHost = WatchdogHost.TryStart(_logger);
         _trayService = _serviceProvider.GetRequiredService<TrayIconService>();
+        var splashReadySignaled = 0;
+        void SignalSplashReadyOnce()
+        {
+            if (Interlocked.Exchange(ref splashReadySignaled, 1) == 0)
+                _startupSplash?.SignalStartupReady();
+        }
+
+        _fenceManager.StartupFencesRevealed += SignalSplashReadyOnce;
         _fenceManager.Initialize();
 
         _ipcService = _serviceProvider.GetRequiredService<SingleInstanceIpcService>();
@@ -205,7 +213,8 @@ public partial class App : System.Windows.Application
             }
         });
 
-        _startupSplash?.SignalStartupReady();
+        if (!_fenceManager.IsStartupRevealPending)
+            SignalSplashReadyOnce();
         NotifyPendingCrashReportOnStartup(pendingCrashReport);
     }
 

@@ -15,7 +15,7 @@
     <AssemblyName>FishZeta</AssemblyName>
     <RootNamespace>FishZeta</RootNamespace>
     <Version>1.3.7</Version>
-    <AppBuildVersion>26A163</AppBuildVersion>
+    <AppBuildVersion>26A164</AppBuildVersion>
     <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>

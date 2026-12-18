@@ -55,6 +55,7 @@ public interface IShellIconService : IDisposable
     void InvalidateIcons();
     void InvalidateThumbnails();
     void InvalidateVirtualIcons();
+    void InvalidatePath(string path) { }
     void ClearAllCaches(bool clearDisk = false);
     void CompactCache(double percentage = 0.5);
     IconCacheStats GetStatistics();
@@ -380,6 +381,22 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
 
     public void InvalidateVirtualIcons()
         => CancelAndResetGroup(ref _virtualGroupCts);
+
+    public void InvalidatePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        if (SystemShellIcons.IsShellVirtualPath(path))
+        {
+            _cache.Remove(new IconCacheKey(0, false, path));
+            _cache.Remove(new IconCacheKey(0, true, path));
+            return;
+        }
+
+        _cache.Remove(new IconCacheKey(1, false, path));
+        _cache.Remove(new IconCacheKey(1, true, path));
+    }
 
     public void ClearAllCaches(bool clearDisk = false)
     {

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Windows.Interop;
 using CommunityToolkit.Mvvm.Messaging;
 using FishZeta.Messages;
@@ -19,12 +20,21 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
     private readonly ILogger<ShellChangeNotifyService> _logger;
     private readonly System.Threading.Timer _debounceTimer;
     private readonly List<string> _desktopDirs;
+    private readonly ConcurrentDictionary<string, byte> _pendingPaths = new(StringComparer.OrdinalIgnoreCase);
     private HwndMessageSink? _sink;
     private uint _globalRegId;
     private uint _desktopRegId;
     private int _pendingInvalidateAll;
     private int _pendingIncludeRecycleBin;
     private volatile bool _disposed;
+
+    internal enum ShellNotifyAction
+    {
+        Ignore,
+        InvalidateAll,
+        InvalidateRecycleBin,
+        InvalidatePath
+    }
 
     public ShellChangeNotifyService(
         IMessenger? messenger = null,
@@ -155,33 +165,62 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
         }
 
         var eventId = unchecked((uint)lEvent);
-        var isAssocChanged = (eventId & (uint)SHCNE_ID.SHCNE_ASSOCCHANGED) != 0;
-        var isImageUpdate = (eventId & (uint)SHCNE_ID.SHCNE_UPDATEIMAGE) != 0;
-        var isItemOrDelete = (eventId & (uint)(SHCNE_ID.SHCNE_UPDATEITEM | SHCNE_ID.SHCNE_DELETE | SHCNE_ID.SHCNE_RMDIR)) != 0;
-
-        if (!isAssocChanged && !isImageUpdate && !isItemOrDelete)
-            return;
-
-        var isDesktopFile = !string.IsNullOrEmpty(path) && DesktopPathHelper.IsDirectChildOfAny(path, _desktopDirs);
-        var isVirtualOrRecycleBin = string.IsNullOrEmpty(path)
-                                    || SystemShellIcons.IsShellVirtualPath(path)
-                                    || path.StartsWith("::", StringComparison.Ordinal);
-
-        if (!isAssocChanged && !isImageUpdate && !isDesktopFile && !isVirtualOrRecycleBin)
+        var action = ClassifyEvent(eventId, path, _desktopDirs);
+        if (action == ShellNotifyAction.Ignore)
             return;
 
         if (_logger.IsEnabled(LogLevel.Debug))
             LogMessages.LogShellChangeNotifyReceived(_logger, eventId, path);
 
-        if (isAssocChanged || isImageUpdate || isDesktopFile)
-            Interlocked.Exchange(ref _pendingInvalidateAll, 1);
-        else
-            Interlocked.Exchange(ref _pendingIncludeRecycleBin, 1);
+        switch (action)
+        {
+            case ShellNotifyAction.InvalidateAll:
+                Interlocked.Exchange(ref _pendingInvalidateAll, 1);
+                break;
+            case ShellNotifyAction.InvalidatePath:
+                if (!string.IsNullOrEmpty(path))
+                    _pendingPaths.TryAdd(path, 0);
+                break;
+            case ShellNotifyAction.InvalidateRecycleBin:
+                Interlocked.Exchange(ref _pendingIncludeRecycleBin, 1);
+                break;
+        }
 
         if (!_disposed)
         {
             try { _debounceTimer.Change(300, Timeout.Infinite); } catch { }
         }
+    }
+
+    internal static ShellNotifyAction ClassifyEvent(uint eventId, string path, IReadOnlyList<string> desktopDirs)
+    {
+        var isAssocChanged = (eventId & (uint)SHCNE_ID.SHCNE_ASSOCCHANGED) != 0;
+        var isImageUpdate = (eventId & (uint)SHCNE_ID.SHCNE_UPDATEIMAGE) != 0;
+        if (isAssocChanged || isImageUpdate)
+            return ShellNotifyAction.InvalidateAll;
+
+        var isItemUpdate = (eventId & (uint)SHCNE_ID.SHCNE_UPDATEITEM) != 0;
+        var isDelete = (eventId & (uint)(SHCNE_ID.SHCNE_DELETE | SHCNE_ID.SHCNE_RMDIR)) != 0;
+        if (!isItemUpdate && !isDelete)
+            return ShellNotifyAction.Ignore;
+
+        var isDesktopFile = !string.IsNullOrEmpty(path) && DesktopPathHelper.IsDirectChildOfAny(path, desktopDirs);
+        if (isDesktopFile)
+        {
+            // A deleted desktop item does not invalidate icons of other items; only the Recycle Bin icon may change.
+            // An updated desktop item only needs its own icon refreshed rather than clearing the global cache.
+            return isItemUpdate
+                ? ShellNotifyAction.InvalidatePath
+                : ShellNotifyAction.InvalidateRecycleBin;
+        }
+
+        var isVirtualOrRecycleBin = string.IsNullOrEmpty(path)
+                                    || SystemShellIcons.IsShellVirtualPath(path)
+                                    || path.StartsWith("::", StringComparison.Ordinal);
+
+        return isVirtualOrRecycleBin
+            ? ShellNotifyAction.InvalidateRecycleBin
+            : ShellNotifyAction.Ignore;
     }
 
     private void OnDebounceElapsed(object? state)
@@ -192,10 +231,28 @@ public sealed unsafe class ShellChangeNotifyService : IDisposable
         var invalidateAll = Interlocked.Exchange(ref _pendingInvalidateAll, 0) != 0;
         var includeRecycleBin = Interlocked.Exchange(ref _pendingIncludeRecycleBin, 0) != 0;
 
+        List<string>? changedPaths = null;
+        if (!_pendingPaths.IsEmpty)
+        {
+            changedPaths = [];
+            foreach (var key in _pendingPaths.Keys)
+            {
+                if (_pendingPaths.TryRemove(key, out _))
+                    changedPaths.Add(key);
+            }
+        }
+
         if (invalidateAll)
-            _messenger.Send(new ShellIconsChangedMessage(IncludeRecycleBin: false));
-        else if (includeRecycleBin)
-            _messenger.Send(new ShellIconsChangedMessage(IncludeRecycleBin: true));
+        {
+            _messenger.Send(new ShellIconsChangedMessage(OnlyRecycleBin: false));
+            return;
+        }
+
+        if (changedPaths is { Count: > 0 })
+            _messenger.Send(new ShellIconsChangedMessage(OnlyRecycleBin: false, ChangedPaths: changedPaths));
+
+        if (includeRecycleBin)
+            _messenger.Send(new ShellIconsChangedMessage(OnlyRecycleBin: true));
     }
 
     public void Dispose()

@@ -417,8 +417,26 @@ public partial class FenceWindow : Window
     private (int GridSnap, int EdgeSnap) QuerySnapSettings()
         => _getSnapSettings?.Invoke() ?? _messenger.Send(new GetSnapSettingsRequestMessage()).Response;
 
+    private bool _startCloaked;
+
+    internal void PrepareDeferredStartupReveal()
+    {
+        _startCloaked = true;
+    }
+
+    internal void CompleteDeferredStartupReveal()
+    {
+        if (!_startCloaked)
+            return;
+
+        _startCloaked = false;
+        DesktopHostHelper.SetWindowCloaked(this, false);
+    }
+
     private void Window_SourceInitialized(object? sender, EventArgs e)
     {
+        if (_startCloaked)
+            DesktopHostHelper.SetWindowCloaked(this, true);
         DesktopHostHelper.AttachToDesktopLayer(this);
         DesktopHostHelper.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
     }

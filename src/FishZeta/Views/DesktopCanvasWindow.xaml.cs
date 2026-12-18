@@ -256,6 +256,18 @@ public partial class DesktopCanvasWindow : Window
         }
     }
 
+    public void InvalidateItemIcons(IReadOnlySet<string> normalizedKeys)
+    {
+        if (normalizedKeys.Count == 0)
+            return;
+
+        foreach (var vm in _items)
+        {
+            if (normalizedKeys.Contains(vm.Item.NormalizedKey))
+                vm.Item.InvalidateIcon();
+        }
+    }
+
     private void Window_SourceInitialized(object? sender, EventArgs e)
     {
         DesktopHostHelper.AttachDesktopCanvas(this);

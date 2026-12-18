@@ -690,6 +690,101 @@ public sealed class PerformanceFixesTests
         }
     }
 
+    [Fact]
+    public void ShellChangeNotifyService_ClassifyEvent_DoesNotInvalidateAllOnDesktopCreateOrDelete()
+    {
+        const uint ShcneDelete = 0x00000004;
+        const uint ShcneRmdir = 0x00000010;
+        const uint ShcneUpdateItem = 0x00002000;
+        const uint ShcneUpdateImage = 0x00008000;
+        const uint ShcneAssocChanged = 0x08000000;
+
+        string[] desktopDirs = [@"C:\Users\Test\Desktop", @"C:\Users\Public\Desktop"];
+        var desktopFile = @"C:\Users\Test\Desktop\temp.txt";
+        var otherFile = @"D:\Data\other.txt";
+
+        Assert.Equal(
+            ShellChangeNotifyService.ShellNotifyAction.InvalidateRecycleBin,
+            ShellChangeNotifyService.ClassifyEvent(ShcneDelete, desktopFile, desktopDirs));
+        Assert.Equal(
+            ShellChangeNotifyService.ShellNotifyAction.InvalidateRecycleBin,
+            ShellChangeNotifyService.ClassifyEvent(ShcneRmdir, desktopFile, desktopDirs));
+        Assert.Equal(
+            ShellChangeNotifyService.ShellNotifyAction.InvalidatePath,
+            ShellChangeNotifyService.ClassifyEvent(ShcneUpdateItem, desktopFile, desktopDirs));
+        Assert.Equal(
+            ShellChangeNotifyService.ShellNotifyAction.InvalidateRecycleBin,
+            ShellChangeNotifyService.ClassifyEvent(ShcneUpdateItem, "::{645FF040-5081-101B-9F08-00AA002F954E}", desktopDirs));
+        Assert.Equal(
+            ShellChangeNotifyService.ShellNotifyAction.InvalidateAll,
+            ShellChangeNotifyService.ClassifyEvent(ShcneAssocChanged, string.Empty, desktopDirs));
+        Assert.Equal(
+            ShellChangeNotifyService.ShellNotifyAction.InvalidateAll,
+            ShellChangeNotifyService.ClassifyEvent(ShcneUpdateImage, string.Empty, desktopDirs));
+        Assert.Equal(
+            ShellChangeNotifyService.ShellNotifyAction.Ignore,
+            ShellChangeNotifyService.ClassifyEvent(ShcneUpdateItem, otherFile, desktopDirs));
+    }
+
+    [Fact]
+    public void FenceViewModel_InvalidateItemIconsByKeys_OnlyInvalidatesMatchingItems()
+    {
+        var model = new FenceModel
+        {
+            Title = "Test",
+            Kind = FenceKind.Virtual,
+            Items =
+            [
+                new FenceItemModel { Path = @"C:\Users\Test\Desktop\a.txt" },
+                new FenceItemModel { Path = @"C:\Users\Test\Desktop\b.txt" }
+            ]
+        };
+
+        var vm = new FenceViewModel(model, isLocked: false);
+        var invalidated = new List<string>();
+        foreach (var item in vm.Items)
+        {
+            item.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(FenceItemViewModel.Icon))
+                    invalidated.Add(item.FullPath);
+            };
+        }
+
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            DesktopCanvasService.NormalizeKey(@"C:\Users\Test\Desktop\a.txt")
+        };
+        vm.InvalidateItemIcons(keys);
+
+        Assert.Single(invalidated);
+        Assert.Equal(@"C:\Users\Test\Desktop\a.txt", invalidated[0]);
+    }
+
+    [Fact]
+    public async Task FenceManager_WaitAllWithTimeoutAsync_WaitsForAllTasksAndHandlesTimeoutOrFailure()
+    {
+        var tcs1 = new TaskCompletionSource();
+        var tcs2 = new TaskCompletionSource();
+        var waitTask = FenceManager.WaitAllWithTimeoutAsync([tcs1.Task, tcs2.Task], TimeSpan.FromSeconds(5));
+
+        tcs1.SetResult();
+        await Task.Delay(25);
+        Assert.False(waitTask.IsCompleted);
+
+        tcs2.SetResult();
+        await waitTask;
+        Assert.True(waitTask.IsCompletedSuccessfully);
+
+        // Slow task does not block forever past timeout
+        var slowTcs = new TaskCompletionSource();
+        await FenceManager.WaitAllWithTimeoutAsync([slowTcs.Task], TimeSpan.FromMilliseconds(40));
+
+        // Faulted task does not throw out of WaitAllWithTimeoutAsync
+        var faulted = Task.FromException(new InvalidOperationException("boom"));
+        await FenceManager.WaitAllWithTimeoutAsync([faulted], TimeSpan.FromSeconds(1));
+    }
+
     private static T? FindVisualDescendant<T>(DependencyObject root) where T : DependencyObject
     {
         var count = VisualTreeHelper.GetChildrenCount(root);

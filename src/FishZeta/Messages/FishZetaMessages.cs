@@ -18,7 +18,9 @@ public sealed record FenceMembershipChangedMessage;
 public sealed record FenceDeleteRequestedMessage(string FenceId);
 public sealed record FenceSettingsRequestedMessage(string FenceId);
 public sealed record ExplorerRestartedMessage;
-public sealed record ShellIconsChangedMessage(bool IncludeRecycleBin = true);
+public sealed record ShellIconsChangedMessage(
+    bool OnlyRecycleBin = false,
+    IReadOnlyList<string>? ChangedPaths = null);
 public sealed record ClearIconCacheRequestedMessage(bool ClearDisk = false);
 public sealed record TrayNotificationMessage(
     string Title,

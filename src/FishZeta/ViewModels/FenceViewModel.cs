@@ -1220,6 +1220,18 @@ public sealed partial class FenceViewModel : ObservableObject
         }
     }
 
+    public void InvalidateItemIcons(IReadOnlySet<string> normalizedKeys)
+    {
+        if (normalizedKeys.Count == 0)
+            return;
+
+        foreach (var item in Items)
+        {
+            if (normalizedKeys.Contains(item.NormalizedKey))
+                item.InvalidateIcon();
+        }
+    }
+
     public async Task RefreshItemsExistenceAsync(CancellationToken ct = default)
     {
         var snapshot = Items.Where(i => !i.IsShellVirtual).ToList();

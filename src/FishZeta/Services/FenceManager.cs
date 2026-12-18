@@ -88,6 +88,10 @@ public sealed class FenceManager :
     private bool _fencesVisible = true;
     private bool _hiddenByAppFocus;
     private bool _isPeekModeActive;
+    private bool _isStartupRevealPending;
+    private List<FenceWindow>? _startupCloakedWindows;
+    private List<Task>? _startupLoadTasks;
+    private static readonly TimeSpan StartupRevealTimeout = TimeSpan.FromSeconds(4);
     private UpdateStage _lastNotifiedUpdateStage = UpdateStage.Idle;
     private string _currentTopologySignature = "default";
     private bool _nativeDesktopHiddenByUs;
@@ -121,7 +125,10 @@ public sealed class FenceManager :
     public bool HasAvailableUpdate => _updateService?.HasAvailableUpdate == true;
     public string? AvailableUpdateVersion => _updateService?.CurrentState.LatestManifest?.DisplayVersionWithBuild;
 
+    public bool IsStartupRevealPending => _isStartupRevealPending;
+
     public event Action? StateUpdated;
+    public event Action? StartupFencesRevealed;
 
     public FenceManager(
         ConfigService configService,
@@ -222,15 +229,31 @@ public sealed class FenceManager :
             if (_disposed)
                 return;
 
-            if (message.IncludeRecycleBin)
+            if (message.ChangedPaths is { Count: > 0 } changedPaths)
+            {
+                var keys = new HashSet<string>(changedPaths.Count, StringComparer.OrdinalIgnoreCase);
+                foreach (var p in changedPaths)
+                {
+                    _iconService.InvalidatePath(p);
+                    keys.Add(DesktopCanvasService.NormalizeKey(p));
+                }
+
+                foreach (var w in _windows)
+                    w.ViewModel.InvalidateItemIcons(keys);
+
+                _desktopCanvas?.InvalidateItemIcons(keys);
+                return;
+            }
+
+            if (message.OnlyRecycleBin)
                 _iconService.InvalidateVirtualIcons();
             else
                 _iconService.InvalidateIcons();
 
             foreach (var w in _windows)
-                w.ViewModel.InvalidateItemIcons(onlyRecycleBin: message.IncludeRecycleBin);
+                w.ViewModel.InvalidateItemIcons(onlyRecycleBin: message.OnlyRecycleBin);
 
-            _desktopCanvas?.InvalidateItemIcons(onlyRecycleBin: message.IncludeRecycleBin);
+            _desktopCanvas?.InvalidateItemIcons(onlyRecycleBin: message.OnlyRecycleBin);
         });
     }
 
@@ -439,6 +462,9 @@ public sealed class FenceManager :
 
         ClampAllFencesToVisibleMonitors();
         ApplyDesktopTakeoverMode(syncIcons: false);
+        _isStartupRevealPending = true;
+        _startupCloakedWindows = [];
+        _startupLoadTasks = [];
         RebuildAllFenceWindows(refreshCanvas: false);
 
         _doubleClickHook.Enabled = Config.DoubleClickDesktopToHide;
@@ -483,6 +509,7 @@ public sealed class FenceManager :
 
         LogMessages.LogManagerInitialized(_logger, Config.Fences.Count, Config.TakeOverDesktopIcons, Config.HideFencedNativeIcons);
         LogMessages.LogOperationTiming(_logger, "FenceManager.Initialize", sw.Elapsed.TotalMilliseconds);
+        BeginStartupFencesReveal();
         StateUpdated?.Invoke();
 
         if (_updateService is not null)
@@ -492,6 +519,139 @@ public sealed class FenceManager :
             RunDelayedStartupUpdateCheckAsync(_updateCheckCts.Token)
                 .SafeFireAndForget(_logger, "StartupUpdateCheck");
         }
+    }
+
+    private void BeginStartupFencesReveal()
+    {
+        var cloakedWindows = _startupCloakedWindows;
+        var loadTasks = _startupLoadTasks;
+        _startupCloakedWindows = null;
+        _startupLoadTasks = null;
+
+        if (cloakedWindows is null || cloakedWindows.Count == 0)
+        {
+            _isStartupRevealPending = false;
+            StartupFencesRevealed?.Invoke();
+            return;
+        }
+
+        var waitTasks = new List<Task>(cloakedWindows.Count + (loadTasks?.Count ?? 0));
+        foreach (var win in cloakedWindows)
+        {
+            if (!win.IsLoaded)
+                waitTasks.Add(WaitForWindowLoadedAsync(win));
+        }
+
+        if (loadTasks is not null)
+            waitTasks.AddRange(loadTasks);
+
+        RevealStartupFencesAsync(cloakedWindows, waitTasks, _updateCheckCts.Token)
+            .SafeFireAndForget(_logger, "RevealStartupFences");
+    }
+
+    private static Task WaitForWindowLoadedAsync(Window window)
+    {
+        if (window.IsLoaded)
+            return Task.CompletedTask;
+
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        RoutedEventHandler? onLoaded = null;
+        EventHandler? onClosed = null;
+
+        void Complete()
+        {
+            if (onLoaded is not null)
+                window.Loaded -= onLoaded;
+            if (onClosed is not null)
+                window.Closed -= onClosed;
+            tcs.TrySetResult();
+        }
+
+        onLoaded = (_, _) => Complete();
+        onClosed = (_, _) => Complete();
+        window.Loaded += onLoaded;
+        window.Closed += onClosed;
+
+        if (window.IsLoaded)
+            Complete();
+
+        return tcs.Task;
+    }
+
+    internal static async Task WaitAllWithTimeoutAsync(
+        IReadOnlyCollection<Task> tasks,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default)
+    {
+        if (tasks.Count == 0)
+            return;
+
+        var allTask = Task.WhenAll(tasks);
+        try
+        {
+            await allTask.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            // Reveal windows even if a slow portal/network share has not finished loading
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // Individual load task failures must not prevent revealing fences
+        }
+    }
+
+    private async Task RevealStartupFencesAsync(
+        List<FenceWindow> cloakedWindows,
+        List<Task> waitTasks,
+        CancellationToken cancellationToken)
+    {
+        if (waitTasks.Count > 0)
+            await WaitAllWithTimeoutAsync(waitTasks, StartupRevealTimeout, cancellationToken).ConfigureAwait(false);
+
+        if (_disposed || cancellationToken.IsCancellationRequested)
+            return;
+
+        // Wait for WPF Loaded callbacks (backdrop, clip, tab indicator, edge dock) and initial render pass to finish
+        await _dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded, cancellationToken);
+        await _dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render, cancellationToken);
+
+        await _dispatcher.InvokeAsync(() =>
+        {
+            if (_disposed)
+                return;
+
+            _isStartupRevealPending = false;
+            var showAny = _fencesVisible && !_hiddenByAppFocus;
+            foreach (var win in cloakedWindows)
+            {
+                if (!_windows.Contains(win))
+                {
+                    win.CompleteDeferredStartupReveal();
+                    continue;
+                }
+
+                var shouldShow = showAny && win.ViewModel.PageIndex == Config.ActivePageIndex;
+                if (shouldShow)
+                {
+                    win.Visibility = Visibility.Visible;
+                    DesktopHostHelper.SendToFenceLayer(new WindowInteropHelper(win).Handle);
+                    win.CompleteDeferredStartupReveal();
+                }
+                else
+                {
+                    win.Visibility = Visibility.Collapsed;
+                    win.CompleteDeferredStartupReveal();
+                }
+            }
+
+            ApplyPageAndVisibilityToWindows();
+            StartupFencesRevealed?.Invoke();
+        }, DispatcherPriority.Normal, cancellationToken);
     }
 
     private void OnUpdateStateChanged(UpdateStateSnapshot snapshot)
@@ -1145,6 +1305,9 @@ public sealed class FenceManager :
 
     private void ApplyPageAndVisibilityToWindows()
     {
+        if (_isStartupRevealPending)
+            return;
+
         var showAny = _fencesVisible && !_hiddenByAppFocus;
         foreach (var win in _windows)
         {
@@ -1268,7 +1431,12 @@ public sealed class FenceManager :
         {
             var touchedIds = result.AddedItems.Select(a => a.Fence.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var win in _windows.Where(w => touchedIds.Contains(w.ViewModel.Id)))
-                win.ViewModel.ReloadItemsAsync().SafeFireAndForget(_logger, $"OrganizeReload({win.ViewModel.Title})");
+            {
+                var reloadTask = win.ViewModel.ReloadItemsAsync();
+                reloadTask.SafeFireAndForget(_logger, $"OrganizeReload({win.ViewModel.Title})");
+                if (_isStartupRevealPending && win.ViewModel.PageIndex == Config.ActivePageIndex)
+                    _startupLoadTasks?.Add(reloadTask);
+            }
 
             _desktopCanvas?.RefreshIcons();
             SyncNativeIconsAndSave();
@@ -1565,11 +1733,24 @@ public sealed class FenceManager :
         if (model.Kind == FenceKind.FolderPortal && !string.IsNullOrWhiteSpace(model.PortalPath))
             WatchPortal(vm);
 
-        if (_fencesVisible && !_hiddenByAppFocus && model.PageIndex == Config.ActivePageIndex)
+        var shouldShow = _fencesVisible && !_hiddenByAppFocus && model.PageIndex == Config.ActivePageIndex;
+        if (shouldShow)
+        {
+            if (_isStartupRevealPending)
+            {
+                window.PrepareDeferredStartupReveal();
+                _startupCloakedWindows?.Add(window);
+            }
             window.Show();
+        }
 
         if (asyncLoad)
-            vm.ReloadItemsAsync().SafeFireAndForget(_logger, $"InitialAsyncLoad({model.Title})");
+        {
+            var loadTask = vm.ReloadItemsAsync();
+            loadTask.SafeFireAndForget(_logger, $"InitialAsyncLoad({model.Title})");
+            if (shouldShow && _isStartupRevealPending)
+                _startupLoadTasks?.Add(loadTask);
+        }
 
         return window;
     }

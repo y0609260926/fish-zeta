@@ -356,6 +356,10 @@ public sealed partial class FenceItemViewModel : ObservableObject
             if (!_iconLoaded)
             {
                 _iconLoaded = true;
+                ImageSource? preservedIcon = null;
+                if (_iconRef is not null && _iconRef.TryGetTarget(out var existingIcon))
+                    preservedIcon = existingIcon;
+
                 var preferJumbo = _preferJumbo;
                 var dispatcher = System.Windows.Application.Current?.Dispatcher;
 
@@ -389,7 +393,13 @@ public sealed partial class FenceItemViewModel : ObservableObject
                 }
                 else
                 {
-                    if (!_isShellVirtual
+                    if (preservedIcon is not null)
+                    {
+                        // Keep the previously rendered icon visible until the refreshed icon arrives (prevents blank flicker)
+                        currentIcon = preservedIcon;
+                        SetIconRef(preservedIcon);
+                    }
+                    else if (!_isShellVirtual
                         && ShellIconService.TryGetCachedFallbackIcon(FullPath, _isDirectory, preferJumbo, out var fallbackIcon)
                         && fallbackIcon is not null)
                     {
@@ -588,8 +598,6 @@ public sealed partial class FenceItemViewModel : ObservableObject
     {
         _iconLoaded = false;
         _hasThumbnail = false;
-        _hasAssignedIcon = false;
-        _iconRef = null;
         _lastWriteTimeUtc = null;
         _shortcutResolved = false;
         _shortcutResolving = false;
