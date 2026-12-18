@@ -64,7 +64,7 @@ public partial class App : System.Windows.Application
                 _isWatchdogMode = true;
                 DetachConsoleIfNeeded(consoleAttached);
                 _auxiliaryLoggerProvider = new FileLoggerProvider();
-                _sessionEndMonitor = new SessionEndMonitor(OnSessionEndedMessage);
+                _sessionEndMonitor = new SessionEndMonitor(OnSessionEndedMessage, HandleSessionEndingQuery, HandleSessionEndCancelled);
                 var watchdogLogger = _auxiliaryLoggerProvider.CreateLogger("Watchdog");
                 CrashRecoveryService.RunWatchdogLoop(
                     outcome.ParentPid,
@@ -84,7 +84,7 @@ public partial class App : System.Windows.Application
                 _isWatchdogMode = true;
                 DetachConsoleIfNeeded(consoleAttached);
                 _auxiliaryLoggerProvider = new FileLoggerProvider();
-                _sessionEndMonitor = new SessionEndMonitor(OnSessionEndedMessage);
+                _sessionEndMonitor = new SessionEndMonitor(OnSessionEndedMessage, HandleSessionEndingQuery, HandleSessionEndCancelled);
                 var crashWarnLogger = _auxiliaryLoggerProvider.CreateLogger("CrashWarning");
                 CrashRecoveryService.RunCrashWarningWait(
                     outcome.ParentPid,
@@ -181,7 +181,7 @@ public partial class App : System.Windows.Application
         };
 
         LogMessages.LogStartingUp(_logger);
-        _sessionEndMonitor = new SessionEndMonitor(OnSessionEndedMessage);
+        _sessionEndMonitor = new SessionEndMonitor(OnSessionEndedMessage, HandleSessionEndingQuery, HandleSessionEndCancelled);
         var pendingCrashReport = CrashWarningService.TryConsumePendingCrashReport();
         CrashWarningService.TryWriteActiveSession(Environment.ProcessId);
         _watchdogHost = WatchdogHost.TryStart(_logger);
@@ -490,11 +490,63 @@ public partial class App : System.Windows.Application
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
-        // Never block Windows shutdown/logoff during WM_QUERYENDSESSION.
-        // Defer destructive cleanup and icon release until WM_ENDSESSION confirms the session is actually ending,
-        // so cancelling shutdown leaves the app and watchdog fully intact.
+        // Never block Windows shutdown/logoff. Run fast, reversible icon release during WM_QUERYENDSESSION
+        // because Windows can terminate the process before WM_ENDSESSION or OnExit finishes (and SM_SHUTTINGDOWN
+        // is not always set yet). If shutdown is cancelled (WM_ENDSESSION wParam == 0), HandleSessionEndCancelled rolls back.
         e.Cancel = false;
+        HandleSessionEndingQuery(e.ReasonSessionEnding);
         base.OnSessionEnding(e);
+    }
+
+    private void HandleSessionEndingQuery(ReasonSessionEnding reason)
+    {
+        Volatile.Write(ref _sessionEndingFlag, 1);
+
+        if (_isWatchdogMode)
+            return;
+
+        if (Interlocked.Exchange(ref _sessionCleanupRan, 1) != 0)
+            return;
+
+        _watchdogHost?.SetRestartSuppressed(true);
+        if (_logger is not null)
+            LogMessages.LogSessionEnding(_logger, reason);
+
+        CrashWarningService.TryClearActiveSession();
+
+        // Isolate each step so a UI window close error (e.g. TrayFlyoutWindow during shutdown)
+        // can never skip restoring desktop icon attributes or persisting config.json.
+        try
+        {
+            _fenceManager?.PrepareForSessionEnding();
+        }
+        catch (Exception ex)
+        {
+            if (_logger is not null)
+                LogMessages.LogSessionEndingStepFailed(_logger, ex, nameof(FenceManager.PrepareForSessionEnding));
+        }
+
+        try
+        {
+            _fenceManager?.SaveImmediate();
+        }
+        catch (Exception ex)
+        {
+            if (_logger is not null)
+                LogMessages.LogSessionEndingStepFailed(_logger, ex, nameof(FenceManager.SaveImmediate));
+        }
+
+        try
+        {
+            _trayService?.PrepareForShutdown();
+        }
+        catch (Exception ex)
+        {
+            if (_logger is not null)
+                LogMessages.LogSessionEndingStepFailed(_logger, ex, nameof(TrayIconService.PrepareForShutdown));
+        }
+
+        _fileLoggerProvider?.Flush(timeoutMs: 500);
     }
 
     private void OnSessionEndedMessage(ReasonSessionEnding reason)
@@ -506,31 +558,47 @@ public partial class App : System.Windows.Application
 
     private void HandleConfirmedSessionEnding(ReasonSessionEnding reason)
     {
-        Volatile.Write(ref _sessionEndingFlag, 1);
+        HandleSessionEndingQuery(reason);
 
         if (_isWatchdogMode)
         {
-            _auxiliaryLoggerProvider?.Flush();
+            _auxiliaryLoggerProvider?.Flush(timeoutMs: 500);
             return;
         }
 
-        if (Interlocked.Exchange(ref _sessionCleanupRan, 1) != 0)
+        _watchdogHost?.SignalGracefulExit();
+        _fileLoggerProvider?.Flush(timeoutMs: 500);
+    }
+
+    private void HandleSessionEndCancelled()
+    {
+        if (_isWatchdogMode)
+        {
+            Volatile.Write(ref _sessionEndingFlag, 0);
+            return;
+        }
+
+        if (Dispatcher.HasShutdownStarted)
             return;
 
-        if (_logger is not null)
-            LogMessages.LogSessionEnding(_logger, reason);
+        if (Interlocked.Exchange(ref _sessionCleanupRan, 0) == 0)
+        {
+            Volatile.Write(ref _sessionEndingFlag, 0);
+            return;
+        }
+
+        Volatile.Write(ref _sessionEndingFlag, 0);
+        CrashWarningService.TryWriteActiveSession(Environment.ProcessId);
+        _watchdogHost?.SetRestartSuppressed(false);
 
         try
         {
-            _trayService?.PrepareForShutdown();
-            _fenceManager?.PrepareForSessionEnding();
-            _fenceManager?.SaveImmediate();
+            _fenceManager?.CancelSessionEnding();
         }
-        finally
+        catch (Exception ex)
         {
-            CrashWarningService.TryClearActiveSession();
-            _watchdogHost?.SignalGracefulExit();
-            _fileLoggerProvider?.Flush();
+            if (_logger is not null)
+                LogMessages.LogSessionEndingStepFailed(_logger, ex, nameof(FenceManager.CancelSessionEnding));
         }
     }
 

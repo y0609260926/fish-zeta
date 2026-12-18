@@ -16,13 +16,20 @@ internal sealed class SessionEndMonitor : IDisposable
     private const int WsPopup = unchecked((int)0x80000000);
     private const ulong EndSessionLogoffMask = 0x80000000UL;
 
+    private readonly Action<ReasonSessionEnding>? _onQueryEndSession;
     private readonly Action<ReasonSessionEnding> _onSessionEnded;
+    private readonly Action? _onSessionEndCancelled;
     private HwndSource? _hwndSource;
     private bool _disposed;
 
-    public SessionEndMonitor(Action<ReasonSessionEnding> onSessionEnded)
+    public SessionEndMonitor(
+        Action<ReasonSessionEnding> onSessionEnded,
+        Action<ReasonSessionEnding>? onQueryEndSession = null,
+        Action? onSessionEndCancelled = null)
     {
         _onSessionEnded = onSessionEnded ?? throw new ArgumentNullException(nameof(onSessionEnded));
+        _onQueryEndSession = onQueryEndSession;
+        _onSessionEndCancelled = onSessionEndCancelled;
 
         var parameters = new HwndSourceParameters("FishZeta.SessionEndMonitor")
         {
@@ -47,11 +54,16 @@ internal sealed class SessionEndMonitor : IDisposable
         IntPtr wParam,
         IntPtr lParam,
         Action<ReasonSessionEnding> onSessionEnded,
-        out IntPtr result)
+        out IntPtr result,
+        Action<ReasonSessionEnding>? onQueryEndSession = null,
+        Action? onSessionEndCancelled = null)
     {
         if ((uint)msg == PInvoke.WM_QUERYENDSESSION)
         {
-            // Never block or delay Windows shutdown/logoff; defer state changes until WM_ENDSESSION confirms.
+            // Perform fast, reversible release before returning TRUE so Windows cannot terminate us
+            // between WM_QUERYENDSESSION and WM_ENDSESSION with icons still hidden.
+            var reason = ParseReason(lParam);
+            onQueryEndSession?.Invoke(reason);
             result = new IntPtr(1);
             return true;
         }
@@ -59,12 +71,9 @@ internal sealed class SessionEndMonitor : IDisposable
         if ((uint)msg == PInvoke.WM_ENDSESSION)
         {
             if (wParam != IntPtr.Zero)
-            {
-                var reason = (unchecked((ulong)lParam.ToInt64()) & EndSessionLogoffMask) != 0
-                    ? ReasonSessionEnding.Logoff
-                    : ReasonSessionEnding.Shutdown;
-                onSessionEnded(reason);
-            }
+                onSessionEnded(ParseReason(lParam));
+            else
+                onSessionEndCancelled?.Invoke();
 
             result = IntPtr.Zero;
             return true;
@@ -74,9 +83,21 @@ internal sealed class SessionEndMonitor : IDisposable
         return false;
     }
 
+    private static ReasonSessionEnding ParseReason(IntPtr lParam)
+        => (unchecked((ulong)lParam.ToInt64()) & EndSessionLogoffMask) != 0
+            ? ReasonSessionEnding.Logoff
+            : ReasonSessionEnding.Shutdown;
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (TryHandleWindowMessage(msg, wParam, lParam, _onSessionEnded, out var result))
+        if (TryHandleWindowMessage(
+            msg,
+            wParam,
+            lParam,
+            _onSessionEnded,
+            out var result,
+            _onQueryEndSession,
+            _onSessionEndCancelled))
         {
             handled = true;
             return result;

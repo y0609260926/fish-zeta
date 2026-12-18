@@ -781,11 +781,20 @@ public sealed class FenceManager :
         _isSessionEnding = true;
         _nativeIconController.CancelPendingPositionRestore();
 
-        // Release parked desktop icons directly on confirmed OS shutdown/logoff without blocking on
+        // Release parked desktop icons directly on OS shutdown/logoff without blocking on
         // Explorer shell notifications or COM position polling. NativeIconPositions are preserved
-        // for existing files so later normal exits can still restore original coordinates.
+        // for existing files so later normal exits (or cancelled shutdown rollback) keep original coordinates.
         RestoreNativeDesktopIfHiddenByUs(waitForPositionRestore: false, notifyShell: false);
         StartupService.ClearOneTimeRestore(_logger);
+    }
+
+    public void CancelSessionEnding()
+    {
+        if (!_isSessionEnding || _disposed)
+            return;
+
+        _isSessionEnding = false;
+        ApplyDesktopTakeoverMode(syncIcons: true);
     }
 
     public void RestoreNativeDesktopIfHiddenByUs(bool waitForPositionRestore = false, bool notifyShell = true)

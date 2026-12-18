@@ -1041,40 +1041,52 @@ public sealed class NativeDesktopIconControllerTests
     }
 
     [Fact]
-    public void SessionEndMonitor_QueryEndSessionAndCancelledEndSession_DoNotTriggerCleanup()
+    public void SessionEndMonitor_QueryEndSessionAndCancelledEndSession_InvokeExpectedCallbacks()
     {
         const int WmQueryEndSession = 0x0011;
         const int WmEndSession = 0x0016;
         const int WmNull = 0x0000;
 
-        var triggered = 0;
+        System.Windows.ReasonSessionEnding? queriedReason = null;
+        var cancelled = 0;
+        var ended = 0;
 
         Assert.True(SessionEndMonitor.TryHandleWindowMessage(
             WmQueryEndSession,
             IntPtr.Zero,
             IntPtr.Zero,
-            _ => triggered++,
-            out var queryResult));
+            _ => ended++,
+            out var queryResult,
+            onQueryEndSession: r => queriedReason = r,
+            onSessionEndCancelled: () => cancelled++));
         Assert.Equal(new IntPtr(1), queryResult);
-        Assert.Equal(0, triggered);
+        Assert.Equal(System.Windows.ReasonSessionEnding.Shutdown, queriedReason);
+        Assert.Equal(0, cancelled);
+        Assert.Equal(0, ended);
 
         // wParam == 0 indicates shutdown was cancelled by user or another app
         Assert.True(SessionEndMonitor.TryHandleWindowMessage(
             WmEndSession,
             IntPtr.Zero,
             IntPtr.Zero,
-            _ => triggered++,
-            out var cancelResult));
+            _ => ended++,
+            out var cancelResult,
+            onQueryEndSession: _ => Assert.Fail("Unexpected query callback"),
+            onSessionEndCancelled: () => cancelled++));
         Assert.Equal(IntPtr.Zero, cancelResult);
-        Assert.Equal(0, triggered);
+        Assert.Equal(1, cancelled);
+        Assert.Equal(0, ended);
 
         Assert.False(SessionEndMonitor.TryHandleWindowMessage(
             WmNull,
             IntPtr.Zero,
             IntPtr.Zero,
-            _ => triggered++,
-            out _));
-        Assert.Equal(0, triggered);
+            _ => ended++,
+            out _,
+            onQueryEndSession: _ => Assert.Fail("Unexpected query callback"),
+            onSessionEndCancelled: () => cancelled++));
+        Assert.Equal(1, cancelled);
+        Assert.Equal(0, ended);
     }
 
     [Fact]

@@ -226,4 +226,7 @@ internal static partial class LogMessages
 
     [LoggerMessage(EventId = 1073, Level = LogLevel.Warning, Message = "Watchdog process (PID={WatchdogPid}) exited prematurely; attempting restart {Attempt}/{MaxAttempts}.")]
     public static partial void LogWatchdogExitedPrematurely(ILogger logger, int watchdogPid, int attempt, int maxAttempts);
+
+    [LoggerMessage(EventId = 1074, Level = LogLevel.Error, Message = "Session-ending step '{Step}' failed.")]
+    public static partial void LogSessionEndingStepFailed(ILogger logger, Exception ex, string step);
 }

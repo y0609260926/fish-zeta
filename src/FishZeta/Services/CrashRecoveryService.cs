@@ -17,6 +17,7 @@ public sealed class WatchdogHost : IDisposable
     private readonly ILogger _logger;
     private Process? _watchdogProcess;
     private int _restartCount;
+    private int _restartSuppressed;
     private int _signaled;
     private int _disposed;
 
@@ -111,9 +112,24 @@ public sealed class WatchdogHost : IDisposable
         }
     }
 
+    public void SetRestartSuppressed(bool suppressed)
+    {
+        Interlocked.Exchange(ref _restartSuppressed, suppressed ? 1 : 0);
+        if (!suppressed
+            && Volatile.Read(ref _signaled) == 0
+            && Volatile.Read(ref _disposed) == 0
+            && !IsAlive)
+        {
+            ScheduleWatchdogRestart(delayMs: 0);
+        }
+    }
+
     private void OnWatchdogProcessExited(object? sender, EventArgs e)
     {
-        if (Volatile.Read(ref _signaled) != 0 || Volatile.Read(ref _disposed) != 0)
+        if (Volatile.Read(ref _signaled) != 0
+            || Volatile.Read(ref _disposed) != 0
+            || Volatile.Read(ref _restartSuppressed) != 0
+            || SessionEndMonitor.IsSystemShuttingDown())
             return;
 
         var exitedProcess = sender as Process;
@@ -123,7 +139,10 @@ public sealed class WatchdogHost : IDisposable
         int attempt;
         lock (_sync)
         {
-            if (Volatile.Read(ref _signaled) != 0 || Volatile.Read(ref _disposed) != 0)
+            if (Volatile.Read(ref _signaled) != 0
+                || Volatile.Read(ref _disposed) != 0
+                || Volatile.Read(ref _restartSuppressed) != 0
+                || SessionEndMonitor.IsSystemShuttingDown())
                 return;
 
             if (!ReferenceEquals(_watchdogProcess, exitedProcess))
@@ -137,14 +156,21 @@ public sealed class WatchdogHost : IDisposable
         }
 
         LogMessages.LogWatchdogExitedPrematurely(_logger, exitedPid, attempt, MaxAutoRestarts);
+        ScheduleWatchdogRestart(Math.Min(500 * attempt, 3000));
+    }
 
-        var delayMs = Math.Min(500 * attempt, 3000);
+    private void ScheduleWatchdogRestart(int delayMs)
+    {
         _ = Task.Run(async () =>
         {
             try
             {
-                await Task.Delay(delayMs).ConfigureAwait(false);
-                if (Volatile.Read(ref _signaled) != 0 || Volatile.Read(ref _disposed) != 0)
+                if (delayMs > 0)
+                    await Task.Delay(delayMs).ConfigureAwait(false);
+                if (Volatile.Read(ref _signaled) != 0
+                    || Volatile.Read(ref _disposed) != 0
+                    || Volatile.Read(ref _restartSuppressed) != 0
+                    || SessionEndMonitor.IsSystemShuttingDown())
                     return;
 
                 var restarted = StartWatchdogProcess(_exePath, _eventName);
@@ -154,8 +180,12 @@ public sealed class WatchdogHost : IDisposable
                 Process? previous;
                 lock (_sync)
                 {
-                    if (Volatile.Read(ref _signaled) != 0 || Volatile.Read(ref _disposed) != 0)
+                    if (Volatile.Read(ref _signaled) != 0
+                        || Volatile.Read(ref _disposed) != 0
+                        || Volatile.Read(ref _restartSuppressed) != 0
+                        || SessionEndMonitor.IsSystemShuttingDown())
                     {
+                        try { restarted.Kill(); } catch { }
                         try { restarted.Dispose(); } catch { }
                         return;
                     }
