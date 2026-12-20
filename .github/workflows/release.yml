@@ -7,90 +7,210 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Display version (e.g. 1.0.4)'
+        description: 'Display version (Major.Minor.Patch, e.g. 1.3.9)'
         required: true
         type: string
       build_version:
-        description: 'Optional Apple-style build version (e.g. 26A105). Leave blank to auto-generate.'
+        description: 'Optional Apple-style build version (e.g. 26A166). Leave blank to reuse FishZeta.csproj AppBuildVersion when version matches, or auto-generate.'
         required: false
         type: string
+      mark_as_latest:
+        description: 'Mark GitHub Release as latest (set false for older-branch hotfixes)'
+        required: false
+        default: true
+        type: boolean
 
-permissions:
-  contents: write
+permissions: {}
+
+concurrency:
+  group: release-fishzeta
+  cancel-in-progress: false
 
 jobs:
-  build-and-release:
+  build-and-test:
     runs-on: windows-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      build_version: ${{ steps.meta.outputs.build_version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      mark_as_latest: ${{ steps.meta.outputs.mark_as_latest }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Determine release version, notes, and NuGet cache key
+      - name: Validate and determine release metadata, notes, and NuGet cache key
         id: meta
         env:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_BUILD_VERSION: ${{ inputs.build_version }}
+          INPUT_MARK_AS_LATEST: ${{ inputs.mark_as_latest }}
           GITHUB_EVENT: ${{ github.event_name }}
           GITHUB_REF_NAME_VAL: ${{ github.ref_name }}
+          GITHUB_SHA_VAL: ${{ github.sha }}
           GITHUB_RUN_NUM: ${{ github.run_number }}
         shell: pwsh
         run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+
+          function Get-CsprojProp([xml]$Xml, [string]$Name) {
+            foreach ($pg in $Xml.Project.PropertyGroup) {
+              $prop = $pg.PSObject.Properties[$Name]
+              if ($null -ne $prop -and $null -ne $prop.Value) {
+                $val = [string]$prop.Value
+                if (-not [string]::IsNullOrWhiteSpace($val)) {
+                  return $val.Trim()
+                }
+              }
+            }
+            return ""
+          }
+
+          $buildPattern = '^(\d+)([A-Za-z]+)(\d+)([A-Za-z]?)$'
+          $verPattern = '^\d+\.\d+\.\d+$'
+          $explicitBuildVer = ""
+
           if ($env:GITHUB_EVENT -eq "workflow_dispatch") {
             $ver = "$($env:INPUT_VERSION)".Trim().TrimStart('v', 'V')
-            $buildVer = "$($env:INPUT_BUILD_VERSION)".Trim()
-            $tag = if (-not [string]::IsNullOrWhiteSpace($buildVer)) { "v$ver-$buildVer" } else { "v$ver" }
-          } else {
-            $tag = "$($env:GITHUB_REF_NAME_VAL)"
-            if ($tag -match '^v(\d+\.\d+\.\d+)-(\d+[A-Za-z]+\d+[A-Za-z]?)$') {
-              $ver = $Matches[1]
-              $buildVer = $Matches[2]
+            if ($ver -notmatch $verPattern) {
+              throw "Invalid version input '$($env:INPUT_VERSION)'. Expected Major.Minor.Patch (e.g. 1.3.9)."
+            }
+
+            $rawBuild = "$($env:INPUT_BUILD_VERSION)".Trim()
+            if (-not [string]::IsNullOrWhiteSpace($rawBuild)) {
+              if ($rawBuild -notmatch $buildPattern) {
+                throw "Invalid build_version input '$rawBuild'. Expected Apple firmware format (e.g. 26A166 or 26A166a)."
+              }
+              $explicitBuildVer = "$($Matches[1])$($Matches[2].ToUpperInvariant())$($Matches[3])$($Matches[4].ToLowerInvariant())"
+              $buildVer = $explicitBuildVer
             } else {
-              $ver = $tag.TrimStart('v', 'V')
               $buildVer = ""
             }
+
+            $markAsLatest = if ("$($env:INPUT_MARK_AS_LATEST)".Trim().ToLowerInvariant() -eq "false") { "false" } else { "true" }
+          } else {
+            $tag = "$($env:GITHUB_REF_NAME_VAL)".Trim()
+            if ($tag -match '^v(\d+\.\d+\.\d+)-(\d+)([A-Za-z]+)(\d+)([A-Za-z]?)$') {
+              $ver = $Matches[1]
+              $buildVer = "$($Matches[2])$($Matches[3].ToUpperInvariant())$($Matches[4])$($Matches[5].ToLowerInvariant())"
+            } elseif ($tag -match '^v(\d+\.\d+\.\d+)$') {
+              $ver = $Matches[1]
+              $buildVer = ""
+            } else {
+              throw "Unsupported release tag format '$tag'. Expected vMajor.Minor.Patch or vMajor.Minor.Patch-<BuildVersion>."
+            }
+            $markAsLatest = "true"
           }
 
           if ([string]::IsNullOrWhiteSpace($buildVer)) {
-            [xml]$csprojXml = Get-Content -Path "src/FishZeta/FishZeta.csproj" -Raw -Encoding UTF8
-            $csprojBuild = ($csprojXml.Project.PropertyGroup | ForEach-Object { $_.AppBuildVersion } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
-            if (-not [string]::IsNullOrWhiteSpace($csprojBuild)) {
-              $buildVer = $csprojBuild.Trim()
+            [xml]$csprojXml = Get-Content -LiteralPath "src/FishZeta/FishZeta.csproj" -Raw -Encoding UTF8
+            $csprojVer = Get-CsprojProp $csprojXml "Version"
+            $csprojBuild = Get-CsprojProp $csprojXml "AppBuildVersion"
+
+            if ($csprojVer -ceq $ver -and $csprojBuild -match $buildPattern) {
+              $buildVer = "$($Matches[1])$($Matches[2].ToUpperInvariant())$($Matches[3])$($Matches[4].ToLowerInvariant())"
+              Write-Host "Reusing FishZeta.csproj AppBuildVersion '$buildVer' for matching version '$ver'."
             } else {
               $parts = $ver.Split('.')
-              $minorIdx = if ($parts.Length -ge 2) { [int]$parts[1] } else { 0 }
+              $minorIdx = [int]$parts[1]
               $trainLetter = [char]([int][char]'A' + ($minorIdx % 26))
               $yy = (Get-Date).ToUniversalTime().ToString("yy")
               $runNum = 100 + [int]$env:GITHUB_RUN_NUM
               $buildVer = "$yy$trainLetter$runNum"
+              Write-Host "Auto-generated build version '$buildVer' (csproj version='$csprojVer', release version='$ver')."
             }
           }
 
-          # Hash only TargetFramework + PackageReference lines so version bumps never bust the NuGet cache.
-          $depLines = (Get-Content -Path "src/FishZeta/FishZeta.csproj", "src/FishZeta.Bootstrapper/FishZeta.Bootstrapper.csproj" | Where-Object { $_ -match '<(TargetFramework|PackageReference)\b' } | Sort-Object) -join "`n"
-          $depBytes = [System.Text.Encoding]::UTF8.GetBytes($depLines)
+          if ($env:GITHUB_EVENT -eq "workflow_dispatch") {
+            $tag = if (-not [string]::IsNullOrWhiteSpace($explicitBuildVer)) { "v$ver-$buildVer" } else { "v$ver" }
+          }
+
+          if ($tag -notmatch '^v\d+\.\d+\.\d+(-\d+[A-Za-z]+\d+[A-Za-z]?)?$') {
+            throw "Resolved tag '$tag' failed validation."
+          }
+
+          if ($env:GITHUB_EVENT -eq "workflow_dispatch") {
+            $existingTagSha = (git rev-parse --verify --quiet "refs/tags/$tag^{commit}" 2>$null)
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingTagSha)) {
+              $existingTagSha = $existingTagSha.Trim()
+              if ($existingTagSha -ine "$($env:GITHUB_SHA_VAL)".Trim()) {
+                throw "Tag '$tag' already exists at commit $existingTagSha, which differs from current commit $($env:GITHUB_SHA_VAL). Choose a new version/build_version."
+              }
+            }
+            $global:LASTEXITCODE = 0
+          }
+
+          # Compute deterministic NuGet cache key by XML-parsing all .csproj files and optional props files.
+          $depEntries = [System.Collections.Generic.List[string]]::new()
+          $csprojFiles = Get-ChildItem -Path "src", "tests" -Filter "*.csproj" -Recurse -File | Sort-Object FullName
+          foreach ($projFile in $csprojFiles) {
+            [xml]$projXml = Get-Content -LiteralPath $projFile.FullName -Raw -Encoding UTF8
+            $relProj = [System.IO.Path]::GetRelativePath((Get-Location).Path, $projFile.FullName).Replace('\', '/')
+            foreach ($pg in $projXml.Project.PropertyGroup) {
+              foreach ($tfName in @("TargetFramework", "TargetFrameworks")) {
+                $tfProp = $pg.PSObject.Properties[$tfName]
+                if ($null -ne $tfProp -and -not [string]::IsNullOrWhiteSpace([string]$tfProp.Value)) {
+                  $depEntries.Add("${relProj}:${tfName}=$([string]$tfProp.Value)")
+                }
+              }
+            }
+            foreach ($ig in $projXml.Project.ItemGroup) {
+              $prProp = $ig.PSObject.Properties["PackageReference"]
+              if ($null -eq $prProp -or $null -eq $prProp.Value) { continue }
+              foreach ($pr in @($prProp.Value)) {
+                $incProp = $pr.PSObject.Properties["Include"]
+                $inc = if ($null -ne $incProp) { [string]$incProp.Value } else { "" }
+                $verProp = $pr.PSObject.Properties["Version"]
+                $prVer = if ($null -ne $verProp) { [string]$verProp.Value } else { "" }
+                $voProp = $pr.PSObject.Properties["VersionOverride"]
+                $prVo = if ($null -ne $voProp) { [string]$voProp.Value } else { "" }
+                $depEntries.Add("${relProj}:PackageReference=${inc}@${prVer}|override=${prVo}")
+              }
+            }
+          }
+          foreach ($propsFile in @("Directory.Build.props", "Directory.Packages.props")) {
+            if (Test-Path -LiteralPath $propsFile) {
+              $propsBytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $propsFile).Path)
+              $propsHash = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($propsBytes)).ToLowerInvariant()
+              $depEntries.Add("${propsFile}:sha256=${propsHash}")
+            }
+          }
+          $depEntries.Sort([System.StringComparer]::Ordinal)
+          $depBytes = [System.Text.Encoding]::UTF8.GetBytes(($depEntries -join "`n"))
           $nugetKey = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($depBytes)).ToLowerInvariant().Substring(0, 16)
 
           $prevTag = ""
-          try {
-            if ($env:GITHUB_EVENT -eq "workflow_dispatch") {
-              $prevTag = (git describe --tags --abbrev=0 HEAD 2>$null)
-            } else {
-              $prevTag = (git describe --tags --abbrev=0 "$tag^" 2>$null)
+          if ($env:GITHUB_EVENT -eq "workflow_dispatch") {
+            $descOut = (git describe --tags --abbrev=0 --match "v*.*.*" --exclude "$tag" HEAD 2>$null)
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($descOut)) {
+              $prevTag = $descOut.Trim()
             }
-          } catch {}
+          } else {
+            git rev-parse --verify --quiet "$tag^" *> $null
+            if ($LASTEXITCODE -eq 0) {
+              $descOut = (git describe --tags --abbrev=0 --match "v*.*.*" "$tag^" 2>$null)
+              if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($descOut)) {
+                $prevTag = $descOut.Trim()
+              }
+            }
+          }
+          $global:LASTEXITCODE = 0
 
           if (-not [string]::IsNullOrWhiteSpace($prevTag)) {
-            $notes = (git log "$prevTag..HEAD" --pretty=format:"- %s" | Out-String).Trim()
+            $logOut = git log "$prevTag..HEAD" --pretty=format:"- %s"
+            $notes = if ($LASTEXITCODE -eq 0) { ($logOut | Out-String).Trim() } else { "" }
           } else {
-            $notes = (git log -n 20 --pretty=format:"- %s" | Out-String).Trim()
+            $logOut = git log -n 20 --pretty=format:"- %s"
+            $notes = if ($LASTEXITCODE -eq 0) { ($logOut | Out-String).Trim() } else { "" }
           }
+          $global:LASTEXITCODE = 0
 
           if ([string]::IsNullOrWhiteSpace($notes)) {
             $notes = "FishZeta $tag ($buildVer)"
@@ -99,98 +219,224 @@ jobs:
           $notesFile = Join-Path $env:RUNNER_TEMP "release-notes.md"
           [System.IO.File]::WriteAllText($notesFile, $notes, [System.Text.UTF8Encoding]::new($false))
 
-          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "build_version=$buildVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "notes_file=$notesFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "nuget_key=$nugetKey" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "build_version=$buildVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "mark_as_latest=$markAsLatest" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "notes_file=$notesFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "nuget_key=$nugetKey" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $global:LASTEXITCODE = 0
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
 
       - name: Cache NuGet packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.nuget/packages
           key: ${{ runner.os }}-nuget-${{ steps.meta.outputs.nuget_key }}
           restore-keys: |
             ${{ runner.os }}-nuget-
 
-      - name: Fetch files-manifest.json from up to 3 recent releases
+      - name: Restore and run unit tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          dotnet restore FishZeta.sln
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet test FishZeta.sln -c Release --no-restore --verbosity normal -- xunit.parallelizeTestCollections=false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Fetch files-manifest.json from recent releases
         id: prev_manifests
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT_TAG: ${{ steps.meta.outputs.tag }}
+          REPO: ${{ github.repository }}
         shell: pwsh
         run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $false
-          $currentTag = "${{ steps.meta.outputs.tag }}"
+
           $prevDir = Join-Path $env:RUNNER_TEMP "prev-manifests"
           New-Item -ItemType Directory -Force -Path $prevDir | Out-Null
 
-          $downloadedPaths = [System.Collections.Generic.List[string]]::new()
-          $releasesJson = gh release list --repo "${{ github.repository }}" --limit 10 --json tagName,isDraft,isPrerelease
-          if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($releasesJson)) {
+          $releasesJson = (gh release list --repo $env:REPO --limit 20 --json tagName,isDraft,isPrerelease 2>&1 | Out-String)
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::warning::Failed to list previous releases; proceeding without delta patches. Detail: $($releasesJson.Trim())"
+          } elseif (-not [string]::IsNullOrWhiteSpace($releasesJson)) {
             $releases = $releasesJson | ConvertFrom-Json
+            $downloadedCount = 0
             foreach ($rel in $releases) {
-              if ($downloadedPaths.Count -ge 3) { break }
-              if ($rel.isDraft -or $rel.isPrerelease -or $rel.tagName -eq $currentTag) { continue }
+              if ($downloadedCount -ge 6) { break }
+              if ($rel.isDraft -or $rel.isPrerelease -or $rel.tagName -eq $env:CURRENT_TAG) { continue }
 
-              $outFile = Join-Path $prevDir "files-manifest-$($rel.tagName).json"
-              gh release download $rel.tagName --repo "${{ github.repository }}" --pattern "files-manifest.json" --output $outFile *> $null
-              if ($LASTEXITCODE -eq 0 -and (Test-Path $outFile)) {
-                Write-Host "Fetched previous files-manifest from $($rel.tagName)"
-                $downloadedPaths.Add($outFile)
+              $outFile = Join-Path $prevDir ("prev-{0:D2}.json" -f $downloadedCount)
+              $dlOut = (gh release download $rel.tagName --repo $env:REPO --pattern "files-manifest.json" --output $outFile 2>&1 | Out-String)
+              if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $outFile) -and (Get-Item -LiteralPath $outFile).Length -gt 0) {
+                Write-Host "Fetched previous files-manifest from $($rel.tagName) -> $(Split-Path -Leaf $outFile)"
+                $downloadedCount++
               } else {
-                Write-Host "Release $($rel.tagName) has no files-manifest.json (skipping)."
+                if (Test-Path -LiteralPath $outFile) {
+                  Remove-Item -Force -LiteralPath $outFile
+                }
+                Write-Host "Skipping release $($rel.tagName) (files-manifest.json unavailable): $($dlOut.Trim())"
               }
             }
           }
 
-          $joined = ($downloadedPaths -join ";")
-          "paths=$joined" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "dir=$prevDir" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           $global:LASTEXITCODE = 0
 
       - name: Build portable package, delta patches, and manifests
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_BUILD_VERSION: ${{ steps.meta.outputs.build_version }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_REPO: ${{ github.repository }}
+          RELEASE_NOTES_FILE: ${{ steps.meta.outputs.notes_file }}
+          PREV_MANIFESTS_DIR: ${{ steps.prev_manifests.outputs.dir }}
         shell: pwsh
         run: |
-          $rawPaths = "${{ steps.prev_manifests.outputs.paths }}"
-          $prevPaths = if ([string]::IsNullOrWhiteSpace($rawPaths)) { @() } else { $rawPaths.Split(';', [System.StringSplitOptions]::RemoveEmptyEntries) }
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
 
           & .\scripts\Publish-Release.ps1 `
-            -Version "${{ steps.meta.outputs.version }}" `
-            -BuildVersion "${{ steps.meta.outputs.build_version }}" `
-            -TagName "${{ steps.meta.outputs.tag }}" `
-            -Repo "${{ github.repository }}" `
-            -ReleaseNotesFile "${{ steps.meta.outputs.notes_file }}" `
-            -PreviousManifestPaths $prevPaths
+            -Version $env:RELEASE_VERSION `
+            -BuildVersion $env:RELEASE_BUILD_VERSION `
+            -TagName $env:RELEASE_TAG `
+            -Repo $env:RELEASE_REPO `
+            -ReleaseNotesFile $env:RELEASE_NOTES_FILE `
+            -PreviousManifestsDir $env:PREV_MANIFESTS_DIR `
+            -ContinuousIntegrationBuild
 
-      - name: Create GitHub Release
+          $requiredFiles = @(
+            "artifacts/release/FishZeta-$($env:RELEASE_TAG)-win-x64.zip",
+            "artifacts/release/FishZetaLauncher.exe",
+            "artifacts/release/files-manifest.json",
+            "artifacts/release/update-manifest.json",
+            "artifacts/release/release-notes.md",
+            "artifacts/release/SHA256SUMS.txt"
+          )
+          foreach ($f in $requiredFiles) {
+            if (-not (Test-Path -LiteralPath $f)) {
+              throw "Expected release artifact missing: $f"
+            }
+          }
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fishzeta-release-${{ steps.meta.outputs.tag }}
+          path: artifacts/release/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fishzeta-release-${{ needs.build-and-test.outputs.tag }}
+          path: release-assets
+
+      - name: Publish GitHub Release atomically
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: pwsh
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.build-and-test.outputs.tag }}
+          BUILD_VER: ${{ needs.build-and-test.outputs.build_version }}
+          TARGET_SHA: ${{ github.sha }}
+          MARK_AS_LATEST: ${{ needs.build-and-test.outputs.mark_as_latest }}
+          GITHUB_EVENT: ${{ github.event_name }}
+        shell: bash
         run: |
-          $PSNativeCommandUseErrorActionPreference = $false
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $buildVer = "${{ steps.meta.outputs.build_version }}"
-          $notes = "artifacts/release/release-notes.md"
+          set -euo pipefail
+          shopt -s nullglob
 
-          $assets = [System.Collections.Generic.List[string]]::new()
-          $assets.Add("artifacts/release/FishZeta-$tag-win-x64.zip")
-          $assets.Add("artifacts/release/FishZetaLauncher.exe")
-          $assets.Add("artifacts/release/files-manifest.json")
-          $assets.Add("artifacts/release/update-manifest.json")
+          required=(
+            "release-assets/FishZeta-${TAG}-win-x64.zip"
+            "release-assets/FishZetaLauncher.exe"
+            "release-assets/files-manifest.json"
+            "release-assets/update-manifest.json"
+            "release-assets/release-notes.md"
+            "release-assets/SHA256SUMS.txt"
+          )
+          for f in "${required[@]}"; do
+            if [[ ! -f "$f" ]]; then
+              echo "Missing required release artifact: $f" >&2
+              exit 1
+            fi
+          done
 
-          Get-ChildItem -Path "artifacts/release" -Filter "FishZeta-patch-*.zip" -ErrorAction SilentlyContinue | ForEach-Object {
-            $assets.Add($_.FullName)
-          }
+          patch_assets=(release-assets/FishZeta-patch-*.zip)
+          primary_assets=(
+            "release-assets/FishZeta-${TAG}-win-x64.zip"
+            "release-assets/FishZetaLauncher.exe"
+            "release-assets/files-manifest.json"
+            "release-assets/SHA256SUMS.txt"
+            "${patch_assets[@]}"
+          )
+          manifest_asset="release-assets/update-manifest.json"
 
-          gh release view $tag --repo "${{ github.repository }}" *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag @assets --repo "${{ github.repository }}" --clobber
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            gh release edit $tag --repo "${{ github.repository }}" --draft=false --latest --title "FishZeta $tag ($buildVer)" --notes-file $notes
-          } else {
-            $global:LASTEXITCODE = 0
-            gh release create $tag @assets `
-              --repo "${{ github.repository }}" `
-              --title "FishZeta $tag ($buildVer)" `
-              --notes-file $notes
-          }
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          declare -A local_patch_names=()
+          for p in "${patch_assets[@]}"; do
+            local_patch_names["$(basename "$p")"]=1
+          done
+
+          if view_output="$(gh release view "$TAG" --repo "$REPO" --json assets 2>&1)"; then
+            view_status=0
+          else
+            view_status=$?
+          fi
+
+          if [[ "$view_status" -eq 0 ]]; then
+            echo "Release $TAG already exists; updating assets and uploading update-manifest.json last."
+            gh release upload "$TAG" "${primary_assets[@]}" --repo "$REPO" --clobber
+            gh release upload "$TAG" "$manifest_asset" --repo "$REPO" --clobber
+
+            while IFS= read -r asset_name; do
+              if [[ "$asset_name" == FishZeta-patch-*.zip && -z "${local_patch_names[$asset_name]+x}" ]]; then
+                echo "Deleting stale patch asset: $asset_name"
+                gh release delete-asset "$TAG" "$asset_name" --repo "$REPO" --yes
+              fi
+            done < <(jq -r '.assets[].name' <<< "$view_output")
+
+            gh release edit "$TAG" \
+              --repo "$REPO" \
+              --draft=false \
+              --latest="$MARK_AS_LATEST" \
+              --title "FishZeta $TAG ($BUILD_VER)" \
+              --notes-file "release-assets/release-notes.md"
+          elif [[ "${view_output,,}" == *"release not found"* ]]; then
+            echo "Creating draft release $TAG..."
+            create_args=(
+              --repo "$REPO"
+              --draft
+              --title "FishZeta $TAG ($BUILD_VER)"
+              --notes-file "release-assets/release-notes.md"
+            )
+            if [[ "$GITHUB_EVENT" == "push" ]]; then
+              create_args+=(--verify-tag)
+            else
+              create_args+=(--target "$TARGET_SHA")
+            fi
+
+            gh release create "$TAG" "${primary_assets[@]}" "${create_args[@]}"
+            gh release upload "$TAG" "$manifest_asset" --repo "$REPO" --clobber
+            gh release edit "$TAG" \
+              --repo "$REPO" \
+              --draft=false \
+              --latest="$MARK_AS_LATEST"
+          else
+            echo "Failed to query release $TAG: $view_output" >&2
+            exit "$view_status"
+          fi

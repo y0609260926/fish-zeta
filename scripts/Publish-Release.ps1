@@ -14,11 +14,15 @@ param(
 
     [string[]]$PreviousManifestPaths = @(),
 
+    [string]$PreviousManifestsDir = "",
+
     [switch]$FrameworkDependent,
 
     [switch]$SelfContained,
 
     [switch]$SkipBootstrapper,
+
+    [switch]$ContinuousIntegrationBuild,
 
     [string]$DownloadBaseUrl = ""
 )
@@ -26,12 +30,90 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+function Get-ProjectPropertyValue([xml]$ProjectXml, [string]$PropertyName) {
+    foreach ($pg in $ProjectXml.Project.PropertyGroup) {
+        $prop = $pg.PSObject.Properties[$PropertyName]
+        if ($null -ne $prop -and $null -ne $prop.Value) {
+            $val = [string]$prop.Value
+            if (-not [string]::IsNullOrWhiteSpace($val)) {
+                return $val.Trim()
+            }
+        }
+    }
+    return ""
+}
+
+function ConvertTo-AppleBuildTuple([string]$Raw) {
+    if ([string]::IsNullOrWhiteSpace($Raw)) {
+        return $null
+    }
+    $trimmed = $Raw.Trim()
+    if ($trimmed -notmatch '^(\d+)([A-Za-z]+)(\d+)([A-Za-z]?)$') {
+        return $null
+    }
+    $major = 0
+    $build = 0
+    if (-not [int]::TryParse($Matches[1], [ref]$major) -or $major -lt 0) {
+        return $null
+    }
+    if (-not [int]::TryParse($Matches[3], [ref]$build) -or $build -lt 0) {
+        return $null
+    }
+    $minor = $Matches[2].ToUpperInvariant()
+    $suffix = $Matches[4].ToLowerInvariant()
+    return [pscustomobject]@{
+        Major      = $major
+        Minor      = $minor
+        Build      = $build
+        Suffix     = $suffix
+        Normalized = "$($Matches[1])$minor$($Matches[3])$suffix"
+    }
+}
+
+function Compare-AppleBuildVersion([string]$Left, [string]$Right) {
+    $l = ConvertTo-AppleBuildTuple $Left
+    $r = ConvertTo-AppleBuildTuple $Right
+    if ($null -eq $l -or $null -eq $r) {
+        return $null
+    }
+
+    $cmp = $l.Major.CompareTo($r.Major)
+    if ($cmp -ne 0) { return $cmp }
+
+    $cmp = $l.Minor.Length.CompareTo($r.Minor.Length)
+    if ($cmp -ne 0) { return $cmp }
+
+    $cmp = [string]::Compare($l.Minor, $r.Minor, [System.StringComparison]::Ordinal)
+    if ($cmp -ne 0) { return $cmp }
+
+    $cmp = $l.Build.CompareTo($r.Build)
+    if ($cmp -ne 0) { return $cmp }
+
+    return [string]::Compare($l.Suffix, $r.Suffix, [System.StringComparison]::Ordinal)
+}
+
+function Get-JsonPropertyValue($Object, [string]$PropertyName) {
+    if ($null -eq $Object) {
+        return $null
+    }
+    $prop = $Object.PSObject.Properties[$PropertyName]
+    if ($null -eq $prop) {
+        return $null
+    }
+    return $prop.Value
+}
+
 $cleanVersion = $Version.Trim().TrimStart('v', 'V')
 if ($cleanVersion -notmatch '^\d+\.\d+\.\d+$') {
     throw "Version must follow Major.Minor.Patch format (e.g. 1.0.1). Got: '$Version'"
 }
 
 $resolvedTag = if (-not [string]::IsNullOrWhiteSpace($TagName)) { $TagName.Trim() } else { "v$cleanVersion" }
+if ($resolvedTag -notmatch '^[A-Za-z0-9._-]+$') {
+    throw "TagName contains invalid characters. Expected [A-Za-z0-9._-]+. Got: '$resolvedTag'"
+}
+
+$isCiBuild = $ContinuousIntegrationBuild.IsPresent -or ($env:GITHUB_ACTIONS -eq 'true')
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $projectPath = Join-Path $repoRoot "src\FishZeta\FishZeta.csproj"
 $bootstrapperProjectPath = Join-Path $repoRoot "src\FishZeta.Bootstrapper\FishZeta.Bootstrapper.csproj"
@@ -52,21 +134,24 @@ if (-not (Test-Path $projectPath)) {
 $cleanBuildVersion = $BuildVersion.Trim()
 if ([string]::IsNullOrWhiteSpace($cleanBuildVersion)) {
     [xml]$csprojXml = Get-Content -Path $projectPath -Raw -Encoding UTF8
-    $csprojBuild = ($csprojXml.Project.PropertyGroup | ForEach-Object { $_.AppBuildVersion } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1)
-    if (-not [string]::IsNullOrWhiteSpace($csprojBuild)) {
-        $cleanBuildVersion = $csprojBuild.Trim()
+    $csprojVer = Get-ProjectPropertyValue $csprojXml "Version"
+    $csprojBuild = Get-ProjectPropertyValue $csprojXml "AppBuildVersion"
+    if ($csprojVer -ceq $cleanVersion -and -not [string]::IsNullOrWhiteSpace($csprojBuild)) {
+        $cleanBuildVersion = $csprojBuild
+    } elseif (-not [string]::IsNullOrWhiteSpace($csprojVer) -and $csprojVer -cne $cleanVersion) {
+        throw "BuildVersion was not specified and FishZeta.csproj <Version> ('$csprojVer') does not match '$cleanVersion'. Pass -BuildVersion explicitly or update FishZeta.csproj."
     }
 }
 
 if ([string]::IsNullOrWhiteSpace($cleanBuildVersion)) {
-    throw "BuildVersion is required (pass -BuildVersion or set <AppBuildVersion> in FishZeta.csproj)."
+    throw "BuildVersion is required (pass -BuildVersion or set <AppBuildVersion> in FishZeta.csproj matching version '$cleanVersion')."
 }
 
-if ($cleanBuildVersion -match '^(\d+)([A-Za-z]+)(\d+)([A-Za-z]?)$') {
-    $cleanBuildVersion = "$($Matches[1])$($Matches[2].ToUpperInvariant())$($Matches[3])$($Matches[4].ToLowerInvariant())"
-} else {
+$parsedBuild = ConvertTo-AppleBuildTuple $cleanBuildVersion
+if ($null -eq $parsedBuild) {
     throw "BuildVersion must follow Apple firmware build format (e.g. 26A102 or 26A102a). Got: '$cleanBuildVersion'"
 }
+$cleanBuildVersion = $parsedBuild.Normalized
 
 if (Test-Path $publishDir) {
     Remove-Item -Recurse -Force $publishDir
@@ -81,15 +166,21 @@ $selfContainedFlag = if ($isSelfContained) { "true" } else { "false" }
 $deploymentMode = if ($isSelfContained) { "self-contained" } else { "framework-dependent" }
 Write-Host "Publishing FishZeta $cleanVersion ($cleanBuildVersion) (win-x64, mode=$deploymentMode)..."
 
-& dotnet publish $projectPath `
-    -c Release `
-    -r win-x64 `
-    --self-contained $selfContainedFlag `
-    -p:Version=$cleanVersion `
-    -p:AppBuildVersion=$cleanBuildVersion `
-    -p:DebugType=None `
-    -p:DebugSymbols=false `
-    -o $publishDir
+$publishArgs = @(
+    "publish", $projectPath,
+    "-c", "Release",
+    "-r", "win-x64",
+    "--self-contained", $selfContainedFlag,
+    "-p:Version=$cleanVersion",
+    "-p:AppBuildVersion=$cleanBuildVersion",
+    "-p:DebugType=None",
+    "-p:DebugSymbols=false",
+    "-o", $publishDir
+)
+if ($isCiBuild) {
+    $publishArgs += "-p:ContinuousIntegrationBuild=true"
+}
+& dotnet @publishArgs
 
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed with exit code $LASTEXITCODE."
@@ -104,7 +195,7 @@ Write-Host "Creating full portable archive: $zipPath"
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
     $publishDir,
     $zipPath,
-    [System.IO.Compression.CompressionLevel]::Fastest,
+    [System.IO.Compression.CompressionLevel]::Optimal,
     $false)
 
 function Get-FastSha256Hex([string]$Path) {
@@ -146,36 +237,92 @@ $baseDownloadPrefix = if (-not [string]::IsNullOrWhiteSpace($DownloadBaseUrl)) {
 }
 $downloadUrl = "$baseDownloadPrefix/$assetName"
 
-# Generate file-level delta patches against up to 3 previous releases.
-$patches = @()
-$seenFromBuilds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+# Generate file-level delta patches against up to 3 most recent strictly older releases.
+$patches = [System.Collections.Generic.List[object]]::new()
+$seenManifestPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$candidateFiles = [System.Collections.Generic.List[string]]::new()
 
-foreach ($prevPath in ($PreviousManifestPaths | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
-    if ($patches.Count -ge 3) { break }
-    if (-not (Test-Path $prevPath)) {
-        Write-Warning "Previous files-manifest not found, skipping: $prevPath"
+foreach ($p in ($PreviousManifestPaths | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
+    if (-not (Test-Path -LiteralPath $p)) {
+        Write-Warning "Previous files-manifest not found, skipping: $p"
         continue
     }
+    $resolvedPrev = (Resolve-Path -LiteralPath $p).Path
+    if ($seenManifestPaths.Add($resolvedPrev)) {
+        $candidateFiles.Add($resolvedPrev)
+    }
+}
 
+if (-not [string]::IsNullOrWhiteSpace($PreviousManifestsDir)) {
+    if (Test-Path -LiteralPath $PreviousManifestsDir) {
+        Get-ChildItem -LiteralPath $PreviousManifestsDir -Filter "*.json" -File | Sort-Object Name | ForEach-Object {
+            $resolvedPrev = $_.FullName
+            if ($seenManifestPaths.Add($resolvedPrev)) {
+                $candidateFiles.Add($resolvedPrev)
+            }
+        }
+    } else {
+        Write-Warning "PreviousManifestsDir not found, skipping: $PreviousManifestsDir"
+    }
+}
+
+$parsedCandidates = [System.Collections.Generic.List[object]]::new()
+$seenFromBuilds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+
+foreach ($prevPath in $candidateFiles) {
     try {
-        $prevObj = Get-Content -Path $prevPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $prevObj = Get-Content -LiteralPath $prevPath -Raw -Encoding UTF8 | ConvertFrom-Json
     } catch {
         Write-Warning "Failed to parse previous files-manifest '$prevPath': $($_.Exception.Message)"
         continue
     }
 
-    $fromBuild = if ($null -ne $prevObj.buildVersion) { [string]$prevObj.buildVersion } else { "" }
-    $fromVersion = if ($null -ne $prevObj.version) { [string]$prevObj.version } else { "" }
-    if ([string]::IsNullOrWhiteSpace($fromBuild) -or $fromBuild -ieq $cleanBuildVersion) {
+    $rawFromBuild = Get-JsonPropertyValue $prevObj "buildVersion"
+    $rawFromVersion = Get-JsonPropertyValue $prevObj "version"
+    $fromBuildTuple = ConvertTo-AppleBuildTuple $(if ($null -ne $rawFromBuild) { [string]$rawFromBuild } else { "" })
+    if ($null -eq $fromBuildTuple) {
+        Write-Warning "Skipping previous files-manifest with missing or invalid buildVersion: $prevPath"
         continue
     }
+
+    $fromBuild = $fromBuildTuple.Normalized
+    $fromVersion = if ($null -ne $rawFromVersion) { [string]$rawFromVersion } else { "" }
+
+    $cmp = Compare-AppleBuildVersion $fromBuild $cleanBuildVersion
+    if ($null -eq $cmp -or $cmp -ge 0) {
+        Write-Host "Skipping files-manifest for $fromBuild (not older than $cleanBuildVersion)."
+        continue
+    }
+
     if (-not $seenFromBuilds.Add($fromBuild)) {
         continue
     }
 
+    $parsedCandidates.Add([pscustomobject]@{
+        Path        = $prevPath
+        FromBuild   = $fromBuild
+        FromVersion = $fromVersion
+        FilesObj    = (Get-JsonPropertyValue $prevObj "files")
+    })
+}
+
+# Sort strictly older candidates by build version descending (newest first).
+$sortedCandidates = @($parsedCandidates.ToArray())
+if ($sortedCandidates.Length -gt 1) {
+    [Array]::Sort($sortedCandidates, [System.Comparison[object]]{
+        param($a, $b)
+        return (Compare-AppleBuildVersion $b.FromBuild $a.FromBuild)
+    })
+}
+
+foreach ($candidate in $sortedCandidates) {
+    if ($patches.Count -ge 3) { break }
+
+    $fromBuild = $candidate.FromBuild
+    $fromVersion = $candidate.FromVersion
     $prevFilesTable = @{}
-    if ($null -ne $prevObj.files) {
-        foreach ($prop in $prevObj.files.PSObject.Properties) {
+    if ($null -ne $candidate.FilesObj) {
+        foreach ($prop in $candidate.FilesObj.PSObject.Properties) {
             $prevFilesTable[$prop.Name] = [string]$prop.Value
         }
     }
@@ -201,8 +348,8 @@ foreach ($prevPath in ($PreviousManifestPaths | Where-Object { -not [string]::Is
 
     $patchAssetName = "FishZeta-patch-$fromBuild-to-$cleanBuildVersion.zip"
     $patchZipPath = Join-Path $outputRoot $patchAssetName
-    if (Test-Path $patchZipPath) {
-        Remove-Item -Force $patchZipPath
+    if (Test-Path -LiteralPath $patchZipPath) {
+        Remove-Item -Force -LiteralPath $patchZipPath
     }
 
     $patchZip = [System.IO.Compression.ZipFile]::Open($patchZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
@@ -219,17 +366,17 @@ foreach ($prevPath in ($PreviousManifestPaths | Where-Object { -not [string]::Is
         $patchZip.Dispose()
     }
 
-    $patchInfo = Get-Item $patchZipPath
+    $patchInfo = Get-Item -LiteralPath $patchZipPath
     if ($patchInfo.Length -ge ($fileInfo.Length * 0.85)) {
         Write-Host "Delta patch $patchAssetName ($([Math]::Round($patchInfo.Length / 1MB, 2)) MB) is >= 85% of full archive; discarding patch."
-        Remove-Item -Force $patchZipPath
+        Remove-Item -Force -LiteralPath $patchZipPath
         continue
     }
 
-    $patchSha256 = (Get-FileHash -Path $patchZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $patchSha256 = Get-FastSha256Hex $patchZipPath
     Write-Host "Generated delta patch: $patchAssetName ($([Math]::Round($patchInfo.Length / 1MB, 2)) MB, changed=$($changedFiles.Count), deleted=$($deletedFiles.Count))"
 
-    $patches += [ordered]@{
+    $patches.Add([ordered]@{
         fromVersion      = $fromVersion
         fromBuildVersion = $fromBuild
         assetName        = $patchAssetName
@@ -237,7 +384,7 @@ foreach ($prevPath in ($PreviousManifestPaths | Where-Object { -not [string]::Is
         sha256           = $patchSha256
         sizeBytes        = $patchInfo.Length
         deletedFiles     = @($deletedFiles)
-    }
+    })
 }
 
 $notesText = $ReleaseNotes
@@ -251,38 +398,56 @@ if ([string]::IsNullOrWhiteSpace($notesText)) {
 $launcherSha256 = $null
 $launcherSizeBytes = $null
 $launcherSizeKb = $null
+$bootstrapperVersion = $null
+$bootstrapperBuildVersion = $null
 $bootstrapperManifest = $null
-if (-not $SkipBootstrapper -and (Test-Path $bootstrapperProjectPath)) {
-    if (Test-Path $bootstrapperBuildDir) {
-        Remove-Item -Recurse -Force $bootstrapperBuildDir
+if (-not $SkipBootstrapper -and (Test-Path -LiteralPath $bootstrapperProjectPath)) {
+    [xml]$bootstrapperXml = Get-Content -LiteralPath $bootstrapperProjectPath -Raw -Encoding UTF8
+    $bootstrapperVersion = Get-ProjectPropertyValue $bootstrapperXml "Version"
+    $rawBootstrapperBuild = Get-ProjectPropertyValue $bootstrapperXml "AppBuildVersion"
+    if ($bootstrapperVersion -notmatch '^\d+\.\d+\.\d+$') {
+        throw "FishZeta.Bootstrapper.csproj <Version> must follow Major.Minor.Patch format. Got: '$bootstrapperVersion'"
     }
-    Write-Host "Building online bootstrapper (FishZetaLauncher.exe)..."
-    & dotnet build $bootstrapperProjectPath `
-        -c Release `
-        -p:Version=$cleanVersion `
-        -p:AppBuildVersion=$cleanBuildVersion `
-        -p:DebugType=None `
-        -p:DebugSymbols=false `
-        -o $bootstrapperBuildDir
+    $parsedBootstrapperBuild = ConvertTo-AppleBuildTuple $rawBootstrapperBuild
+    if ($null -eq $parsedBootstrapperBuild) {
+        throw "FishZeta.Bootstrapper.csproj <AppBuildVersion> must follow Apple firmware build format (e.g. 1A005). Got: '$rawBootstrapperBuild'"
+    }
+    $bootstrapperBuildVersion = $parsedBootstrapperBuild.Normalized
+
+    if (Test-Path -LiteralPath $bootstrapperBuildDir) {
+        Remove-Item -Recurse -Force -LiteralPath $bootstrapperBuildDir
+    }
+    Write-Host "Building online bootstrapper FishZetaLauncher.exe ($bootstrapperVersion / $bootstrapperBuildVersion)..."
+    $bootstrapperBuildArgs = @(
+        "build", $bootstrapperProjectPath,
+        "-c", "Release",
+        "-p:DebugType=None",
+        "-p:DebugSymbols=false",
+        "-o", $bootstrapperBuildDir
+    )
+    if ($isCiBuild) {
+        $bootstrapperBuildArgs += "-p:ContinuousIntegrationBuild=true"
+    }
+    & dotnet @bootstrapperBuildArgs
 
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet build for FishZeta.Bootstrapper failed with exit code $LASTEXITCODE."
     }
 
     $builtLauncher = Join-Path $bootstrapperBuildDir "FishZetaLauncher.exe"
-    if (-not (Test-Path $builtLauncher)) {
+    if (-not (Test-Path -LiteralPath $builtLauncher)) {
         throw "Expected bootstrapper executable not found: $builtLauncher"
     }
 
-    Copy-Item -Path $builtLauncher -Destination $launcherOutPath -Force
-    Remove-Item -Recurse -Force $bootstrapperBuildDir
+    Copy-Item -LiteralPath $builtLauncher -Destination $launcherOutPath -Force
+    Remove-Item -Recurse -Force -LiteralPath $bootstrapperBuildDir
     $launcherSha256 = Get-FastSha256Hex $launcherOutPath
-    $launcherSizeBytes = (Get-Item $launcherOutPath).Length
+    $launcherSizeBytes = (Get-Item -LiteralPath $launcherOutPath).Length
     $launcherSizeKb = [Math]::Round($launcherSizeBytes / 1KB, 1)
 
     $bootstrapperManifest = [ordered]@{
-        version      = $cleanVersion
-        buildVersion = $cleanBuildVersion
+        version      = $bootstrapperVersion
+        buildVersion = $bootstrapperBuildVersion
         assetName    = "FishZetaLauncher.exe"
         downloadUrl  = "$baseDownloadPrefix/FishZetaLauncher.exe"
         sha256       = $launcherSha256
@@ -312,7 +477,18 @@ $manifestJson = $manifest | ConvertTo-Json -Depth 6
 [System.IO.File]::WriteAllText($manifestPath, $manifestJson + "`n", $utf8NoBom)
 [System.IO.File]::WriteAllText($notesOutPath, $notesText.Trim() + "`n", $utf8NoBom)
 
-Remove-Item -Recurse -Force $publishDir
+$checksumLines = [System.Collections.Generic.List[string]]::new()
+$checksumLines.Add("$sha256  $assetName")
+if (-not [string]::IsNullOrWhiteSpace($launcherSha256)) {
+    $checksumLines.Add("$launcherSha256  FishZetaLauncher.exe")
+}
+foreach ($patchEntry in $patches) {
+    $checksumLines.Add("$($patchEntry['sha256'])  $($patchEntry['assetName'])")
+}
+$checksumsOutPath = Join-Path $outputRoot "SHA256SUMS.txt"
+[System.IO.File]::WriteAllText($checksumsOutPath, ($checksumLines -join "`n") + "`n", $utf8NoBom)
+
+Remove-Item -Recurse -Force -LiteralPath $publishDir
 
 Write-Host ""
 Write-Host "Release artifacts generated:"
@@ -321,7 +497,8 @@ Write-Host "  Full ZIP      : $zipPath ($([Math]::Round($fileInfo.Length / 1MB, 
 Write-Host "  Full SHA-256  : $sha256"
 Write-Host "  Files Manifest: $filesManifestPath"
 Write-Host "  UpdateManifest: $manifestPath (patches=$($patches.Count))"
+Write-Host "  Checksums     : $checksumsOutPath"
 if (-not [string]::IsNullOrWhiteSpace($launcherSha256)) {
-    Write-Host "  Bootstrapper  : $launcherOutPath ($launcherSizeKb KB)"
+    Write-Host "  Bootstrapper  : $launcherOutPath ($bootstrapperVersion / $bootstrapperBuildVersion, $launcherSizeKb KB)"
     Write-Host "  Launcher SHA  : $launcherSha256"
 }
