@@ -8,7 +8,7 @@ namespace
 
     LRESULT CALLBACK GetMsgProc(int code, WPARAM wParam, LPARAM lParam)
     {
-        if (code >= 0 && lParam != 0)
+        if (code >= 0 && wParam == PM_REMOVE && lParam != 0)
         {
             const auto* msg = reinterpret_cast<const MSG*>(lParam);
             if (msg->message == FishZeta::Concertante::GetAttachMessage() && msg->hwnd != nullptr)

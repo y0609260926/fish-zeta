@@ -281,6 +281,12 @@ namespace FishZeta::Concertante
             return g_hiddenIndices.find(index) != g_hiddenIndices.end();
         }
 
+        void RepaintListView(HWND listView) noexcept
+        {
+            if (listView != nullptr && IsWindow(listView))
+                RedrawWindow(listView, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+        }
+
         void ClearHiddenSelectionAndFocus() noexcept
         {
             if (g_listViewHwnd == nullptr || g_hiddenIndices.empty())
@@ -292,7 +298,7 @@ namespace FishZeta::Concertante
                 LVITEMW lvi{};
                 lvi.stateMask = kMask;
                 lvi.state = 0;
-                DefSubclassProc(g_listViewHwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(idx), reinterpret_cast<LPARAM>(&lvi));
+                SendMessageW(g_listViewHwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(idx), reinterpret_cast<LPARAM>(&lvi));
             }
         }
 
@@ -304,7 +310,7 @@ namespace FishZeta::Concertante
             LVITEMW lvi{};
             lvi.stateMask = LVIS_SELECTED;
             lvi.state = 0;
-            DefSubclassProc(g_listViewHwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(&lvi));
+            SendMessageW(g_listViewHwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(&lvi));
         }
 
         int RawHitTest(HWND listViewHwnd, LPARAM mouseLParam) noexcept
@@ -383,8 +389,7 @@ namespace FishZeta::Concertante
                 ReloadSharedFilter();
                 RebuildHiddenIndexCacheIfDirty();
                 ClearHiddenSelectionAndFocus();
-                if (g_listViewHwnd != nullptr)
-                    InvalidateRect(g_listViewHwnd, nullptr, TRUE);
+                RepaintListView(g_listViewHwnd);
                 return 0;
             }
 
@@ -421,7 +426,7 @@ namespace FishZeta::Concertante
                             RebuildHiddenIndexCacheIfDirty();
                             return DefSubclassProc(hWnd, uMsg, wParam, lParam) | CDRF_NOTIFYITEMDRAW;
                         }
-                        if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT)
+                        if ((cd->nmcd.dwDrawStage & CDDS_ITEMPREPAINT) == CDDS_ITEMPREPAINT)
                         {
                             if (IsHiddenIndex(static_cast<int>(cd->nmcd.dwItemSpec)))
                                 return CDRF_SKIPDEFAULT;
@@ -640,7 +645,7 @@ namespace FishZeta::Concertante
                 ReloadSharedFilter();
                 RebuildHiddenIndexCacheIfDirty();
                 ClearHiddenSelectionAndFocus();
-                InvalidateRect(g_listViewHwnd, nullptr, TRUE);
+                RepaintListView(g_listViewHwnd);
                 return true;
             }
             DetachFromDesktop(false);
@@ -672,7 +677,7 @@ namespace FishZeta::Concertante
 
         RebuildHiddenIndexCacheIfDirty();
         ClearHiddenSelectionAndFocus();
-        InvalidateRect(listViewHwnd, nullptr, TRUE);
+        RepaintListView(listViewHwnd);
 
         StopWatchThread();
         if (ownerPid != 0)
@@ -729,8 +734,7 @@ namespace FishZeta::Concertante
         StopWatchThread();
         CloseMapping();
 
-        if (listView != nullptr && IsWindow(listView))
-            InvalidateRect(listView, nullptr, TRUE);
+        RepaintListView(listView);
 
         if (scheduleUnload && g_pinnedRef != nullptr)
         {

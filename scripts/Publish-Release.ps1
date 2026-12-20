@@ -161,6 +161,16 @@ New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
 # Clean stale patch archives from previous local runs.
 Get-ChildItem -Path $outputRoot -Filter "FishZeta-patch-*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
 
+$buildConcertanteScript = Join-Path $PSScriptRoot "Build-Concertante.ps1"
+if (-not (Test-Path -LiteralPath $buildConcertanteScript)) {
+    throw "Required native build script not found: $buildConcertanteScript"
+}
+Write-Host "Building native desktop filter DLL (FishZeta.Concertante.dll, Release x64)..."
+& $buildConcertanteScript -Configuration Release
+if ($LASTEXITCODE -ne 0) {
+    throw "Build-Concertante.ps1 failed with exit code $LASTEXITCODE."
+}
+
 $isSelfContained = $SelfContained.IsPresent -and -not $FrameworkDependent.IsPresent
 $selfContainedFlag = if ($isSelfContained) { "true" } else { "false" }
 $deploymentMode = if ($isSelfContained) { "self-contained" } else { "framework-dependent" }
@@ -184,6 +194,11 @@ if ($isCiBuild) {
 
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed with exit code $LASTEXITCODE."
+}
+
+$publishedConcertanteDll = Join-Path $publishDir "FishZeta.Concertante.dll"
+if (-not (Test-Path -LiteralPath $publishedConcertanteDll)) {
+    throw "Expected native desktop filter DLL missing from publish output: FishZeta.Concertante.dll"
 }
 
 if (Test-Path $zipPath) {

@@ -327,6 +327,11 @@ jobs:
             }
           }
 
+          $filesManifestObj = Get-Content -LiteralPath "artifacts/release/files-manifest.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($null -eq $filesManifestObj.files -or $null -eq $filesManifestObj.files.PSObject.Properties["FishZeta.Concertante.dll"]) {
+            throw "Expected native desktop filter DLL 'FishZeta.Concertante.dll' is missing from artifacts/release/files-manifest.json."
+          }
+
       - name: Upload release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
