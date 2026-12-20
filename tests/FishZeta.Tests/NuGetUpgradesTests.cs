@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.Messaging;
 using FishZeta.Interop;
 using FishZeta.Models;
+using FishZeta.Resources;
 using FishZeta.Services;
 using FishZeta.ViewModels;
 using Microsoft.Extensions.Caching.Memory;
@@ -279,7 +280,7 @@ public sealed class NuGetUpgradesTests
 
         settingsVm.BackgroundHex = "not-a-color";
         Assert.False(settingsVm.CanSave);
-        Assert.Contains("无效颜色值", settingsVm.ValidationSummary);
+        Assert.Contains(string.Format(Strings.FenceSettings_ValidationHexInvalidFormat, "not-a-color"), settingsVm.ValidationSummary);
 
         settingsVm.ApplyPresetCommand.Execute(FenceSettingsDialogViewModel.Presets[1]);
         Assert.True(settingsVm.CanSave);
@@ -325,9 +326,9 @@ public sealed class NuGetUpgradesTests
         var dirRule = AutoRuleEngine.MatchRule(@"C:\Desktop\Repo", isDirectory: true, rules, matchers);
         var fallbackRule = AutoRuleEngine.MatchRule(@"C:\Desktop\unknown.custom", isDirectory: false, rules, matchers);
 
-        Assert.Equal("文档与工作", docRule?.TargetFenceTitle);
-        Assert.Equal("文件夹", dirRule?.TargetFenceTitle);
-        Assert.Equal("其他文件", fallbackRule?.TargetFenceTitle);
+        Assert.Equal(Strings.DefaultFence_Docs, docRule?.TargetFenceTitle);
+        Assert.Equal(Strings.DefaultFence_Folders, dirRule?.TargetFenceTitle);
+        Assert.Equal(Strings.DefaultFence_Others, fallbackRule?.TargetFenceTitle);
     }
 
     [Fact]

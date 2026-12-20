@@ -1,6 +1,7 @@
 using System.IO;
 using FishZeta.Interop;
 using FishZeta.Models;
+using FishZeta.Resources;
 using FishZeta.Services;
 using FishZeta.ViewModels;
 using Xunit;
@@ -140,7 +141,7 @@ public sealed class ConfigAndViewModelTests
 
             // Virtual shell item resolves display name & Exists == true
             var thisPc = vm.Items.Single(i => i.IsShellVirtual);
-            Assert.Equal("此电脑", thisPc.DisplayName);
+            Assert.Equal(Strings.ShellIcon_ThisPc, thisPc.DisplayName);
             Assert.True(thisPc.Exists);
 
             // Sort by NameAsc

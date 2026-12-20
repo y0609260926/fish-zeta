@@ -1,4 +1,5 @@
 using FishZeta.Models;
+using FishZeta.Resources;
 using FishZeta.Services;
 using Xunit;
 
@@ -17,10 +18,10 @@ public sealed class AutoRuleEngineTests
         var fallbackRule = AutoRuleEngine.MatchRule(@"C:\Users\Test\Desktop\random.xyz", isDirectory: false, rules);
         var ignored = AutoRuleEngine.MatchRule(@"C:\Users\Test\Desktop\desktop.ini", isDirectory: false, rules);
 
-        Assert.Equal("常用应用", appRule?.TargetFenceTitle);
-        Assert.Equal("文档与工作", docRule?.TargetFenceTitle);
-        Assert.Equal("文件夹", dirRule?.TargetFenceTitle);
-        Assert.Equal("其他文件", fallbackRule?.TargetFenceTitle);
+        Assert.Equal(Strings.DefaultFence_Apps, appRule?.TargetFenceTitle);
+        Assert.Equal(Strings.DefaultFence_Docs, docRule?.TargetFenceTitle);
+        Assert.Equal(Strings.DefaultFence_Folders, dirRule?.TargetFenceTitle);
+        Assert.Equal(Strings.DefaultFence_Others, fallbackRule?.TargetFenceTitle);
         Assert.Null(ignored);
     }
 
@@ -40,8 +41,8 @@ public sealed class AutoRuleEngineTests
 
         Assert.Equal(3, first.AddedItems.Count);
         Assert.Equal(2, first.CreatedFences.Count); // 媒体素材 + 文件夹 (常用应用 already existed)
-        Assert.Contains(config.Fences, f => f.Title == "媒体素材" && f.Items.Count == 1);
-        Assert.Contains(config.Fences, f => f.Title == "文件夹" && f.Items.Count == 1);
+        Assert.Contains(config.Fences, f => f.Title == Strings.DefaultFence_Media && f.Items.Count == 1);
+        Assert.Contains(config.Fences, f => f.Title == Strings.DefaultFence_Folders && f.Items.Count == 1);
 
         // Re-running with same entries should not duplicate
         var second = AutoRuleEngine.OrganizeEntries(entries, config, 1920, 1040);
