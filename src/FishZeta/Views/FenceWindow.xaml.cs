@@ -1421,31 +1421,7 @@ public partial class FenceWindow : Window
             data.SetData(DragSourceItemPathFormat, draggedPrimary.FullPath);
         }
 
-        IReadOnlyList<ExternalDragRestoreEntry> unhiddenForDrag = [];
-        if (!_vm.IsPortal && filePaths.Length > 0)
-        {
-            try
-            {
-                var req = _messenger.Send(new PrepareExternalDragRequestMessage(filePaths));
-                if (req.HasReceivedResponse)
-                    unhiddenForDrag = req.Response;
-            }
-            catch
-            {
-                // Ignore if no handler registered in headless/test runs
-            }
-        }
-
-        System.Windows.DragDropEffects result;
-        try
-        {
-            result = DragDrop.DoDragDrop(this, data, System.Windows.DragDropEffects.Move | System.Windows.DragDropEffects.Copy);
-        }
-        finally
-        {
-            if (unhiddenForDrag.Count > 0)
-                _messenger.Send(new FinishExternalDragMessage(unhiddenForDrag));
-        }
+        var result = DragDrop.DoDragDrop(this, data, System.Windows.DragDropEffects.Move | System.Windows.DragDropEffects.Copy);
 
         // If Explorer moved a physical file away from Desktop during external drag, prune vanished items from this fence.
         if (result == System.Windows.DragDropEffects.Move && !_vm.IsPortal && filePaths.Length > 0)

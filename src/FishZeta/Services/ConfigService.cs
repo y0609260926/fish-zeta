@@ -147,6 +147,16 @@ public sealed class ConfigService
             config.Version = 6;
         }
 
+        if (config.Version < 7)
+        {
+            var hideViaCanvas = config.TakeOverDesktopIcons || config.HideFencedNativeIcons;
+            config.HideFencedNativeIcons = hideViaCanvas;
+            config.TakeOverDesktopIcons = hideViaCanvas;
+            config.Version = 7;
+        }
+
+        config.TakeOverDesktopIcons = config.HideFencedNativeIcons;
+
         if (config.Rules.Count == 0 && !config.CustomRulesConfigured)
             config.Rules = CreateDefaultRules();
 
@@ -308,11 +318,11 @@ public sealed class ConfigService
         var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
         return new AppConfig
         {
-            Version = 6,
+            Version = 7,
             IsLocked = false,
             AutoOrganizeEnabled = false,
             HideFencedNativeIcons = true,
-            TakeOverDesktopIcons = false,
+            TakeOverDesktopIcons = true,
             ShowDesktopCanvasIcons = true,
             ShowSystemDesktopIcons = true,
             DesktopRightClickMode = DesktopRightClickMode.FishZetaMenuWithNativeEntry,

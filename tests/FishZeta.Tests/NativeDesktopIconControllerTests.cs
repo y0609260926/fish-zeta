@@ -41,7 +41,7 @@ public sealed class NativeDesktopIconControllerTests
     }
 
     [Fact]
-    public void SyncFencedIcons_HidesAndRestoresRealTempFileAttributesWithoutMovingFile()
+    public void SyncFencedIcons_NeverHidesFilesAndRestoresLegacyHiddenAttributes()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_attr_{Guid.NewGuid():N}");
         var fakeDesktop = Path.Combine(tempRoot, "Desktop");
@@ -80,34 +80,29 @@ public sealed class NativeDesktopIconControllerTests
 
             var controller = new NativeDesktopIconController();
 
-            // 1. Sync hides attributes without moving files off desktop
+            // 1. SyncFencedIcons NEVER sets Hidden/System on disk
             var changed1 = controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false);
-            Assert.True(changed1);
+            Assert.False(changed1);
             Assert.True(File.Exists(filePath));
             Assert.True(Directory.Exists(dirPath));
-            Assert.True((File.GetAttributes(filePath) & FileAttributes.Hidden) != 0);
-            Assert.True((File.GetAttributes(dirPath) & FileAttributes.Hidden) != 0);
-            Assert.Equal(2, config.NativeHiddenAttributes.Count);
-
-            // 2. Re-syncing does ZERO work and returns false
-            var changed2 = controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false);
-            Assert.False(changed2);
-
-            // 3. Removing 1 item from fence restores only that item's original attributes
-            config.Fences[0].Items.RemoveAt(0);
-            var changed3 = controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false);
-            Assert.True(changed3);
-            Assert.True((File.GetAttributes(filePath) & FileAttributes.Hidden) == 0);
             Assert.Equal(origFileAttr, File.GetAttributes(filePath));
-            Assert.True((File.GetAttributes(dirPath) & FileAttributes.Hidden) != 0);
-            Assert.Single(config.NativeHiddenAttributes);
-
-            // 4. RestoreAllHiddenIcons restores everything and clears tracking dictionary
-            var changed4 = controller.RestoreAllHiddenIcons(config, fakeDesktop, fakePublic, notifyShell: false);
-            Assert.True(changed4);
-            Assert.True((File.GetAttributes(dirPath) & FileAttributes.Hidden) == 0);
             Assert.Equal(origDirAttr, File.GetAttributes(dirPath));
             Assert.Empty(config.NativeHiddenAttributes);
+
+            // 2. Legacy hidden attributes left from older versions are automatically restored and cleared
+            File.SetAttributes(filePath, origFileAttr | FileAttributes.Hidden | FileAttributes.System);
+            File.SetAttributes(dirPath, origDirAttr | FileAttributes.Hidden);
+            config.NativeHiddenAttributes[filePath] = (int)origFileAttr;
+            config.NativeHiddenAttributes[dirPath] = (int)origDirAttr;
+
+            var changed2 = controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false);
+            Assert.True(changed2);
+            Assert.Equal(origFileAttr, File.GetAttributes(filePath));
+            Assert.Equal(origDirAttr, File.GetAttributes(dirPath));
+            Assert.Empty(config.NativeHiddenAttributes);
+
+            // 3. Re-syncing after cleanup is a no-op
+            Assert.False(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
         }
         finally
         {
@@ -117,7 +112,7 @@ public sealed class NativeDesktopIconControllerTests
     }
 
     [Fact]
-    public void SyncAndRestore_SavesOriginalPositionsAndRestoresBothUnhiddenAndUntouchedIcons()
+    public void RestoreLegacyHidden_RestoresBothUnhiddenAndUntouchedIcons()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_pos_{Guid.NewGuid():N}");
         var fakeDesktop = Path.Combine(tempRoot, "Desktop");
@@ -131,43 +126,33 @@ public sealed class NativeDesktopIconControllerTests
             var keepPath = Path.Combine(fakeDesktop, "Keep.txt");
             File.WriteAllText(reportPath, "report");
             File.WriteAllText(keepPath, "keep");
+            var origReportAttrs = File.GetAttributes(reportPath);
+            File.SetAttributes(reportPath, origReportAttrs | FileAttributes.Hidden);
 
             var fakeProvider = new FakeDesktopPositionProvider();
-            fakeProvider.LivePositions[reportPath] = new DesktopIconPos { X = 400, Y = 200 };
-            fakeProvider.LivePositions[keepPath] = new DesktopIconPos { X = 800, Y = 300 };
+            fakeProvider.LivePositions[reportPath] = new DesktopIconPos { X = 0, Y = 0 };
+            fakeProvider.LivePositions[keepPath] = new DesktopIconPos { X = 920, Y = 360 };
 
             var config = new AppConfig
             {
-                TakeOverDesktopIcons = false,
-                HideFencedNativeIcons = true,
-                Fences =
-                [
-                    new FenceModel
-                    {
-                        Title = "Docs",
-                        Kind = FenceKind.Virtual,
-                        Items = [new FenceItemModel { Path = reportPath }]
-                    }
-                ]
+                NativeHiddenAttributes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [reportPath] = (int)origReportAttrs
+                },
+                NativeIconPositions = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [reportPath] = new DesktopIconPos { X = 400, Y = 200 }
+                }
             };
 
             var controller = new NativeDesktopIconController(positionProvider: fakeProvider);
-            Assert.True(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
-            Assert.True(config.NativeIconPositions.TryGetValue(reportPath, out var savedPos));
-            Assert.Equal(400, savedPos!.X);
-            Assert.Equal(200, savedPos.Y);
-
-            // Simulate user moving untouched Keep.txt while Report.pdf was hidden,
-            // and Explorer forgetting Report.pdf (placing it at 0,0 upon unhide).
-            fakeProvider.LivePositions[keepPath] = new DesktopIconPos { X = 920, Y = 360 };
-            fakeProvider.LivePositions[reportPath] = new DesktopIconPos { X = 0, Y = 0 };
-
             Assert.True(controller.RestoreAllHiddenIcons(config, fakeDesktop, fakePublic, notifyShell: false));
             Assert.NotNull(fakeProvider.LastApplied);
             Assert.Equal(400, fakeProvider.LastApplied![reportPath].X);
             Assert.Equal(200, fakeProvider.LastApplied[reportPath].Y);
             Assert.Equal(920, fakeProvider.LastApplied[keepPath].X);
             Assert.Equal(360, fakeProvider.LastApplied[keepPath].Y);
+            Assert.Empty(config.NativeHiddenAttributes);
             Assert.Empty(config.NativeIconPositions);
         }
         finally
@@ -199,7 +184,7 @@ public sealed class NativeDesktopIconControllerTests
     }
 
     [Fact]
-    public void SyncFencedIcons_PersistsTrackingBeforeMutatingDiskAttributes()
+    public void SyncFencedIcons_DoesNotInvokeWalCallbackOrMutateDiskWhenNoLegacyHiddenState()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_wal_{Guid.NewGuid():N}");
         var fakeDesktop = Path.Combine(tempRoot, "Desktop");
@@ -211,6 +196,7 @@ public sealed class NativeDesktopIconControllerTests
         {
             var filePath = Path.Combine(fakeDesktop, "Important.pdf");
             File.WriteAllText(filePath, "data");
+            var origAttrs = File.GetAttributes(filePath);
 
             var fakeProvider = new FakeDesktopPositionProvider();
             fakeProvider.LivePositions[filePath] = new DesktopIconPos { X = 120, Y = 240 };
@@ -231,30 +217,18 @@ public sealed class NativeDesktopIconControllerTests
             };
 
             var walCallbackInvoked = false;
-            var wasHiddenDuringWalCallback = true;
-            var hadTrackingDuringWalCallback = false;
-            var hadPositionDuringWalCallback = false;
-
             var controller = new NativeDesktopIconController(positionProvider: fakeProvider);
             var changed = controller.SyncFencedIcons(
                 config,
                 fakeDesktop,
                 fakePublic,
                 notifyShell: false,
-                persistBeforeHide: () =>
-                {
-                    walCallbackInvoked = true;
-                    wasHiddenDuringWalCallback = (File.GetAttributes(filePath) & FileAttributes.Hidden) != 0;
-                    hadTrackingDuringWalCallback = config.NativeHiddenAttributes.ContainsKey(filePath);
-                    hadPositionDuringWalCallback = config.NativeIconPositions.ContainsKey(filePath);
-                });
+                persistBeforeHide: () => walCallbackInvoked = true);
 
-            Assert.True(changed);
-            Assert.True(walCallbackInvoked);
-            Assert.False(wasHiddenDuringWalCallback);
-            Assert.True(hadTrackingDuringWalCallback);
-            Assert.True(hadPositionDuringWalCallback);
-            Assert.True((File.GetAttributes(filePath) & FileAttributes.Hidden) != 0);
+            Assert.False(changed);
+            Assert.False(walCallbackInvoked);
+            Assert.Equal(origAttrs, File.GetAttributes(filePath));
+            Assert.Empty(config.NativeHiddenAttributes);
         }
         finally
         {
@@ -420,8 +394,10 @@ public sealed class NativeDesktopIconControllerTests
                 verifyDelayMs: 5,
                 maxWaitAttempts: 10);
 
-            Assert.True(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
-            Assert.Equal(2100, config.NativeIconPositions[restoredPath].X);
+            var origRestoredAttrs = File.GetAttributes(restoredPath);
+            File.SetAttributes(restoredPath, origRestoredAttrs | FileAttributes.Hidden);
+            config.NativeHiddenAttributes[restoredPath] = (int)origRestoredAttrs;
+            config.NativeIconPositions[restoredPath] = new DesktopIconPos { X = 2100, Y = 450 };
 
             // Enable Explorer delay simulation; initial RestoreAllHiddenIcons capture sees only untouchedPath, then poll 4 exposes App.lnk
             withholdRestored = true;
@@ -506,7 +482,10 @@ public sealed class NativeDesktopIconControllerTests
                 verifyDelayMs: 5,
                 maxWaitAttempts: 5);
 
-            Assert.True(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+            var origFileAttrs = File.GetAttributes(filePath);
+            File.SetAttributes(filePath, origFileAttrs | FileAttributes.Hidden);
+            config.NativeHiddenAttributes[filePath] = (int)origFileAttrs;
+            config.NativeIconPositions[filePath] = new DesktopIconPos { X = 1800, Y = 620 };
             provider.LivePositions[filePath] = new DesktopIconPos { X = 0, Y = 0 };
 
             Assert.True(controller.RestoreAllHiddenIcons(
@@ -589,7 +568,10 @@ public sealed class NativeDesktopIconControllerTests
                 verifyDelayMs: 5,
                 maxWaitAttempts: 3);
 
-            Assert.True(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+            var origFileAttrs = File.GetAttributes(filePath);
+            File.SetAttributes(filePath, origFileAttrs | FileAttributes.Hidden);
+            config.NativeHiddenAttributes[filePath] = (int)origFileAttrs;
+            config.NativeIconPositions[filePath] = new DesktopIconPos { X = 1540, Y = 710 };
 
             // Explorer never surfaces the item during restore window
             includeFileInView = false;
@@ -604,10 +586,11 @@ public sealed class NativeDesktopIconControllerTests
             Assert.Equal(1540, preserved!.X);
             Assert.Equal(710, preserved.Y);
 
-            // Next startup sees scrambled (0, 0) in Explorer, but must NOT overwrite preserved (1540, 710)
+            // Next startup sees scrambled (0, 0) in Explorer, and SyncFencedIcons neither hides nor overwrites preserved (1540, 710)
             includeFileInView = true;
             provider.LivePositions[filePath] = new DesktopIconPos { X = 0, Y = 0 };
-            Assert.True(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+            Assert.False(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+            Assert.True((File.GetAttributes(filePath) & FileAttributes.Hidden) == 0);
             Assert.Equal(1540, config.NativeIconPositions[filePath].X);
             Assert.Equal(710, config.NativeIconPositions[filePath].Y);
         }
@@ -682,26 +665,24 @@ public sealed class NativeDesktopIconControllerTests
                     maxWaitAttempts: 5,
                     dispatcherOverride: dispatcher);
 
-                Assert.True(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+                var origFirstAttrs = File.GetAttributes(firstPath);
+                var origSecondAttrs = File.GetAttributes(secondPath);
+                File.SetAttributes(firstPath, origFirstAttrs | FileAttributes.Hidden);
+                File.SetAttributes(secondPath, origSecondAttrs | FileAttributes.Hidden);
+                config.NativeHiddenAttributes[firstPath] = (int)origFirstAttrs;
+                config.NativeHiddenAttributes[secondPath] = (int)origSecondAttrs;
+                config.NativeIconPositions[firstPath] = new DesktopIconPos { X = 1200, Y = 100 };
+                config.NativeIconPositions[secondPath] = new DesktopIconPos { X = 1300, Y = 200 };
                 provider.LivePositions[firstPath] = new DesktopIconPos { X = 0, Y = 0 };
                 provider.LivePositions[secondPath] = new DesktopIconPos { X = 0, Y = 0 };
 
-                // Remove first item asynchronously (queued on DispatcherTimer)
-                config.Fences[0].Items.RemoveAt(0);
-                Assert.True(controller.SyncFencedIcons(
+                // Restore legacy items asynchronously (queued pending restore)
+                Assert.True(controller.RestoreAllHiddenIcons(
                     config,
                     fakeDesktop,
                     fakePublic,
                     notifyShell: false,
-                    persistAfterPositionRestore: () => finalizedCount++));
-
-                // Remove second item asynchronously before timer fires (merges with pending batch)
-                config.Fences[0].Items.RemoveAt(0);
-                Assert.True(controller.SyncFencedIcons(
-                    config,
-                    fakeDesktop,
-                    fakePublic,
-                    notifyShell: false,
+                    waitForPositionRestore: false,
                     persistAfterPositionRestore: () => finalizedCount++));
 
                 Assert.Equal(0, provider.ApplyCallCount);
@@ -714,7 +695,7 @@ public sealed class NativeDesktopIconControllerTests
                 Assert.Equal(100, provider.LivePositions[firstPath].Y);
                 Assert.Equal(1300, provider.LivePositions[secondPath].X);
                 Assert.Equal(200, provider.LivePositions[secondPath].Y);
-                Assert.Equal(2, finalizedCount);
+                Assert.Equal(1, finalizedCount);
                 Assert.Empty(config.NativeIconPositions);
 
                 System.Windows.Threading.Dispatcher.ExitAllFrames();
@@ -738,12 +719,12 @@ public sealed class NativeDesktopIconControllerTests
     }
 
     [Theory]
-    [InlineData(true, false, true, false, false)]
+    [InlineData(true, false, true, false, true)]
     [InlineData(true, false, true, true, true)]
     [InlineData(true, true, true, false, true)]
     [InlineData(true, false, false, false, true)]
     [InlineData(false, true, false, true, false)]
-    public void ShouldIncludePublicDesktopForOrganize_RespectsModeAndElevation(
+    public void ShouldIncludePublicDesktopForOrganize_RespectsIncludePublicDesktopRegardlessOfElevation(
         bool includePublicDesktop,
         bool takeOverDesktopIcons,
         bool hideFencedNativeIcons,
@@ -817,7 +798,10 @@ public sealed class NativeDesktopIconControllerTests
                 verifyDelayMs: 5,
                 maxWaitAttempts: 5);
 
-            Assert.True(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+            var origAttrs = File.GetAttributes(filePath);
+            File.SetAttributes(filePath, origAttrs | FileAttributes.Hidden);
+            config.NativeHiddenAttributes[filePath] = (int)origAttrs;
+            config.NativeIconPositions[filePath] = new DesktopIconPos { X = 1400, Y = 500 };
             provider.LivePositions[filePath] = new DesktopIconPos { X = 0, Y = 0 };
 
             Assert.True(controller.RestoreAllHiddenIcons(
@@ -890,7 +874,10 @@ public sealed class NativeDesktopIconControllerTests
                 verifyDelayMs: 5,
                 maxWaitAttempts: 5);
 
-            Assert.True(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+            var origAttrs = File.GetAttributes(filePath);
+            File.SetAttributes(filePath, origAttrs | FileAttributes.Hidden);
+            config.NativeHiddenAttributes[filePath] = (int)origAttrs;
+            config.NativeIconPositions[filePath] = new DesktopIconPos { X = 1400, Y = 500 };
             provider.LivePositions[filePath] = new DesktopIconPos { X = 0, Y = 0 };
 
             Assert.True(controller.RestoreAllHiddenIcons(
@@ -1014,7 +1001,7 @@ public sealed class NativeDesktopIconControllerTests
             Assert.True((releasedAttrs & FileAttributes.Hidden) == 0);
             Assert.True((releasedAttrs & FileAttributes.System) == 0);
 
-            // Next startup: Explorer placed the icon at a default reboot slot (0, 0); re-hiding must keep (640, 320)
+            // Next startup: Explorer placed the icon at a default reboot slot (0, 0); SyncFencedIcons must NOT re-hide it or overwrite (640, 320)
             var provider = new ScriptedDesktopPositionProvider(
                 onCapture: live => new Dictionary<string, DesktopIconPos>(live, StringComparer.OrdinalIgnoreCase),
                 onApply: (_, _, _) => 0);
@@ -1025,10 +1012,10 @@ public sealed class NativeDesktopIconControllerTests
                 provider,
                 useDeferredShellWait: false))
             {
-                Assert.True(startupController.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+                Assert.False(startupController.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
             }
 
-            Assert.True((File.GetAttributes(filePath) & FileAttributes.Hidden) != 0);
+            Assert.True((File.GetAttributes(filePath) & FileAttributes.Hidden) == 0);
             Assert.True(config.NativeIconPositions.TryGetValue(filePath, out var kept));
             Assert.Equal(640, kept!.X);
             Assert.Equal(320, kept.Y);

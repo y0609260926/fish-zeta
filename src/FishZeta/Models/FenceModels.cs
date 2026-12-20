@@ -189,11 +189,11 @@ public sealed class AutoRuleModel
 
 public sealed class AppConfig
 {
-    public int Version { get; set; } = 6;
+    public int Version { get; set; } = 7;
     public bool IsLocked { get; set; }
     public bool AutoOrganizeEnabled { get; set; }
     public bool HideFencedNativeIcons { get; set; } = true;
-    public bool TakeOverDesktopIcons { get; set; }
+    public bool TakeOverDesktopIcons { get; set; } = true;
     public bool ShowDesktopCanvasIcons { get; set; } = true;
     public bool ShowSystemDesktopIcons { get; set; } = true;
     public DesktopRightClickMode DesktopRightClickMode { get; set; } = DesktopRightClickMode.FishZetaMenuWithNativeEntry;

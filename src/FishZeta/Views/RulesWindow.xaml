@@ -253,11 +253,6 @@
                                 <Border Style="{StaticResource SettingsRowDivider}" />
 
                                 <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
-                                          IsChecked="{Binding TakeOverDesktopIcons, Mode=TwoWay}"
-                                          Content="{x:Static res:Strings.Rules_CheckTakeOverDesktop}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
                                           IsChecked="{Binding ShowSystemDesktopIcons, Mode=TwoWay}"
                                           Content="{x:Static res:Strings.Rules_CheckShowSystemIcons}" />
                                 <Border Style="{StaticResource SettingsRowDivider}" />

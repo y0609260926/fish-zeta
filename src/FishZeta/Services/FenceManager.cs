@@ -731,6 +731,9 @@ public sealed class FenceManager :
                 return;
 
             _startupGatePassed = true;
+            Config.TakeOverDesktopIcons = Config.HideFencedNativeIcons;
+            if (Config.TakeOverDesktopIcons)
+                ImportNativeDesktopPositionsIfNeeded(gateResult.LiveSnapshot);
             ApplyDesktopTakeoverMode(syncIcons: false);
             foreach (var w in _windows)
                 DesktopHostHelper.AttachToDesktopLayer(w);
@@ -871,6 +874,10 @@ public sealed class FenceManager :
                 return;
 
             _startupGatePassed = true;
+            Config.TakeOverDesktopIcons = Config.HideFencedNativeIcons;
+            if (Config.TakeOverDesktopIcons)
+                ImportNativeDesktopPositionsIfNeeded(gateResult.LiveSnapshot);
+            ApplyDesktopTakeoverMode(syncIcons: true);
             SyncNativeIconsAndSave(DesktopShutdownReason.ExplorerRestart);
         }, DispatcherPriority.Normal, cancellationToken);
     }
@@ -1100,12 +1107,67 @@ public sealed class FenceManager :
             ScheduleSave();
     }
 
+    private int ImportNativeDesktopPositionsIfNeeded(DesktopShellSnapshot? snapshot = null)
+    {
+        snapshot ??= _nativeIconController.CaptureDesktopSnapshot();
+        var merged = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase);
+
+        if (snapshot is { IsAvailable: true, Positions.Count: > 0 })
+        {
+            foreach (var (key, pos) in snapshot.Positions)
+                merged[key] = pos;
+        }
+
+        if (Config.NativeIconPositions.Count > 0)
+        {
+            foreach (var (key, pos) in Config.NativeIconPositions)
+                merged.TryAdd(key, pos);
+        }
+
+        if (merged.Count == 0)
+            return 0;
+
+        var canvasBoundsDip = new RectBox(0, 0, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        var (scaleX, scaleY) = MonitorHelper.GetPrimaryMonitorDpiScale();
+        double offsetX = 0;
+        double offsetY = 0;
+        if (DesktopHostHelper.TryGetDesktopListViewClientOrigin(out var lvOrigin))
+        {
+            var (vsX, vsY) = DesktopHostHelper.GetVirtualScreenPixelOrigin();
+            offsetX = lvOrigin.X - vsX;
+            offsetY = lvOrigin.Y - vsY;
+        }
+
+        var imported = DesktopCanvasService.ImportNativePositions(
+            merged,
+            Config.DesktopIconPositions,
+            canvasBoundsDip,
+            scaleX,
+            scaleY,
+            offsetX,
+            offsetY,
+            overwriteExisting: false);
+
+        if (imported > 0)
+            ScheduleSave();
+
+        return imported;
+    }
+
     private void ApplyDesktopTakeoverMode(bool syncIcons = true)
     {
+        Config.TakeOverDesktopIcons = Config.HideFencedNativeIcons;
+
+        // Always restore any legacy FileAttributes.Hidden / registry entries left over from older versions.
+        if (Config.NativeHiddenAttributes.Count > 0
+            && _nativeIconController.RestoreAllHiddenIcons(Config, persistAfterPositionRestore: ScheduleSave))
+        {
+            SaveImmediate();
+        }
+
         if (Config.TakeOverDesktopIcons)
         {
-            if (_nativeIconController.RestoreAllHiddenIcons(Config, persistAfterPositionRestore: ScheduleSave))
-                SaveImmediate();
+            ImportNativeDesktopPositionsIfNeeded();
 
             if (DesktopHostHelper.AreDesktopIconsVisible())
             {
@@ -1138,14 +1200,11 @@ public sealed class FenceManager :
                 _desktopCanvas = null;
             }
 
-            if (_nativeDesktopHiddenByUs)
+            if (_nativeDesktopHiddenByUs || !DesktopHostHelper.AreDesktopIconsVisible())
             {
                 DesktopHostHelper.SetDesktopIconsVisible(true);
                 _nativeDesktopHiddenByUs = false;
             }
-
-            if (syncIcons && Config.HideFencedNativeIcons)
-                SyncNativeIconsAndSave();
         }
     }
 
@@ -1273,44 +1332,48 @@ public sealed class FenceManager :
         if (_disposed || _isSessionEnding)
             return;
 
-        if (!Config.TakeOverDesktopIcons && Config.HideFencedNativeIcons)
-        {
-            if (_nativeIconController.SyncFencedIcons(
+        if (Config.NativeHiddenAttributes.Count > 0
+            && _nativeIconController.RestoreAllHiddenIcons(
                 Config,
-                persistBeforeHide: SaveImmediate,
                 persistAfterPositionRestore: ScheduleSave,
-                onPositionsCaptured: SaveNormalSessionSnapshot,
                 shutdownReason: shutdownReason))
-            {
-                ScheduleSave();
-            }
+        {
+            ScheduleSave();
         }
     }
 
-    public void SyncNativeIconsNow() => SyncNativeIconsAndSave();
+    public void SyncNativeIconsNow()
+    {
+        SyncNativeIconsAndSave();
+        _desktopCanvas?.RefreshIcons();
+    }
 
     public void RestoreAllParkedNativeIconsNow()
     {
-        if (_nativeIconController.RestoreAllHiddenIcons(Config, persistAfterPositionRestore: ScheduleSave))
+        var restoredLegacy = _nativeIconController.RestoreAllHiddenIcons(Config, persistAfterPositionRestore: ScheduleSave);
+        if (restoredLegacy)
             SaveImmediate();
+
+        if (_desktopCanvas is not null)
+        {
+            _desktopCanvas.RefreshIcons();
+        }
+        else if (!Config.TakeOverDesktopIcons)
+        {
+            DesktopHostHelper.SetDesktopIconsVisible(true);
+            _nativeDesktopHiddenByUs = false;
+        }
+
         StateUpdated?.Invoke();
     }
 
     public void ToggleHideFencedNativeIcons()
     {
-        Config.HideFencedNativeIcons = !Config.HideFencedNativeIcons;
-        if (!Config.HideFencedNativeIcons)
-        {
-            _nativeIconController.RestoreAllHiddenIcons(Config, persistAfterPositionRestore: ScheduleSave);
-            SaveImmediate();
-        }
-        else
-        {
-            if (!Config.TakeOverDesktopIcons)
-                SyncNativeIconsAndSave();
-            ScheduleSave();
-        }
-
+        var next = !Config.HideFencedNativeIcons;
+        Config.HideFencedNativeIcons = next;
+        Config.TakeOverDesktopIcons = next;
+        ApplyDesktopTakeoverMode(syncIcons: true);
+        SaveImmediate();
         StateUpdated?.Invoke();
     }
 
@@ -1884,8 +1947,7 @@ public sealed class FenceManager :
 
     public void OpenRulesAndSettings()
     {
-        var prevTakeOver = Config.TakeOverDesktopIcons;
-        var prevHideNative = Config.HideFencedNativeIcons;
+        var prevMode = Config.HideFencedNativeIcons;
         var dialog = _windowFactory.CreateRulesWindow(Config, rules => OrganizeDesktopNow(rules));
         if (dialog.ShowDialog() == true)
         {
@@ -1897,21 +1959,10 @@ public sealed class FenceManager :
             App.ApplyLanguagePreference(Config.Language);
             _appFocusMonitor.SyncMonitoringState();
 
-            if (prevTakeOver != Config.TakeOverDesktopIcons)
+            Config.TakeOverDesktopIcons = Config.HideFencedNativeIcons;
+            if (prevMode != Config.HideFencedNativeIcons)
             {
                 ApplyDesktopTakeoverMode();
-            }
-            else if (prevHideNative != Config.HideFencedNativeIcons)
-            {
-                if (!Config.HideFencedNativeIcons)
-                {
-                    if (_nativeIconController.RestoreAllHiddenIcons(Config, persistAfterPositionRestore: ScheduleSave))
-                        SaveImmediate();
-                }
-                else if (!Config.TakeOverDesktopIcons)
-                {
-                    SyncNativeIconsAndSave();
-                }
             }
             else
             {

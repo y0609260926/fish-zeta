@@ -10,12 +10,12 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PlatformTarget>x64</PlatformTarget>
     <CsWin32PlatformTarget>x64</CsWin32PlatformTarget>
-    <NoWarn>$(NoWarn);WPF0001</NoWarn>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- WFO0003: WPF entry point does not call WinForms ApplicationConfiguration.Initialize(); PerMonitorV2 must stay in app.manifest. -->
+    <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
     <AssemblyName>FishZeta</AssemblyName>
     <RootNamespace>FishZeta</RootNamespace>
-    <Version>1.3.9</Version>
-    <AppBuildVersion>26A166</AppBuildVersion>
+    <Version>1.3.10</Version>
+    <AppBuildVersion>26A167</AppBuildVersion>
     <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>

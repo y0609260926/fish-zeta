@@ -566,6 +566,15 @@ Broken target: {1}</value>
   <data name="Canvas_MenuDeleteMultiFormat" xml:space="preserve">
     <value>Move {0} Items to Recycle Bin</value>
   </data>
+  <data name="Canvas_RenameFailedFormat" xml:space="preserve">
+    <value>Rename failed: {0}</value>
+  </data>
+  <data name="Canvas_RenameExistsError" xml:space="preserve">
+    <value>A file or folder with this name already exists.</value>
+  </data>
+  <data name="Canvas_RenameInvalidNameError" xml:space="preserve">
+    <value>The file name contains invalid characters.</value>
+  </data>
   <data name="Canvas_ConfirmRecycleMultiFormat" xml:space="preserve">
     <value>Move {0} selected desktop items to the Recycle Bin?</value>
   </data>
@@ -756,7 +765,7 @@ Broken target: {1}</value>
     <value>General &amp; Hotkeys</value>
   </data>
   <data name="Rules_CheckHideFencedNative" xml:space="preserve">
-    <value>Hide native desktop icons already in fences</value>
+    <value>Hide fenced desktop icons (via desktop canvas, without altering file attributes)</value>
   </data>
   <data name="Rules_CheckTakeOverDesktop" xml:space="preserve">
     <value>Use custom desktop canvas (Experimental)</value>

@@ -1052,9 +1052,6 @@
 
                                 <TextBlock Style="{StaticResource ToolGroupHeaderStyle}" Text="{x:Static res:Strings.Tray_ToolGroupIcons}" />
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
-                                        Content="{x:Static res:Strings.Tray_ToolSyncNativeIcons}"
-                                        Command="{Binding SyncNativeIconsNowCommand}" />
-                                <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
                                         Content="{x:Static res:Strings.Tray_ToolRestoreNativeIcons}"
                                         Command="{Binding RestoreAllParkedNativeIconsNowCommand}" />
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"

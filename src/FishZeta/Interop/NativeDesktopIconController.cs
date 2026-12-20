@@ -14,10 +14,9 @@ using Windows.Win32.UI.Shell;
 namespace FishZeta.Interop;
 
 /// <summary>
-/// Event-driven controller that hides desktop duplicates of fenced items
-/// by setting FileAttributes.Hidden (or Registry HideDesktopIcons for system virtual icons)
-/// and notifying Explorer via SHChangeNotify, without moving any files on disk.
-/// Captures original desktop coordinates via IFolderView and restores them when unhidden.
+/// Event-driven controller that captures and restores native desktop icon coordinates via IFolderView
+/// and restores any legacy FileAttributes.Hidden / Registry HideDesktopIcons state left over from older versions.
+/// It never writes FileAttributes.Hidden or FileAttributes.System to disk.
 /// </summary>
 public sealed class NativeDesktopIconController : IDisposable
 {
@@ -39,7 +38,6 @@ public sealed class NativeDesktopIconController : IDisposable
     private MonitorTopologySnapshot? _lastValidTopology;
     private CancellationTokenSource? _pendingRestoreCts;
     private PendingPositionRestore? _pendingRestore;
-    private bool _publicDesktopWarningSent;
     private volatile bool _disposed;
 
     public DesktopShellSnapshot? LastValidShellSnapshot
@@ -212,13 +210,7 @@ public sealed class NativeDesktopIconController : IDisposable
         bool takeOverDesktopIcons,
         bool hideFencedNativeIcons,
         bool? isElevatedOverride = null)
-    {
-        if (!includePublicDesktop)
-            return false;
-        if (takeOverDesktopIcons || !hideFencedNativeIcons)
-            return true;
-        return isElevatedOverride ?? IsProcessElevated();
-    }
+        => includePublicDesktop;
 
     public static bool IsExplorerShowingHiddenFiles()
     {
@@ -302,23 +294,17 @@ public sealed class NativeDesktopIconController : IDisposable
         Action<DesktopShellSnapshot, MonitorTopologySnapshot>? onPositionsCaptured = null,
         string shutdownReason = DesktopShutdownReason.None)
     {
-        if (config.TakeOverDesktopIcons || !config.HideFencedNativeIcons)
+        if (config.NativeHiddenAttributes.Count == 0)
             return false;
 
-        return ExecuteSync(
+        return RestoreAllHiddenIcons(
             config,
-            hideDesired: true,
             customUserDesktopDir,
             customPublicDesktopDir,
             notifyShell,
             waitForPositionRestore: false,
-            persistBeforeHide,
-            persistAfterPositionRestore,
-            onPositionsCaptured,
-            shutdownReason,
-            snapshotHash: null,
-            snapshotVersion: DesktopLayoutSnapshotService.CurrentSnapshotVersion,
-            targetTopology: null);
+            persistAfterPositionRestore: persistAfterPositionRestore ?? persistBeforeHide,
+            shutdownReason: shutdownReason);
     }
 
     public bool RestoreAllHiddenIcons(
@@ -396,6 +382,7 @@ public sealed class NativeDesktopIconController : IDisposable
 
     public void ReapplyHiddenAfterExternalDrag(AppConfig config, IReadOnlyList<ExternalDragRestoreEntry> entries)
     {
+        // FileAttributes.Hidden / System are no longer written to disk; only prune entries whose files no longer exist.
         foreach (var entry in entries)
         {
             if (!config.NativeHiddenAttributes.ContainsKey(entry.Path))
@@ -405,16 +392,6 @@ public sealed class NativeDesktopIconController : IDisposable
             {
                 config.NativeHiddenAttributes.Remove(entry.Path);
                 config.NativeIconPositions.Remove(entry.Path);
-                continue;
-            }
-
-            try
-            {
-                File.SetAttributes(entry.Path, (FileAttributes)entry.TargetHiddenAttributes);
-            }
-            catch (Exception ex)
-            {
-                LogMessages.LogDesktopShellWarning(_logger, ex, nameof(ReapplyHiddenAfterExternalDrag));
             }
         }
     }
@@ -434,33 +411,13 @@ public sealed class NativeDesktopIconController : IDisposable
         int snapshotVersion = DesktopLayoutSnapshotService.CurrentSnapshotVersion,
         MonitorTopologySnapshot? targetTopology = null)
     {
-        IEnumerable<string> fenced = hideDesired ? DesktopCanvasService.CollectFencedPaths(config) : [];
-        var (rawToHide, toRestore) = ComputeAttributeDiff(
-            fenced,
+        var (_, toRestore) = ComputeAttributeDiff(
+            [],
             config.NativeHiddenAttributes,
             customUserDesktopDir,
             customPublicDesktopDir);
 
-        var toHide = rawToHide.Where(p => !_accessDeniedPaths.Contains(p)).ToList();
-        if (customPublicDesktopDir is null && toHide.Count > 0 && !IsProcessElevated())
-        {
-            var realPublicDesktop = NormalizeDir(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory));
-            if (!string.IsNullOrEmpty(realPublicDesktop))
-            {
-                toHide.RemoveAll(p =>
-                {
-                    if (SystemShellIcons.IsShellVirtualPath(p))
-                        return false;
-                    var parent = NormalizeDir(Path.GetDirectoryName(p));
-                    if (!parent.Equals(realPublicDesktop, StringComparison.OrdinalIgnoreCase))
-                        return false;
-                    _accessDeniedPaths.Add(p);
-                    return true;
-                });
-            }
-        }
-
-        if (toHide.Count == 0 && toRestore.Count == 0)
+        if (toRestore.Count == 0)
         {
             if (waitForPositionRestore && _pendingRestore is not null)
                 return FlushPendingPositionRestore();
@@ -483,162 +440,10 @@ public sealed class NativeDesktopIconController : IDisposable
         if (capturedShellSnapshot is { IsAvailable: true })
             onPositionsCaptured?.Invoke(capturedShellSnapshot, currentTopology);
 
-        var useSystemFlag = IsExplorerShowingHiddenFiles();
         var touchedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var touchedVirtual = false;
         var hiddenCount = 0;
         var restoredCount = 0;
-
-        if (toHide.Count > 0)
-        {
-            var pendingVirtual = new List<(string Path, int OriginalVal)>();
-            var pendingFiles = new List<(string Path, FileAttributes OriginalAttrs)>();
-
-            // Phase 1: record original attributes & coordinates BEFORE mutating disk/registry (WAL)
-            foreach (var path in toHide)
-            {
-                if (SystemShellIcons.IsShellVirtualPath(path))
-                {
-                    if (TryReadVirtualIconOriginalValue(path, out var origVal))
-                    {
-                        pendingVirtual.Add((path, origVal));
-                        config.NativeHiddenAttributes[path] = origVal;
-                        if (!config.NativeIconPositions.ContainsKey(path)
-                            && currentDesktopPositions is not null
-                            && currentDesktopPositions.TryGetValue(path, out var vPos))
-                        {
-                            config.NativeIconPositions[path] = new DesktopIconPos { X = vPos.X, Y = vPos.Y };
-                        }
-                    }
-                    continue;
-                }
-
-                if (!File.Exists(path) && !Directory.Exists(path))
-                    continue;
-
-                try
-                {
-                    var orig = File.GetAttributes(path);
-                    pendingFiles.Add((path, orig));
-                    config.NativeHiddenAttributes[path] = (int)orig;
-                    if (!config.NativeIconPositions.ContainsKey(path)
-                        && currentDesktopPositions is not null
-                        && currentDesktopPositions.TryGetValue(path, out var pos))
-                    {
-                        config.NativeIconPositions[path] = new DesktopIconPos { X = pos.X, Y = pos.Y };
-                    }
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    _accessDeniedPaths.Add(path);
-                    LogMessages.LogPublicDesktopAccessDenied(_logger, path);
-                }
-                catch (Exception ex)
-                {
-                    LogMessages.LogHideIconFailed(_logger, ex, path);
-                }
-            }
-
-            if (pendingVirtual.Count > 0 || pendingFiles.Count > 0)
-                persistBeforeHide?.Invoke();
-
-            var rolledBackAny = false;
-
-            // Phase 2: apply registry & file attribute changes
-            foreach (var (path, _) in pendingVirtual)
-            {
-                if (TrySetVirtualIconHidden(path, hide: true))
-                {
-                    touchedVirtual = true;
-                    hiddenCount++;
-                }
-                else
-                {
-                    config.NativeHiddenAttributes.Remove(path);
-                    config.NativeIconPositions.Remove(path);
-                    rolledBackAny = true;
-                }
-            }
-
-            foreach (var (path, orig) in pendingFiles)
-            {
-                try
-                {
-                    var target = orig | FileAttributes.Hidden;
-                    if (useSystemFlag)
-                        target |= FileAttributes.System;
-
-                    File.SetAttributes(path, target);
-
-                    var parent = Path.GetDirectoryName(path);
-                    if (!string.IsNullOrEmpty(parent))
-                        touchedDirs.Add(parent);
-
-                    hiddenCount++;
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    config.NativeHiddenAttributes.Remove(path);
-                    config.NativeIconPositions.Remove(path);
-                    rolledBackAny = true;
-                    _accessDeniedPaths.Add(path);
-                    LogMessages.LogPublicDesktopAccessDenied(_logger, path);
-                    if (!_publicDesktopWarningSent)
-                    {
-                        _publicDesktopWarningSent = true;
-                        WeakReferenceMessenger.Default.Send(new TrayNotificationMessage(
-                            Strings.Notify_PermissionTitle,
-                            Strings.Notify_PermissionPublicDesktop,
-                            IsWarning: true,
-                            ActionId: "restart_admin",
-                            ActionLabel: Strings.Notify_PermissionRestartAdminAction));
-                    }
-                }
-                catch (Exception ex)
-                {
-                    config.NativeHiddenAttributes.Remove(path);
-                    config.NativeIconPositions.Remove(path);
-                    rolledBackAny = true;
-                    LogMessages.LogHideIconFailed(_logger, ex, path);
-                }
-            }
-
-            // Prune re-hidden items from any in-flight pending position restore so stale async tasks cannot overwrite/delete their saved positions
-            if (hiddenCount > 0 && Volatile.Read(ref _pendingRestore) is { } activePending)
-            {
-                lock (_pendingRestoreExecLock)
-                {
-                    if (!activePending.Completed)
-                    {
-                        foreach (var (path, _) in pendingFiles)
-                        {
-                            if (config.NativeHiddenAttributes.ContainsKey(path))
-                            {
-                                activePending.RestoredKeys.Remove(path);
-                                activePending.TargetPositions.Remove(path);
-                            }
-                        }
-                        foreach (var (path, _) in pendingVirtual)
-                        {
-                            if (config.NativeHiddenAttributes.ContainsKey(path))
-                            {
-                                activePending.RestoredKeys.Remove(path);
-                                activePending.TargetPositions.Remove(path);
-                            }
-                        }
-                        if (activePending.RestoredKeys.Count == 0)
-                        {
-                            activePending.Completed = true;
-                            CancelPendingTask();
-                            Interlocked.CompareExchange(ref _pendingRestore, null, activePending);
-                        }
-                    }
-                }
-            }
-
-            if (rolledBackAny)
-                persistBeforeHide?.Invoke();
-        }
 
         Dictionary<string, DesktopIconPos>? restoreTargets = null;
         HashSet<string>? restoredKeys = null;

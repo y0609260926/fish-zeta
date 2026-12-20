@@ -161,6 +161,72 @@ public static class DesktopCanvasService
         return new DesktopIconPos { X = snappedX, Y = snappedY };
     }
 
+    public static int ImportNativePositions(
+        IReadOnlyDictionary<string, DesktopIconPos> nativePixelPositions,
+        Dictionary<string, DesktopIconPos> targetCanvasPositions,
+        RectBox canvasBoundsDip,
+        double dpiScaleX,
+        double dpiScaleY,
+        double originOffsetPxX = 0,
+        double originOffsetPxY = 0,
+        bool overwriteExisting = false,
+        double tileWidth = DefaultCellWidth,
+        double tileHeight = DefaultCellHeight)
+    {
+        if (nativePixelPositions.Count == 0)
+            return 0;
+
+        var safeScaleX = dpiScaleX > 0.1 ? dpiScaleX : 1.0;
+        var safeScaleY = dpiScaleY > 0.1 ? dpiScaleY : 1.0;
+        var maxX = Math.Max(canvasBoundsDip.X, canvasBoundsDip.Right - tileWidth);
+        var maxY = Math.Max(canvasBoundsDip.Y, canvasBoundsDip.Bottom - tileHeight);
+        var imported = 0;
+
+        foreach (var (rawKey, pxPos) in nativePixelPositions)
+        {
+            if (string.IsNullOrWhiteSpace(rawKey) || pxPos is null)
+                continue;
+
+            var key = NormalizeKey(rawKey);
+            if (string.IsNullOrEmpty(key))
+                continue;
+
+            if (!overwriteExisting && targetCanvasPositions.ContainsKey(key))
+                continue;
+
+            var dipX = Math.Clamp((pxPos.X + originOffsetPxX) / safeScaleX, canvasBoundsDip.X, maxX);
+            var dipY = Math.Clamp((pxPos.Y + originOffsetPxY) / safeScaleY, canvasBoundsDip.Y, maxY);
+
+            targetCanvasPositions[key] = new DesktopIconPos
+            {
+                X = Math.Round(dipX),
+                Y = Math.Round(dipY)
+            };
+            imported++;
+        }
+
+        return imported;
+    }
+
+    public static bool MigrateIconPosition(
+        Dictionary<string, DesktopIconPos> savedPositions,
+        string oldPath,
+        string newPath)
+    {
+        var oldKey = NormalizeKey(oldPath);
+        var newKey = NormalizeKey(newPath);
+        if (string.IsNullOrEmpty(oldKey) || string.IsNullOrEmpty(newKey))
+            return false;
+
+        if (!savedPositions.TryGetValue(oldKey, out var pos))
+            return false;
+
+        savedPositions[newKey] = pos;
+        if (!oldKey.Equals(newKey, StringComparison.OrdinalIgnoreCase))
+            savedPositions.Remove(oldKey);
+        return true;
+    }
+
     public static string NormalizeKey(string path)
     {
         if (string.IsNullOrWhiteSpace(path))

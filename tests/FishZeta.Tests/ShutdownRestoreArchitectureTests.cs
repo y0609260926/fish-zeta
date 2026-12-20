@@ -579,17 +579,22 @@ public sealed class ShutdownRestoreArchitectureTests
                 verifyDelayMs: 15,
                 maxWaitAttempts: 10);
 
-            Assert.True(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+            // Seed legacy hidden state directly (SyncFencedIcons no longer hides files on disk)
+            foreach (var f in files)
+            {
+                var origAttrs = File.GetAttributes(f);
+                File.SetAttributes(f, origAttrs | FileAttributes.Hidden);
+                config.NativeHiddenAttributes[f] = (int)origAttrs;
+                config.NativeIconPositions[f] = new DesktopIconPos { X = 300, Y = 300 };
+            }
 
-            // Release all icons via async path, then concurrently re-hide half of them
-            config.Fences[0].Items.Clear();
-            controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false);
-
-            config.Fences[0].Items.AddRange(files.Take(3).Select(f => new FenceItemModel { Path = f }));
-            controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false);
+            // Release all legacy hidden icons via async path, then call SyncFencedIcons concurrently
+            Assert.True(controller.RestoreAllHiddenIcons(config, fakeDesktop, fakePublic, notifyShell: false));
+            Assert.False(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
 
             await Task.Delay(120);
             Assert.DoesNotContain(logger.Lines, l => l.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
+            Assert.All(files, f => Assert.True((File.GetAttributes(f) & FileAttributes.Hidden) == 0));
         }
         finally
         {

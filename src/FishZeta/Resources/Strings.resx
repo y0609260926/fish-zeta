@@ -566,6 +566,15 @@
   <data name="Canvas_MenuDeleteMultiFormat" xml:space="preserve">
     <value>将 {0} 项移到回收站</value>
   </data>
+  <data name="Canvas_RenameFailedFormat" xml:space="preserve">
+    <value>重命名失败：{0}</value>
+  </data>
+  <data name="Canvas_RenameExistsError" xml:space="preserve">
+    <value>目标名称已存在。</value>
+  </data>
+  <data name="Canvas_RenameInvalidNameError" xml:space="preserve">
+    <value>文件名包含无效字符。</value>
+  </data>
   <data name="Canvas_ConfirmRecycleMultiFormat" xml:space="preserve">
     <value>确定要将所选的 {0} 个桌面项目移到回收站吗？</value>
   </data>
@@ -756,7 +765,7 @@
     <value>通用与快捷键</value>
   </data>
   <data name="Rules_CheckHideFencedNative" xml:space="preserve">
-    <value>隐藏已归入栅栏的桌面图标</value>
+    <value>隐藏已归入栅栏的桌面图标（通过桌面画布接管，不修改文件属性）</value>
   </data>
   <data name="Rules_CheckTakeOverDesktop" xml:space="preserve">
     <value>使用自绘画布（实验性）</value>

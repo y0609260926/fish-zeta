@@ -314,7 +314,8 @@ public static class CrashRecoveryService
 
         var hasHiddenIcons = config.NativeHiddenAttributes.Count > 0;
         var hasPendingSnapshotRestore = savedSnapshot?.PendingRestoreAfterShutdown == true;
-        var shouldRestoreDesktopVisibility = notifyShell && config.TakeOverDesktopIcons;
+        var shouldRestoreDesktopVisibility = notifyShell
+            && (config.TakeOverDesktopIcons || !DesktopHostHelper.AreDesktopIconsVisible());
         if (!hasHiddenIcons && !hasPendingSnapshotRestore && !shouldRestoreDesktopVisibility)
         {
             if (logger is not null)

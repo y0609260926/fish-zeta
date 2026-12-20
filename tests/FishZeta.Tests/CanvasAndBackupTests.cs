@@ -224,6 +224,137 @@ public sealed class CanvasAndBackupTests
         }
     }
 
+    [Fact]
+    public void DesktopCanvasService_ImportNativePositions_ScalesOffsetsClampsAndPreservesExisting()
+    {
+        var native = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
+        {
+            [@"C:\Desktop\A.txt"] = new() { X = 150, Y = 300 },
+            [@"C:\Desktop\Existing.txt"] = new() { X = 900, Y = 900 },
+            [@"C:\Desktop\Outside.txt"] = new() { X = 5000, Y = 5000 }
+        };
+
+        var target = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
+        {
+            [@"C:\Desktop\Existing.txt"] = new() { X = 42, Y = 84 }
+        };
+
+        var bounds = new RectBox(0, 0, 1280, 720);
+        var imported = DesktopCanvasService.ImportNativePositions(
+            native,
+            target,
+            bounds,
+            dpiScaleX: 1.5,
+            dpiScaleY: 1.5,
+            originOffsetPxX: 15,
+            originOffsetPxY: 30,
+            overwriteExisting: false);
+
+        Assert.Equal(2, imported);
+        Assert.Equal(110, target[@"C:\Desktop\A.txt"].X);
+        Assert.Equal(220, target[@"C:\Desktop\A.txt"].Y);
+        Assert.Equal(42, target[@"C:\Desktop\Existing.txt"].X);
+        Assert.Equal(84, target[@"C:\Desktop\Existing.txt"].Y);
+        Assert.Equal(1280 - DesktopCanvasService.DefaultCellWidth, target[@"C:\Desktop\Outside.txt"].X);
+        Assert.Equal(720 - DesktopCanvasService.DefaultCellHeight, target[@"C:\Desktop\Outside.txt"].Y);
+
+        var overwritten = DesktopCanvasService.ImportNativePositions(
+            native,
+            target,
+            bounds,
+            dpiScaleX: 1.0,
+            dpiScaleY: 1.0,
+            overwriteExisting: true);
+        Assert.Equal(3, overwritten);
+        Assert.Equal(900, target[@"C:\Desktop\Existing.txt"].X);
+    }
+
+    [Fact]
+    public void DesktopCanvasService_MigrateIconPosition_MovesKeyToRenamedPath()
+    {
+        var map = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
+        {
+            [@"C:\Desktop\old.txt"] = new() { X = 120, Y = 240 }
+        };
+
+        Assert.True(DesktopCanvasService.MigrateIconPosition(map, @"C:\Desktop\old.txt", @"C:\Desktop\new.txt"));
+        Assert.False(map.ContainsKey(@"C:\Desktop\old.txt"));
+        Assert.Equal(120, map[@"C:\Desktop\new.txt"].X);
+        Assert.Equal(240, map[@"C:\Desktop\new.txt"].Y);
+        Assert.False(DesktopCanvasService.MigrateIconPosition(map, @"C:\Desktop\missing.txt", @"C:\Desktop\x.txt"));
+    }
+
+    [Fact]
+    public void FileOperationHelper_TryRenameEntry_HandlesNormalCaseOnlyInvalidAndDuplicate()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"fishzeta_rename_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var fileA = Path.Combine(root, "alpha.txt");
+            var fileB = Path.Combine(root, "beta.txt");
+            File.WriteAllText(fileA, "a");
+            File.WriteAllText(fileB, "b");
+
+            Assert.True(FileOperationHelper.TryRenameEntry(fileA, "gamma.txt", out var renamedFile, out var err));
+            Assert.Null(err);
+            Assert.False(File.Exists(fileA));
+            Assert.True(File.Exists(renamedFile));
+
+            Assert.False(FileOperationHelper.TryRenameEntry(renamedFile, "beta.txt", out _, out var dupErr));
+            Assert.False(string.IsNullOrEmpty(dupErr));
+
+            Assert.False(FileOperationHelper.TryRenameEntry(renamedFile, "bad|name.txt", out _, out var badErr));
+            Assert.False(string.IsNullOrEmpty(badErr));
+
+            var dirPath = Path.Combine(root, "myfolder");
+            Directory.CreateDirectory(dirPath);
+            Assert.True(FileOperationHelper.TryRenameEntry(dirPath, "MyFolder", out var casedDir, out var dirErr));
+            Assert.Null(dirErr);
+            var actualName = Path.GetFileName(Directory.GetDirectories(root).Single());
+            Assert.Equal("MyFolder", actualName);
+            Assert.Equal(Path.Combine(root, "MyFolder"), casedDir);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task FileOperationHelper_SameDirectoryCopyAndMoveWorkAsExpected()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"fishzeta_copymove_{Guid.NewGuid():N}");
+        var srcDir = Path.Combine(root, "src");
+        var dstDir = Path.Combine(root, "dst");
+        Directory.CreateDirectory(srcDir);
+        Directory.CreateDirectory(dstDir);
+        try
+        {
+            var file = Path.Combine(srcDir, "note.txt");
+            File.WriteAllText(file, "hello");
+
+            var copiedSame = await FileOperationHelper.CopyEntriesWithMappingAsync([file], srcDir, allowSameDirectoryCopy: true);
+            Assert.Single(copiedSame);
+            Assert.True(File.Exists(copiedSame[0].Dest));
+            Assert.NotEqual(file, copiedSame[0].Dest);
+
+            var movedSame = await FileOperationHelper.MoveEntriesWithMappingAsync([file], srcDir);
+            Assert.Empty(movedSame);
+
+            var movedCross = await FileOperationHelper.MoveEntriesWithMappingAsync([file], dstDir);
+            Assert.Single(movedCross);
+            Assert.False(File.Exists(file));
+            Assert.True(File.Exists(movedCross[0].Dest));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
     private sealed class StubPositionProvider : IDesktopIconPositionProvider
     {
         public Dictionary<string, DesktopIconPos> Live { get; } = new(StringComparer.OrdinalIgnoreCase);

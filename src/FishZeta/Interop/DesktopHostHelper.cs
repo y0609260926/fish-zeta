@@ -477,6 +477,26 @@ public static unsafe class DesktopHostHelper
         return (IntPtr)listView;
     }
 
+    public static bool TryGetDesktopListViewClientOrigin(out System.Drawing.Point originPx)
+    {
+        originPx = default;
+        var listView = FindDesktopListView();
+        if (listView == IntPtr.Zero)
+            return false;
+
+        var pt = new System.Drawing.Point(0, 0);
+        if (!PInvoke.ClientToScreen(new HWND(listView), ref pt))
+            return false;
+
+        originPx = pt;
+        return true;
+    }
+
+    public static (int X, int Y) GetVirtualScreenPixelOrigin()
+        => (
+            PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_XVIRTUALSCREEN),
+            PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_YVIRTUALSCREEN));
+
     public static bool AreDesktopIconsVisible()
     {
         var listView = FindDesktopListView();

@@ -30,6 +30,15 @@ public sealed partial class DesktopCanvasItemViewModel : ObservableObject
     [ObservableProperty]
     private int _iconSize;
 
+    [ObservableProperty]
+    private bool _isCut;
+
+    [ObservableProperty]
+    private bool _isRenaming;
+
+    [ObservableProperty]
+    private string _renameText = string.Empty;
+
     public FenceItemViewModel Item { get; }
 
     public DesktopCanvasItemViewModel(FenceItemViewModel item, double x, double y, int iconSize)
@@ -378,11 +387,11 @@ public partial class DesktopCanvasWindow : Window
             }
         }
 
-        ShowFishZetaDesktopBackgroundMenu(clickPos.X + Left, clickPos.Y + Top);
+        ShowFishZetaDesktopBackgroundMenu(clickPos.X + Left, clickPos.Y + Top, clickPos);
         e.Handled = true;
     }
 
-    private void ShowFishZetaDesktopBackgroundMenu(double screenDipX, double screenDipY)
+    private void ShowFishZetaDesktopBackgroundMenu(double screenDipX, double screenDipY, System.Windows.Point? clickLocalPos = null)
     {
         var menu = new ContextMenu();
 
@@ -393,6 +402,14 @@ public partial class DesktopCanvasWindow : Window
         var newPortal = new MenuItem { Header = Strings.Canvas_MenuCreateFolderPortal };
         newPortal.Click += (_, _) => _messenger.Send(new CreateFolderPortalMessage());
         menu.Items.Add(newPortal);
+
+        if (ContainsClipboardFileDropList())
+        {
+            menu.Items.Add(new Separator());
+            var pasteItem = new MenuItem { Header = Strings.Fence_ContextPaste };
+            pasteItem.Click += (_, _) => PasteClipboardToDesktopAsync(clickLocalPos).SafeFireAndForget(_logger, "CanvasPasteMenu");
+            menu.Items.Add(pasteItem);
+        }
 
         menu.Items.Add(new Separator());
 
@@ -433,6 +450,9 @@ public partial class DesktopCanvasWindow : Window
 
     private void DesktopIcon_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (IsFromTextBox(e.OriginalSource))
+            return;
+
         if (sender is not FrameworkElement { DataContext: DesktopCanvasItemViewModel vm })
             return;
 
@@ -617,6 +637,23 @@ public partial class DesktopCanvasWindow : Window
         if (deletable.Count > 0)
         {
             menu.Items.Add(new Separator());
+
+            var cutItem = new MenuItem { Header = Strings.Fence_ContextCut };
+            cutItem.Click += (_, _) => CopySelectionToClipboard(isCut: true);
+            menu.Items.Add(cutItem);
+
+            var copyItem = new MenuItem { Header = Strings.Fence_ContextCopy };
+            copyItem.Click += (_, _) => CopySelectionToClipboard(isCut: false);
+            menu.Items.Add(copyItem);
+
+            if (single is not null && !single.Item.IsShellVirtual)
+            {
+                var renameItem = new MenuItem { Header = Strings.Fence_ContextRenameFile };
+                renameItem.Click += (_, _) => BeginInlineRename(single);
+                menu.Items.Add(renameItem);
+            }
+
+            menu.Items.Add(new Separator());
             var deleteItem = new MenuItem { Header = deletable.Count > 1 ? string.Format(Strings.Canvas_MenuDeleteMultiFormat, deletable.Count) : Strings.Canvas_MenuDeleteSingle };
             deleteItem.Click += (_, _) => DeleteItemsToRecycleBinAsync(deletable).SafeFireAndForget(_logger, "CanvasDeleteMenu");
             menu.Items.Add(deleteItem);
@@ -628,14 +665,42 @@ public partial class DesktopCanvasWindow : Window
 
     private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (IsFromTextBox(e.OriginalSource))
+            return;
+
         if (e.Key == Key.A && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {
             foreach (var vm in _items) vm.Item.IsSelected = true;
             e.Handled = true;
         }
+        else if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            CopySelectionToClipboard(isCut: false);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.X && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            CopySelectionToClipboard(isCut: true);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            PasteClipboardToDesktopAsync(dropPointDip: null).SafeFireAndForget(_logger, "CanvasPasteKey");
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F2 && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            var selected = GetSelected();
+            if (selected.Count == 1 && !selected[0].Item.IsShellVirtual)
+            {
+                BeginInlineRename(selected[0]);
+                e.Handled = true;
+            }
+        }
         else if (e.Key == Key.Escape)
         {
             ClearSelection();
+            ClearCutIndicators();
             e.Handled = true;
         }
         else if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
@@ -679,6 +744,230 @@ public partial class DesktopCanvasWindow : Window
                 DeleteItemsToRecycleBinAsync(deletable).SafeFireAndForget(_logger, "CanvasDeleteKey");
                 e.Handled = true;
             }
+        }
+    }
+
+    private static bool IsFromTextBox(object? originalSource)
+    {
+        var current = originalSource as DependencyObject;
+        while (current is not null)
+        {
+            if (current is System.Windows.Controls.Primitives.TextBoxBase)
+                return true;
+            current = System.Windows.Media.VisualTreeHelper.GetParent(current);
+        }
+        return false;
+    }
+
+    private void ClearCutIndicators()
+    {
+        foreach (var vm in _items)
+            vm.IsCut = false;
+    }
+
+    private void BeginInlineRename(DesktopCanvasItemViewModel target)
+    {
+        if (target.Item.IsShellVirtual)
+            return;
+
+        foreach (var vm in _items)
+        {
+            if (!ReferenceEquals(vm, target) && vm.IsRenaming)
+                vm.IsRenaming = false;
+        }
+
+        target.RenameText = Path.GetFileName(FileOperationHelper.TrimTrailingSeparators(target.Item.FullPath));
+        target.IsRenaming = true;
+    }
+
+    private void RenameBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.TextBox textBox || textBox.Visibility != Visibility.Visible)
+            return;
+
+        if (textBox.DataContext is not DesktopCanvasItemViewModel vm)
+            return;
+
+        _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
+        {
+            if (!vm.IsRenaming || textBox.Visibility != Visibility.Visible)
+                return;
+
+            textBox.Focus();
+            var text = textBox.Text ?? string.Empty;
+            if (!vm.Item.IsDirectory)
+            {
+                var dotIdx = text.LastIndexOf('.');
+                if (dotIdx > 0)
+                {
+                    textBox.Select(0, dotIdx);
+                    return;
+                }
+            }
+            textBox.SelectAll();
+        });
+    }
+
+    private void RenameBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.TextBox { DataContext: DesktopCanvasItemViewModel vm })
+            return;
+
+        if (e.Key == Key.Enter)
+        {
+            CommitInlineRename(vm);
+            Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            vm.IsRenaming = false;
+            Focus();
+            e.Handled = true;
+        }
+    }
+
+    private void RenameBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.TextBox { DataContext: DesktopCanvasItemViewModel { IsRenaming: true } vm })
+            CommitInlineRename(vm);
+    }
+
+    private void CommitInlineRename(DesktopCanvasItemViewModel vm)
+    {
+        if (!vm.IsRenaming)
+            return;
+
+        var requestedName = vm.RenameText;
+        vm.IsRenaming = false;
+
+        if (FileOperationHelper.TryRenameEntry(vm.Item.FullPath, requestedName, out var newPath, out var errorMessage, _logger))
+        {
+            var config = QueryConfig();
+            if (DesktopCanvasService.MigrateIconPosition(config.DesktopIconPositions, vm.Item.FullPath, newPath))
+                _messenger.Send(new ConfigSaveRequestedMessage());
+            RefreshIconsAsync().SafeFireAndForget(_logger, "CanvasRenameRefresh");
+        }
+        else if (!string.IsNullOrEmpty(errorMessage))
+        {
+            FluentMessageBox.Show(
+                string.Format(Strings.Canvas_RenameFailedFormat, errorMessage),
+                Strings.App_Name,
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private static bool ContainsClipboardFileDropList()
+    {
+        try
+        {
+            return System.Windows.Clipboard.ContainsFileDropList();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void CopySelectionToClipboard(bool isCut)
+    {
+        var selected = GetSelected().Where(i => !i.Item.IsShellVirtual).ToList();
+        if (selected.Count == 0)
+            return;
+
+        try
+        {
+            var data = new System.Windows.DataObject();
+            var dropList = new System.Collections.Specialized.StringCollection();
+            foreach (var item in selected)
+                dropList.Add(item.Item.FullPath);
+            data.SetFileDropList(dropList);
+            var effectBytes = BitConverter.GetBytes(isCut ? 2 : 5); // DROPEFFECT_MOVE : DROPEFFECT_COPY | DROPEFFECT_LINK
+            data.SetData("Preferred DropEffect", new MemoryStream(effectBytes));
+            System.Windows.Clipboard.SetDataObject(data, copy: true);
+
+            var selectedSet = selected.ToHashSet();
+            foreach (var vm in _items)
+                vm.IsCut = isCut && selectedSet.Contains(vm);
+        }
+        catch
+        {
+            // Ignore clipboard contention
+        }
+    }
+
+    private async Task PasteClipboardToDesktopAsync(System.Windows.Point? dropPointDip)
+    {
+        List<string> sources = [];
+        var isCut = false;
+        try
+        {
+            if (!System.Windows.Clipboard.ContainsFileDropList())
+                return;
+
+            var list = System.Windows.Clipboard.GetFileDropList();
+            foreach (var p in list)
+            {
+                if (!string.IsNullOrWhiteSpace(p))
+                    sources.Add(p);
+            }
+
+            if (System.Windows.Clipboard.GetDataObject()?.GetData("Preferred DropEffect") is MemoryStream ms && ms.Length >= 4)
+            {
+                var buf = ms.ToArray();
+                isCut = (BitConverter.ToInt32(buf, 0) & 2) != 0;
+            }
+        }
+        catch
+        {
+            return;
+        }
+
+        if (sources.Count == 0)
+            return;
+
+        var desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        static bool ShouldSkip(string p) => SystemShellIcons.IsShellVirtualPath(p) || AutoRuleEngine.ShouldIgnore(p);
+
+        List<(string Source, string Dest)> changed;
+        if (isCut)
+        {
+            changed = await FileOperationHelper.MoveEntriesWithMappingAsync(sources, desktopDir, ShouldSkip, _logger);
+            if (changed.Count > 0)
+            {
+                try { System.Windows.Clipboard.Clear(); } catch { }
+            }
+        }
+        else
+        {
+            changed = await FileOperationHelper.CopyEntriesWithMappingAsync(
+                sources,
+                desktopDir,
+                ShouldSkip,
+                _logger,
+                allowSameDirectoryCopy: true);
+        }
+
+        ClearCutIndicators();
+
+        if (changed.Count > 0)
+        {
+            if (dropPointDip is { } pt)
+            {
+                var config = QueryConfig();
+                var canvasBounds = new RectBox(0, 0, Width, Height);
+                for (var i = 0; i < changed.Count; i++)
+                {
+                    config.DesktopIconPositions[DesktopCanvasService.NormalizeKey(changed[i].Dest)] = DesktopCanvasService.SnapToGrid(
+                        pt.X - 41,
+                        pt.Y - 40 + i * DesktopCanvasService.DefaultCellHeight,
+                        canvasBounds);
+                }
+            }
+
+            await RefreshIconsAsync();
+            _messenger.Send(new ConfigSaveRequestedMessage());
         }
     }
 

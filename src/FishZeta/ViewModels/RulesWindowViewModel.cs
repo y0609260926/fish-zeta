@@ -30,6 +30,11 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     [ObservableProperty]
     private bool _hideFencedNativeIcons;
 
+    partial void OnHideFencedNativeIconsChanged(bool value)
+    {
+        TakeOverDesktopIcons = value;
+    }
+
     [ObservableProperty]
     private bool _takeOverDesktopIcons;
 
@@ -410,7 +415,7 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
             .ToList();
         _config.CustomRulesConfigured = true;
         _config.HideFencedNativeIcons = HideFencedNativeIcons;
-        _config.TakeOverDesktopIcons = TakeOverDesktopIcons;
+        _config.TakeOverDesktopIcons = HideFencedNativeIcons;
         _config.ShowSystemDesktopIcons = ShowSystemDesktopIcons;
         _config.ShowDesktopCanvasIcons = ShowDesktopCanvasIcons;
         _config.AutoOrganizeEnabled = AutoOrganizeEnabled;

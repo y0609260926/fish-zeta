@@ -113,7 +113,7 @@ public sealed class AuditFixesAndFeaturesTests
             Assert.Equal(0, (int)(File.GetAttributes(file) & (FileAttributes.Hidden | FileAttributes.System)));
 
             controller.ReapplyHiddenAfterExternalDrag(cfg, entries);
-            Assert.NotEqual(0, (int)(File.GetAttributes(file) & FileAttributes.Hidden));
+            Assert.Equal(0, (int)(File.GetAttributes(file) & (FileAttributes.Hidden | FileAttributes.System)));
         }
         finally
         {
