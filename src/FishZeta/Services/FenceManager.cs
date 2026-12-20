@@ -20,13 +20,6 @@ namespace FishZeta.Services;
 public sealed class FenceManager :
     IDisposable,
     IRecipient<ConfigSaveRequestedMessage>,
-    IRecipient<ToggleFencesVisibilityMessage>,
-    IRecipient<CreateVirtualFenceMessage>,
-    IRecipient<CreateFolderPortalMessage>,
-    IRecipient<OrganizeDesktopRequestedMessage>,
-    IRecipient<OpenRulesWindowMessage>,
-    IRecipient<OpenBackupManagerMessage>,
-    IRecipient<OpenAboutWindowMessage>,
     IRecipient<MoveItemsToFenceMessage>,
     IRecipient<RemoveItemsFromFenceMessage>,
     IRecipient<FenceMembershipChangedMessage>,
@@ -61,6 +54,7 @@ public sealed class FenceManager :
     private readonly PortalWatcherService _watcherService;
     private readonly DesktopDoubleClickHook _doubleClickHook;
     private readonly NativeDesktopIconController _nativeIconController;
+    private readonly NativeDesktopShellHookClient _shellHookClient;
     private readonly DesktopLayoutSnapshotService _snapshotService;
     private readonly GlobalHotkeyService _hotkeyService;
     private readonly IShellIconService _iconService;
@@ -82,7 +76,6 @@ public sealed class FenceManager :
 
     private readonly Dispatcher _dispatcher;
     private readonly DispatcherTimer _saveTimer;
-    private DesktopCanvasWindow? _desktopCanvas;
     private AboutWindow? _aboutWindow;
     private QuickSearchWindow? _quickSearchWindow;
     private QuickPreviewWindow? _quickPreviewWindow;
@@ -97,7 +90,6 @@ public sealed class FenceManager :
     private string _currentTopologySignature = "default";
     private string? _lastFrozenSnapshotHash;
     private DesktopLayoutSnapshotPackage? _lastFrozenSnapshot;
-    private bool _nativeDesktopHiddenByUs;
     private bool _publicOrganizeSkipNotified;
     private volatile bool _startupGatePassed;
     private volatile bool _isSessionEnding;
@@ -153,13 +145,15 @@ public sealed class FenceManager :
         AppFocusMonitorService? appFocusMonitor = null,
         IUpdateService? updateService = null,
         FileLoggerProvider? fileLoggerProvider = null,
-        ILogger<FenceManager>? logger = null)
+        ILogger<FenceManager>? logger = null,
+        NativeDesktopShellHookClient? shellHookClient = null)
     {
         _configService = configService;
         _backupService = backupService;
         _watcherService = watcherService;
         _doubleClickHook = doubleClickHook;
         _nativeIconController = nativeIconController;
+        _shellHookClient = shellHookClient ?? new NativeDesktopShellHookClient();
         _snapshotService = snapshotService;
         _hotkeyService = hotkeyService;
         _iconService = iconService;
@@ -191,19 +185,11 @@ public sealed class FenceManager :
     }
 
     public void Receive(ConfigSaveRequestedMessage message) => ScheduleSave();
-    public void Receive(ToggleFencesVisibilityMessage message) => ToggleFencesVisibility();
-    public void Receive(CreateVirtualFenceMessage message) => CreateVirtualFence(message.Title, message.AtX, message.AtY);
-    public void Receive(CreateFolderPortalMessage message) => CreateFolderPortalFence();
-    public void Receive(OrganizeDesktopRequestedMessage message) => OrganizeDesktopNow();
-    public void Receive(OpenRulesWindowMessage message) => OpenRulesAndSettings();
-    public void Receive(OpenBackupManagerMessage message) => OpenBackupManager();
-    public void Receive(OpenAboutWindowMessage message) => OpenAbout(message.TriggerUpdateCheck);
     public void Receive(MoveItemsToFenceMessage message) => MoveItemsToFence(message.TargetFenceId, message.Paths);
     public void Receive(RemoveItemsFromFenceMessage message) => RemoveItemsFromFence(message.SourceFenceId, message.Paths);
 
     public void Receive(FenceMembershipChangedMessage message)
     {
-        _desktopCanvas?.RefreshIcons();
         SyncNativeIconsAndSave();
     }
 
@@ -216,15 +202,12 @@ public sealed class FenceManager :
 
             LogMessages.LogExplorerRestarted(_logger);
             _iconService.InvalidateIcons();
-            ApplyDesktopTakeoverMode(syncIcons: false);
+            EnsureNativeDesktopVisible();
             foreach (var w in _windows)
             {
                 DesktopHostHelper.AttachToDesktopLayer(w);
                 w.ViewModel.InvalidateItemIcons();
             }
-
-            if (_desktopCanvas is not null)
-                _desktopCanvas.RefreshIcons();
 
             RunExplorerRestartGateAndSyncAsync(_startupGateCts.Token)
                 .SafeFireAndForget(_logger, "ExplorerRestartGate");
@@ -249,8 +232,6 @@ public sealed class FenceManager :
 
                 foreach (var w in _windows)
                     w.ViewModel.InvalidateItemIcons(keys);
-
-                _desktopCanvas?.InvalidateItemIcons(keys);
                 return;
             }
 
@@ -261,8 +242,6 @@ public sealed class FenceManager :
 
             foreach (var w in _windows)
                 w.ViewModel.InvalidateItemIcons(onlyRecycleBin: message.OnlyRecycleBin);
-
-            _desktopCanvas?.InvalidateItemIcons(onlyRecycleBin: message.OnlyRecycleBin);
         });
     }
 
@@ -346,7 +325,6 @@ public sealed class FenceManager :
         else
             _watcherService.Unwatch(dst.ViewModel.Id);
 
-        _desktopCanvas?.RefreshIcons();
         SyncNativeIconsAndSave();
         ScheduleSave();
         StateUpdated?.Invoke();
@@ -370,7 +348,6 @@ public sealed class FenceManager :
 
         Config.Fences.Add(detached);
         CreateAndShowWindow(detached);
-        _desktopCanvas?.RefreshIcons();
         SyncNativeIconsAndSave();
         ScheduleSave();
         StateUpdated?.Invoke();
@@ -470,11 +447,11 @@ public sealed class FenceManager :
             MonitorProfileService.TryApplyTopologyLayout(Config, _currentTopologySignature, out _);
 
         ClampAllFencesToVisibleMonitors();
-        ApplyDesktopTakeoverMode(syncIcons: false);
+        EnsureNativeDesktopVisible();
         _isStartupRevealPending = true;
         _startupCloakedWindows = [];
         _startupLoadTasks = [];
-        RebuildAllFenceWindows(refreshCanvas: false);
+        RebuildAllFenceWindows();
 
         _doubleClickHook.Enabled = Config.DoubleClickDesktopToHide;
         _doubleClickHook.ShouldSuppress = () => Config.PauseInFullScreen && FullScreenMonitorHelper.IsFullScreenAppRunning();
@@ -505,7 +482,7 @@ public sealed class FenceManager :
         RunStartupGateAndSyncAsync(_startupGateCts.Token)
             .SafeFireAndForget(_logger, "DesktopStartupGate");
 
-        LogMessages.LogManagerInitialized(_logger, Config.Fences.Count, Config.TakeOverDesktopIcons, Config.HideFencedNativeIcons);
+        LogMessages.LogManagerInitialized(_logger, Config.Fences.Count, Config.HideFencedNativeIcons);
         LogMessages.LogOperationTiming(_logger, "FenceManager.Initialize", sw.Elapsed.TotalMilliseconds);
         BeginStartupFencesReveal();
         StateUpdated?.Invoke();
@@ -731,10 +708,7 @@ public sealed class FenceManager :
                 return;
 
             _startupGatePassed = true;
-            Config.TakeOverDesktopIcons = Config.HideFencedNativeIcons;
-            if (Config.TakeOverDesktopIcons)
-                ImportNativeDesktopPositionsIfNeeded(gateResult.LiveSnapshot);
-            ApplyDesktopTakeoverMode(syncIcons: false);
+            EnsureNativeDesktopVisible();
             foreach (var w in _windows)
                 DesktopHostHelper.AttachToDesktopLayer(w);
 
@@ -763,7 +737,7 @@ public sealed class FenceManager :
             if (savedSnapshot?.PendingRestoreAfterShutdown == true)
             {
                 var reason = savedSnapshot.ShutdownReason ?? DesktopShutdownReason.Shutdown;
-                if (!Config.HideFencedNativeIcons || Config.TakeOverDesktopIcons)
+                if (!Config.HideFencedNativeIcons)
                 {
                     _nativeIconController.RestoreAllHiddenIcons(
                         Config,
@@ -826,7 +800,6 @@ public sealed class FenceManager :
 
             if (organizedCount == 0)
             {
-                _desktopCanvas?.RefreshIcons();
                 SyncNativeIconsAndSave();
             }
 
@@ -874,10 +847,7 @@ public sealed class FenceManager :
                 return;
 
             _startupGatePassed = true;
-            Config.TakeOverDesktopIcons = Config.HideFencedNativeIcons;
-            if (Config.TakeOverDesktopIcons)
-                ImportNativeDesktopPositionsIfNeeded(gateResult.LiveSnapshot);
-            ApplyDesktopTakeoverMode(syncIcons: true);
+            EnsureNativeDesktopVisible();
             SyncNativeIconsAndSave(DesktopShutdownReason.ExplorerRestart);
         }, DispatcherPriority.Normal, cancellationToken);
     }
@@ -1064,8 +1034,6 @@ public sealed class FenceManager :
             foreach (var win in _windows)
                 win.ViewModel.RefreshIconResolution();
             ApplyPageAndVisibilityToWindows();
-            _desktopCanvas?.SyncBoundsToVirtualScreen();
-            _desktopCanvas?.RefreshIcons();
             if (_startupGatePassed)
                 SyncNativeIconsAndSave();
         });
@@ -1107,105 +1075,16 @@ public sealed class FenceManager :
             ScheduleSave();
     }
 
-    private int ImportNativeDesktopPositionsIfNeeded(DesktopShellSnapshot? snapshot = null)
+    private void EnsureNativeDesktopVisible()
     {
-        snapshot ??= _nativeIconController.CaptureDesktopSnapshot();
-        var merged = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase);
-
-        if (snapshot is { IsAvailable: true, Positions.Count: > 0 })
-        {
-            foreach (var (key, pos) in snapshot.Positions)
-                merged[key] = pos;
-        }
-
-        if (Config.NativeIconPositions.Count > 0)
-        {
-            foreach (var (key, pos) in Config.NativeIconPositions)
-                merged.TryAdd(key, pos);
-        }
-
-        if (merged.Count == 0)
-            return 0;
-
-        var canvasBoundsDip = new RectBox(0, 0, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
-        var (scaleX, scaleY) = MonitorHelper.GetPrimaryMonitorDpiScale();
-        double offsetX = 0;
-        double offsetY = 0;
-        if (DesktopHostHelper.TryGetDesktopListViewClientOrigin(out var lvOrigin))
-        {
-            var (vsX, vsY) = DesktopHostHelper.GetVirtualScreenPixelOrigin();
-            offsetX = lvOrigin.X - vsX;
-            offsetY = lvOrigin.Y - vsY;
-        }
-
-        var imported = DesktopCanvasService.ImportNativePositions(
-            merged,
-            Config.DesktopIconPositions,
-            canvasBoundsDip,
-            scaleX,
-            scaleY,
-            offsetX,
-            offsetY,
-            overwriteExisting: false);
-
-        if (imported > 0)
-            ScheduleSave();
-
-        return imported;
-    }
-
-    private void ApplyDesktopTakeoverMode(bool syncIcons = true)
-    {
-        Config.TakeOverDesktopIcons = Config.HideFencedNativeIcons;
-
-        // Always restore any legacy FileAttributes.Hidden / registry entries left over from older versions.
         if (Config.NativeHiddenAttributes.Count > 0
             && _nativeIconController.RestoreAllHiddenIcons(Config, persistAfterPositionRestore: ScheduleSave))
         {
             SaveImmediate();
         }
 
-        if (Config.TakeOverDesktopIcons)
-        {
-            ImportNativeDesktopPositionsIfNeeded();
-
-            if (DesktopHostHelper.AreDesktopIconsVisible())
-            {
-                var ok = DesktopHostHelper.SetDesktopIconsVisible(false);
-                if (ok)
-                    _nativeDesktopHiddenByUs = true;
-                LogMessages.LogDesktopIconsHiddenForTakeover(_logger, ok);
-            }
-
-            if (_desktopCanvas is null)
-            {
-                _desktopCanvas = _windowFactory.CreateDesktopCanvasWindow();
-                _desktopCanvas.Show();
-            }
-            else
-            {
-                DesktopHostHelper.AttachDesktopCanvas(_desktopCanvas);
-            }
-
-            _desktopCanvas.Visibility = Visibility.Visible;
-            if (syncIcons)
-                _desktopCanvas.RefreshIcons();
-            DesktopHostHelper.SendToAbsoluteBottom(new WindowInteropHelper(_desktopCanvas).Handle);
-        }
-        else
-        {
-            if (_desktopCanvas is not null)
-            {
-                _desktopCanvas.Close();
-                _desktopCanvas = null;
-            }
-
-            if (_nativeDesktopHiddenByUs || !DesktopHostHelper.AreDesktopIconsVisible())
-            {
-                DesktopHostHelper.SetDesktopIconsVisible(true);
-                _nativeDesktopHiddenByUs = false;
-            }
-        }
+        if (!DesktopHostHelper.AreDesktopIconsVisible())
+            DesktopHostHelper.SetDesktopIconsVisible(true);
     }
 
     public void PrepareForSessionEnding(ReasonSessionEnding reason = ReasonSessionEnding.Shutdown)
@@ -1214,6 +1093,7 @@ public sealed class FenceManager :
         _saveTimer.Stop();
         try { _startupGateCts.Cancel(); } catch (ObjectDisposedException) { }
         _nativeIconController.CancelPendingPositionRestore();
+        _shellHookClient.DisableOrDetach();
 
         var shutdownReason = DesktopShutdownReason.FromSessionEnding(reason);
         var fallbackTopology = _nativeIconController.LastValidTopology ?? MonitorHelper.GetDisplayTopologySnapshot();
@@ -1234,13 +1114,6 @@ public sealed class FenceManager :
 
         _lastFrozenSnapshot = frozen;
         _lastFrozenSnapshotHash = frozen.ContentHash;
-
-        if (_nativeDesktopHiddenByUs)
-        {
-            DesktopHostHelper.RestoreDesktopIconsVisibleForShutdown();
-            _nativeDesktopHiddenByUs = false;
-            LogMessages.LogRestoredDesktopVisibility(_logger);
-        }
 
         if (pendingRestore && !StartupService.IsEnabled(_logger))
             StartupService.ScheduleOneTimeRestore(_logger);
@@ -1294,7 +1167,8 @@ public sealed class FenceManager :
         _snapshotService.ClearPendingShutdownRestore(
             DesktopLifecyclePhase.EndSession,
             DesktopShutdownReason.SessionEndCancelled);
-        ApplyDesktopTakeoverMode(syncIcons: true);
+        EnsureNativeDesktopVisible();
+        SyncNativeIconsAndSave();
     }
 
     public void RestoreNativeDesktopIfHiddenByUs(
@@ -1302,6 +1176,8 @@ public sealed class FenceManager :
         bool notifyShell = true,
         string shutdownReason = DesktopShutdownReason.NormalExit)
     {
+        _shellHookClient.DisableOrDetach();
+
         if (waitForPositionRestore)
             _nativeIconController.FlushPendingPositionRestore();
 
@@ -1312,16 +1188,6 @@ public sealed class FenceManager :
             shutdownReason: shutdownReason))
         {
             LogMessages.LogRestoredHiddenIcons(_logger);
-        }
-
-        if (_nativeDesktopHiddenByUs)
-        {
-            if (notifyShell)
-                DesktopHostHelper.SetDesktopIconsVisible(true);
-            else
-                DesktopHostHelper.RestoreDesktopIconsVisibleForShutdown();
-            _nativeDesktopHiddenByUs = false;
-            LogMessages.LogRestoredDesktopVisibility(_logger);
         }
     }
 
@@ -1340,13 +1206,15 @@ public sealed class FenceManager :
         {
             ScheduleSave();
         }
+
+        if (Config.HideFencedNativeIcons)
+            _shellHookClient.SyncHiddenDesktopItems(DesktopCanvasService.CollectFencedPaths(Config), enabled: true);
+        else
+            _shellHookClient.DisableOrDetach();
     }
 
     public void SyncNativeIconsNow()
-    {
-        SyncNativeIconsAndSave();
-        _desktopCanvas?.RefreshIcons();
-    }
+        => SyncNativeIconsAndSave();
 
     public void RestoreAllParkedNativeIconsNow()
     {
@@ -1354,30 +1222,22 @@ public sealed class FenceManager :
         if (restoredLegacy)
             SaveImmediate();
 
-        if (_desktopCanvas is not null)
-        {
-            _desktopCanvas.RefreshIcons();
-        }
-        else if (!Config.TakeOverDesktopIcons)
-        {
+        _shellHookClient.DisableOrDetach();
+        if (!DesktopHostHelper.AreDesktopIconsVisible())
             DesktopHostHelper.SetDesktopIconsVisible(true);
-            _nativeDesktopHiddenByUs = false;
-        }
 
         StateUpdated?.Invoke();
     }
 
     public void ToggleHideFencedNativeIcons()
     {
-        var next = !Config.HideFencedNativeIcons;
-        Config.HideFencedNativeIcons = next;
-        Config.TakeOverDesktopIcons = next;
-        ApplyDesktopTakeoverMode(syncIcons: true);
+        Config.HideFencedNativeIcons = !Config.HideFencedNativeIcons;
+        SyncNativeIconsAndSave();
         SaveImmediate();
         StateUpdated?.Invoke();
     }
 
-    private void RebuildAllFenceWindows(bool refreshCanvas = true)
+    private void RebuildAllFenceWindows()
     {
         foreach (var win in _windows.ToList())
         {
@@ -1388,9 +1248,6 @@ public sealed class FenceManager :
 
         foreach (var fenceModel in Config.Fences)
             CreateAndShowWindow(fenceModel);
-
-        if (refreshCanvas)
-            _desktopCanvas?.RefreshIcons();
     }
 
     public FenceWindow CreateVirtualFence(string? title = null, double? atX = null, double? atY = null)
@@ -1725,16 +1582,6 @@ public sealed class FenceManager :
         StateUpdated?.Invoke();
     }
 
-    public void SetDesktopRightClickMode(DesktopRightClickMode mode)
-    {
-        if (Config.DesktopRightClickMode == mode)
-            return;
-
-        Config.DesktopRightClickMode = mode;
-        ScheduleSave();
-        StateUpdated?.Invoke();
-    }
-
     public bool ToggleStartup()
     {
         var target = !StartupService.IsEnabled(_logger);
@@ -1757,9 +1604,7 @@ public sealed class FenceManager :
         var sw = Stopwatch.StartNew();
 
         var includePublicForOrganize = NativeDesktopIconController.ShouldIncludePublicDesktopForOrganize(
-            Config.IncludePublicDesktop,
-            Config.TakeOverDesktopIcons,
-            Config.HideFencedNativeIcons);
+            Config.IncludePublicDesktop);
         var entries = AutoRuleEngine.ScanDesktopEntries(includePublicForOrganize, Config.NativeHiddenAttributes);
         if (Config.IncludePublicDesktop && !includePublicForOrganize && !_publicOrganizeSkipNotified)
         {
@@ -1803,7 +1648,6 @@ public sealed class FenceManager :
                     _startupLoadTasks?.Add(reloadTask);
             }
 
-            _desktopCanvas?.RefreshIcons();
             SyncNativeIconsAndSave();
             ScheduleSave();
             StateUpdated?.Invoke();
@@ -1835,8 +1679,6 @@ public sealed class FenceManager :
         _iconService.ClearAllCaches(clearDisk);
         foreach (var win in _windows)
             win.ViewModel.InvalidateItemIcons();
-        _desktopCanvas?.InvalidateItemIcons();
-        _desktopCanvas?.RefreshIcons();
         _messenger.Send(new TrayNotificationMessage(Strings.Notify_CacheTitle, Strings.Notify_CacheCleared));
     }
 
@@ -1947,7 +1789,6 @@ public sealed class FenceManager :
 
     public void OpenRulesAndSettings()
     {
-        var prevMode = Config.HideFencedNativeIcons;
         var dialog = _windowFactory.CreateRulesWindow(Config, rules => OrganizeDesktopNow(rules));
         if (dialog.ShowDialog() == true)
         {
@@ -1959,16 +1800,7 @@ public sealed class FenceManager :
             App.ApplyLanguagePreference(Config.Language);
             _appFocusMonitor.SyncMonitoringState();
 
-            Config.TakeOverDesktopIcons = Config.HideFencedNativeIcons;
-            if (prevMode != Config.HideFencedNativeIcons)
-            {
-                ApplyDesktopTakeoverMode();
-            }
-            else
-            {
-                _desktopCanvas?.RefreshIcons();
-                SyncNativeIconsAndSave();
-            }
+            SyncNativeIconsAndSave();
 
             ConfigureDesktopWatchers();
             ScheduleSave();
@@ -2038,9 +1870,8 @@ public sealed class FenceManager :
         ThemeService.Current?.SetPreference(Config.ThemePreference);
         _appFocusMonitor.SyncMonitoringState();
 
-        ApplyDesktopTakeoverMode(syncIcons: false);
-        RebuildAllFenceWindows(refreshCanvas: false);
-        _desktopCanvas?.RefreshIcons();
+        EnsureNativeDesktopVisible();
+        RebuildAllFenceWindows();
         SyncNativeIconsAndSave();
         ConfigureDesktopWatchers();
         SaveImmediate();
@@ -2150,7 +1981,6 @@ public sealed class FenceManager :
 
                 if (organizedCount == 0)
                 {
-                    _desktopCanvas?.RefreshIcons();
                     SyncNativeIconsAndSave();
                 }
             });
@@ -2266,7 +2096,6 @@ public sealed class FenceManager :
         _windows.Remove(window);
         window.Close();
 
-        _desktopCanvas?.RefreshIcons();
         SyncNativeIconsAndSave();
         ScheduleSave();
         StateUpdated?.Invoke();
@@ -2689,6 +2518,7 @@ public sealed class FenceManager :
         else
         {
             _nativeIconController.CancelPendingPositionRestore();
+            _shellHookClient.DisableOrDetach();
         }
         SaveImmediate();
 
@@ -2700,9 +2530,6 @@ public sealed class FenceManager :
             win.Close();
         _windows.Clear();
 
-        _desktopCanvas?.Close();
-        _desktopCanvas = null;
-
         _quickSearchWindow?.Close();
         _quickSearchWindow = null;
 
@@ -2711,6 +2538,8 @@ public sealed class FenceManager :
 
         _aboutWindow?.Close();
         _aboutWindow = null;
+
+        _shellHookClient.Dispose();
     }
 
     public void Receive(QuickPreviewRequestedMessage message)

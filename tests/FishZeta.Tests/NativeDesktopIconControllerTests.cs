@@ -61,7 +61,6 @@ public sealed class NativeDesktopIconControllerTests
 
             var config = new AppConfig
             {
-                TakeOverDesktopIcons = false,
                 HideFencedNativeIcons = true,
                 Fences =
                 [
@@ -203,7 +202,6 @@ public sealed class NativeDesktopIconControllerTests
 
             var config = new AppConfig
             {
-                TakeOverDesktopIcons = false,
                 HideFencedNativeIcons = true,
                 Fences =
                 [
@@ -373,7 +371,6 @@ public sealed class NativeDesktopIconControllerTests
 
             var config = new AppConfig
             {
-                TakeOverDesktopIcons = false,
                 HideFencedNativeIcons = true,
                 Fences =
                 [
@@ -461,7 +458,6 @@ public sealed class NativeDesktopIconControllerTests
 
             var config = new AppConfig
             {
-                TakeOverDesktopIcons = false,
                 HideFencedNativeIcons = true,
                 Fences =
                 [
@@ -547,7 +543,6 @@ public sealed class NativeDesktopIconControllerTests
 
             var config = new AppConfig
             {
-                TakeOverDesktopIcons = false,
                 HideFencedNativeIcons = true,
                 Fences =
                 [
@@ -637,7 +632,6 @@ public sealed class NativeDesktopIconControllerTests
 
                 var config = new AppConfig
                 {
-                    TakeOverDesktopIcons = false,
                     HideFencedNativeIcons = true,
                     Fences =
                     [
@@ -719,25 +713,13 @@ public sealed class NativeDesktopIconControllerTests
     }
 
     [Theory]
-    [InlineData(true, false, true, false, true)]
-    [InlineData(true, false, true, true, true)]
-    [InlineData(true, true, true, false, true)]
-    [InlineData(true, false, false, false, true)]
-    [InlineData(false, true, false, true, false)]
-    public void ShouldIncludePublicDesktopForOrganize_RespectsIncludePublicDesktopRegardlessOfElevation(
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void ShouldIncludePublicDesktopForOrganize_ReturnsIncludePublicDesktop(
         bool includePublicDesktop,
-        bool takeOverDesktopIcons,
-        bool hideFencedNativeIcons,
-        bool isElevated,
         bool expected)
     {
-        var actual = ShouldIncludePublicDesktopForOrganize(
-            includePublicDesktop,
-            takeOverDesktopIcons,
-            hideFencedNativeIcons,
-            isElevatedOverride: isElevated);
-
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, ShouldIncludePublicDesktopForOrganize(includePublicDesktop));
     }
 
     [Fact]
@@ -777,7 +759,6 @@ public sealed class NativeDesktopIconControllerTests
 
             var config = new AppConfig
             {
-                TakeOverDesktopIcons = false,
                 HideFencedNativeIcons = true,
                 Fences =
                 [
@@ -853,7 +834,6 @@ public sealed class NativeDesktopIconControllerTests
 
             var config = new AppConfig
             {
-                TakeOverDesktopIcons = false,
                 HideFencedNativeIcons = true,
                 Fences =
                 [
@@ -916,7 +896,6 @@ public sealed class NativeDesktopIconControllerTests
 
             var config = new AppConfig
             {
-                TakeOverDesktopIcons = false,
                 HideFencedNativeIcons = true,
                 NativeHiddenAttributes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {
@@ -965,7 +944,6 @@ public sealed class NativeDesktopIconControllerTests
 
             var config = new AppConfig
             {
-                TakeOverDesktopIcons = false,
                 HideFencedNativeIcons = true,
                 NativeHiddenAttributes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
                 {

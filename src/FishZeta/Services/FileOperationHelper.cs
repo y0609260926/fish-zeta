@@ -42,110 +42,20 @@ internal static unsafe class FileOperationHelper
         IEnumerable<string> sources,
         string targetDir,
         Func<string, bool>? shouldSkip = null,
-        ILogger? logger = null,
-        bool allowSameDirectoryCopy = false)
+        ILogger? logger = null)
     {
         var sourceList = sources.ToList();
-        return RunOnStaAsync(() => CopyEntriesCore(sourceList, targetDir, shouldSkip, logger, allowSameDirectoryCopy).Select(p => p.Dest).ToList());
+        return RunOnStaAsync(() => CopyEntriesCore(sourceList, targetDir, shouldSkip, logger).Select(p => p.Dest).ToList());
     }
 
     public static Task<List<(string Source, string Dest)>> CopyEntriesWithMappingAsync(
         IEnumerable<string> sources,
         string targetDir,
         Func<string, bool>? shouldSkip = null,
-        ILogger? logger = null,
-        bool allowSameDirectoryCopy = false)
-    {
-        var sourceList = sources.ToList();
-        return RunOnStaAsync(() => CopyEntriesCore(sourceList, targetDir, shouldSkip, logger, allowSameDirectoryCopy));
-    }
-
-    public static Task<List<(string Source, string Dest)>> MoveEntriesWithMappingAsync(
-        IEnumerable<string> sources,
-        string targetDir,
-        Func<string, bool>? shouldSkip = null,
         ILogger? logger = null)
     {
         var sourceList = sources.ToList();
-        return RunOnStaAsync(() => MoveEntriesCore(sourceList, targetDir, shouldSkip, logger));
-    }
-
-    public static bool TryRenameEntry(
-        string sourcePath,
-        string newFileName,
-        out string newPath,
-        out string? errorMessage,
-        ILogger? logger = null)
-    {
-        newPath = string.Empty;
-        errorMessage = null;
-
-        if (string.IsNullOrWhiteSpace(sourcePath))
-            return false;
-
-        var trimmedSource = TrimTrailingSeparators(sourcePath);
-        var isDir = Directory.Exists(trimmedSource);
-        var isFile = !isDir && File.Exists(trimmedSource);
-        if (!isDir && !isFile)
-            return false;
-
-        var dir = Path.GetDirectoryName(trimmedSource);
-        var currentName = Path.GetFileName(trimmedSource);
-        if (string.IsNullOrWhiteSpace(dir) || string.IsNullOrEmpty(currentName))
-            return false;
-
-        var trimmedName = (newFileName ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(trimmedName))
-            return false;
-
-        if (trimmedName is "." or ".." || trimmedName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-        {
-            errorMessage = Resources.Strings.Canvas_RenameInvalidNameError;
-            return false;
-        }
-
-        if (string.Equals(trimmedName, currentName, StringComparison.Ordinal))
-            return false;
-
-        var dest = Path.Combine(dir, trimmedName);
-        var isCaseOnlyRename = string.Equals(trimmedName, currentName, StringComparison.OrdinalIgnoreCase);
-
-        if (!isCaseOnlyRename && (File.Exists(dest) || Directory.Exists(dest)))
-        {
-            errorMessage = Resources.Strings.Canvas_RenameExistsError;
-            return false;
-        }
-
-        try
-        {
-            if (isDir)
-            {
-                if (isCaseOnlyRename)
-                {
-                    var tempHop = Path.Combine(dir, $"{currentName}.__fzrename_{Guid.NewGuid():N}");
-                    Directory.Move(trimmedSource, tempHop);
-                    Directory.Move(tempHop, dest);
-                }
-                else
-                {
-                    Directory.Move(trimmedSource, dest);
-                }
-            }
-            else
-            {
-                File.Move(trimmedSource, dest);
-            }
-
-            newPath = dest;
-            return true;
-        }
-        catch (Exception ex)
-        {
-            if (logger is not null)
-                LogMessages.LogFileOperationFailed(logger, ex, "RenameEntry", trimmedSource);
-            errorMessage = ex.Message;
-            return false;
-        }
+        return RunOnStaAsync(() => CopyEntriesCore(sourceList, targetDir, shouldSkip, logger));
     }
 
     private enum CopyOpOutcome
@@ -159,8 +69,7 @@ internal static unsafe class FileOperationHelper
         List<string> sourceList,
         string targetDir,
         Func<string, bool>? shouldSkip,
-        ILogger? logger,
-        bool allowSameDirectoryCopy = false)
+        ILogger? logger)
     {
         var created = new List<(string Source, string Dest)>();
         if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir))
@@ -177,7 +86,7 @@ internal static unsafe class FileOperationHelper
 
             var trimmedSrc = TrimTrailingSeparators(src);
             var parent = Path.GetDirectoryName(trimmedSrc);
-            if (!allowSameDirectoryCopy && string.Equals(parent, normalizedTarget, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(parent, normalizedTarget, StringComparison.OrdinalIgnoreCase))
                 continue;
 
             var isDir = Directory.Exists(src);
@@ -243,159 +152,6 @@ internal static unsafe class FileOperationHelper
         }
 
         return created;
-    }
-
-    private static List<(string Source, string Dest)> MoveEntriesCore(
-        List<string> sourceList,
-        string targetDir,
-        Func<string, bool>? shouldSkip,
-        ILogger? logger)
-    {
-        var moved = new List<(string Source, string Dest)>();
-        if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir))
-            return moved;
-
-        var normalizedTarget = TrimTrailingSeparators(targetDir);
-        var planned = new List<(string Source, string Dest, string DestName, bool IsDir)>();
-        var reservedDests = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var src in sourceList)
-        {
-            if (string.IsNullOrWhiteSpace(src) || (shouldSkip?.Invoke(src) ?? false))
-                continue;
-
-            var trimmedSrc = TrimTrailingSeparators(src);
-            var parent = Path.GetDirectoryName(trimmedSrc);
-            if (string.Equals(parent, normalizedTarget, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            var isDir = Directory.Exists(trimmedSrc);
-            if (!isDir && !File.Exists(trimmedSrc))
-                continue;
-
-            if (isDir && IsSameOrSubPath(trimmedSrc, targetDir))
-                continue;
-
-            var name = Path.GetFileName(trimmedSrc);
-            if (string.IsNullOrEmpty(name))
-                continue;
-
-            var dest = GetUniquePath(targetDir, name, isDir, reservedDests);
-            reservedDests.Add(dest);
-            planned.Add((trimmedSrc, dest, Path.GetFileName(dest), isDir));
-        }
-
-        if (planned.Count == 0)
-            return moved;
-
-        var opOutcome = TryMoveViaIFileOperation(planned, targetDir, logger);
-        if (opOutcome is CopyOpOutcome.Succeeded or CopyOpOutcome.AbortedByUser)
-        {
-            foreach (var item in planned)
-            {
-                if (File.Exists(item.Dest) || Directory.Exists(item.Dest))
-                {
-                    StripHiddenAndSystemAttributes(item.Dest);
-                    moved.Add((item.Source, item.Dest));
-                }
-            }
-            return moved;
-        }
-
-        // Fallback only when IFileOperation COM could not be invoked at all
-        foreach (var (src, dest, _, isDir) in planned)
-        {
-            if (File.Exists(dest) || Directory.Exists(dest))
-                continue;
-
-            try
-            {
-                if (isDir)
-                {
-                    try
-                    {
-                        Directory.Move(src, dest);
-                    }
-                    catch (IOException)
-                    {
-                        CopyDirectoryRecursive(src, dest);
-                        Directory.Delete(src, recursive: true);
-                    }
-                }
-                else
-                {
-                    File.Move(src, dest, overwrite: false);
-                }
-
-                StripHiddenAndSystemAttributes(dest);
-                moved.Add((src, dest));
-            }
-            catch (Exception ex)
-            {
-                if (logger is not null)
-                    LogMessages.LogFileOperationFailed(logger, ex, "MoveEntryFallback", src);
-            }
-        }
-
-        return moved;
-    }
-
-    private static CopyOpOutcome TryMoveViaIFileOperation(
-        List<(string Source, string Dest, string DestName, bool IsDir)> planned,
-        string targetDir,
-        ILogger? logger)
-    {
-        IFileOperation? fileOp = null;
-        IShellItem? destFolderItem = null;
-        var srcItems = new List<IShellItem>(planned.Count);
-
-        try
-        {
-            if (PInvoke.CoCreateInstance(ClsidFileOperation, null, CLSCTX.CLSCTX_ALL, out IFileOperation op).Failed)
-                return CopyOpOutcome.ComFailed;
-
-            fileOp = op;
-            fileOp.SetOperationFlags(
-                FILEOPERATION_FLAGS.FOF_ALLOWUNDO
-                | FILEOPERATION_FLAGS.FOF_NOCONFIRMMKDIR
-                | FILEOPERATION_FLAGS.FOFX_ADDUNDORECORD
-                | FILEOPERATION_FLAGS.FOF_NOERRORUI);
-
-            var iidShellItem = typeof(IShellItem).GUID;
-            if (!CreateShellItem(targetDir, &iidShellItem, out destFolderItem) || destFolderItem is null)
-                return CopyOpOutcome.ComFailed;
-
-            foreach (var item in planned)
-            {
-                if (!CreateShellItem(item.Source, &iidShellItem, out var srcItem) || srcItem is null)
-                    return CopyOpOutcome.ComFailed;
-
-                srcItems.Add(srcItem);
-                fixed (char* pDestName = item.DestName)
-                {
-                    fileOp.MoveItem(srcItem, destFolderItem, new PCWSTR(pDestName), null!);
-                }
-            }
-
-            fileOp.PerformOperations();
-            fileOp.GetAnyOperationsAborted(out var aborted);
-            return aborted ? CopyOpOutcome.AbortedByUser : CopyOpOutcome.Succeeded;
-        }
-        catch (Exception ex)
-        {
-            if (logger is not null)
-                LogMessages.LogFileOperationFailed(logger, ex, "IFileOperation.MoveItem", targetDir);
-            return CopyOpOutcome.ComFailed;
-        }
-        finally
-        {
-            foreach (var si in srcItems)
-                Marshal.ReleaseComObject(si);
-            if (destFolderItem is not null)
-                Marshal.ReleaseComObject(destFolderItem);
-            if (fileOp is not null)
-                Marshal.ReleaseComObject(fileOp);
-        }
     }
 
     private static CopyOpOutcome TryCopyViaIFileOperation(

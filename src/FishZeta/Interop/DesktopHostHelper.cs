@@ -18,37 +18,11 @@ namespace FishZeta.Interop;
 public static unsafe class DesktopHostHelper
 {
     private static readonly ConcurrentDictionary<IntPtr, byte> RegisteredFenceHwnds = new();
-    private static IntPtr _desktopCanvasHwnd = IntPtr.Zero;
     [ThreadStatic]
     private static bool _inSendToFenceLayer;
     private static long _lastExplorerRestartTick = -10_000L;
     private static HWND _cachedInsertAfterHwnd = HWND.Null;
     private static long _cachedInsertAfterTick = -10_000L;
-
-    public static void AttachDesktopCanvas(Window window)
-    {
-        var hwnd = new WindowInteropHelper(window).Handle;
-        if (hwnd == IntPtr.Zero)
-            return;
-
-        var isFirstAttach = Volatile.Read(ref _desktopCanvasHwnd) != hwnd;
-        Volatile.Write(ref _desktopCanvasHwnd, hwnd);
-
-        ConfigureDesktopOwnership(hwnd);
-
-        if (isFirstAttach)
-        {
-            var source = HwndSource.FromHwnd(hwnd);
-            source?.AddHook(CanvasZOrderHook);
-            window.Closed += (_, _) =>
-            {
-                Interlocked.CompareExchange(ref _desktopCanvasHwnd, IntPtr.Zero, hwnd);
-                source?.RemoveHook(CanvasZOrderHook);
-            };
-        }
-
-        SendToAbsoluteBottom(hwnd);
-    }
 
     public static void AttachToDesktopLayer(Window window)
     {
@@ -245,18 +219,6 @@ public static unsafe class DesktopHostHelper
 
     private static readonly HWND HwndBottom = new(1);
 
-    public static void SendToAbsoluteBottom(IntPtr rawHwnd)
-    {
-        if (rawHwnd == IntPtr.Zero)
-            return;
-
-        PInvoke.SetWindowPos(
-            new HWND(rawHwnd),
-            HwndBottom,
-            0, 0, 0, 0,
-            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
-    }
-
     public static void SendToFenceLayer(IntPtr rawHwnd)
     {
         if (rawHwnd == IntPtr.Zero)
@@ -276,10 +238,6 @@ public static unsafe class DesktopHostHelper
         {
             _inSendToFenceLayer = false;
         }
-
-        var canvasHwnd = Volatile.Read(ref _desktopCanvasHwnd);
-        if (canvasHwnd != IntPtr.Zero)
-            SendToAbsoluteBottom(canvasHwnd);
     }
 
     private static bool HandleCommonDesktopLayerMessage(int msg, IntPtr wParam, ref bool handled)
@@ -297,23 +255,6 @@ public static unsafe class DesktopHostHelper
         }
 
         return false;
-    }
-
-    private static IntPtr CanvasZOrderHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        if (HandleCommonDesktopLayerMessage(msg, wParam, ref handled))
-            return IntPtr.Zero;
-
-        if ((uint)msg == PInvoke.WM_WINDOWPOSCHANGING && lParam != IntPtr.Zero)
-        {
-            var pos = (WINDOWPOS*)lParam;
-            if ((pos->flags & SET_WINDOW_POS_FLAGS.SWP_NOZORDER) == 0)
-            {
-                pos->hwndInsertAfter = HwndBottom;
-            }
-        }
-
-        return IntPtr.Zero;
     }
 
     private static IntPtr FenceZOrderHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -359,8 +300,7 @@ public static unsafe class DesktopHostHelper
         {
             if (cached == HwndBottom)
             {
-                if (Volatile.Read(ref _desktopCanvasHwnd) == IntPtr.Zero)
-                    return cached;
+                return cached;
             }
             else if (PInvoke.IsWindow(cached) && PInvoke.IsWindowVisible(cached))
             {
@@ -388,7 +328,7 @@ public static unsafe class DesktopHostHelper
         while (cur != HWND.Null && guard++ < 512)
         {
             var raw = (IntPtr)cur;
-            if (raw != selfHwnd && raw != _desktopCanvasHwnd && !RegisteredFenceHwnds.ContainsKey(raw)
+            if (raw != selfHwnd && !RegisteredFenceHwnds.ContainsKey(raw)
                 && PInvoke.IsWindowVisible(cur))
             {
                 ReadOnlySpan<char> cls = buf[..CopyClassName(cur, buf)];
@@ -476,26 +416,6 @@ public static unsafe class DesktopHostHelper
 
         return (IntPtr)listView;
     }
-
-    public static bool TryGetDesktopListViewClientOrigin(out System.Drawing.Point originPx)
-    {
-        originPx = default;
-        var listView = FindDesktopListView();
-        if (listView == IntPtr.Zero)
-            return false;
-
-        var pt = new System.Drawing.Point(0, 0);
-        if (!PInvoke.ClientToScreen(new HWND(listView), ref pt))
-            return false;
-
-        originPx = pt;
-        return true;
-    }
-
-    public static (int X, int Y) GetVirtualScreenPixelOrigin()
-        => (
-            PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_XVIRTUALSCREEN),
-            PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_YVIRTUALSCREEN));
 
     public static bool AreDesktopIconsVisible()
     {
@@ -603,7 +523,7 @@ public static unsafe class DesktopHostHelper
     {
         var hwnd = PInvoke.WindowFromPoint(new System.Drawing.Point(screenX, screenY));
         var raw = (IntPtr)hwnd;
-        if (raw == IntPtr.Zero || raw == Volatile.Read(ref _desktopCanvasHwnd) || RegisteredFenceHwnds.ContainsKey(raw))
+        if (raw == IntPtr.Zero || RegisteredFenceHwnds.ContainsKey(raw))
             return false;
 
         Span<char> buf = stackalloc char[64];

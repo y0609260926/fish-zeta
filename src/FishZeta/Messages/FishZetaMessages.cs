@@ -5,13 +5,6 @@ using FishZeta.Services;
 namespace FishZeta.Messages;
 
 public sealed record ConfigSaveRequestedMessage;
-public sealed record ToggleFencesVisibilityMessage;
-public sealed record CreateVirtualFenceMessage(double? AtX = null, double? AtY = null, string? Title = null);
-public sealed record CreateFolderPortalMessage;
-public sealed record OrganizeDesktopRequestedMessage;
-public sealed record OpenRulesWindowMessage;
-public sealed record OpenBackupManagerMessage;
-public sealed record OpenAboutWindowMessage(bool TriggerUpdateCheck = false);
 public sealed record MoveItemsToFenceMessage(string TargetFenceId, IReadOnlyList<string> Paths);
 public sealed record RemoveItemsFromFenceMessage(string SourceFenceId, IReadOnlyList<string> Paths);
 public sealed record FenceMembershipChangedMessage;

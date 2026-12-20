@@ -7,7 +7,6 @@ GetParent
 GetAncestor
 WindowFromPoint
 ScreenToClient
-ClientToScreen
 GetCursorPos
 IsWindow
 IsWindowVisible

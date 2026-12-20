@@ -205,11 +205,7 @@ public sealed class NativeDesktopIconController : IDisposable
         }
     }
 
-    internal static bool ShouldIncludePublicDesktopForOrganize(
-        bool includePublicDesktop,
-        bool takeOverDesktopIcons,
-        bool hideFencedNativeIcons,
-        bool? isElevatedOverride = null)
+    internal static bool ShouldIncludePublicDesktopForOrganize(bool includePublicDesktop)
         => includePublicDesktop;
 
     public static bool IsExplorerShowingHiddenFiles()

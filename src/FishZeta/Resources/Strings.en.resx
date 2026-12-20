@@ -309,21 +309,6 @@
   <data name="Tray_RunAtStartup" xml:space="preserve">
     <value>Run at Sign-In</value>
   </data>
-  <data name="Tray_DesktopRightClick" xml:space="preserve">
-    <value>Canvas Right-Click</value>
-  </data>
-  <data name="Tray_RightClickFishZeta" xml:space="preserve">
-    <value>Prefer FishZeta Menu</value>
-  </data>
-  <data name="Tray_RightClickFishZetaTooltip" xml:space="preserve">
-    <value>Prefer FishZeta desktop menu</value>
-  </data>
-  <data name="Tray_RightClickNative" xml:space="preserve">
-    <value>Prefer System Menu</value>
-  </data>
-  <data name="Tray_RightClickNativeTooltip" xml:space="preserve">
-    <value>Prefer native Windows context menu</value>
-  </data>
   <data name="Tray_MaintenanceTools" xml:space="preserve">
     <value>Tools &amp; Maintenance</value>
   </data>
@@ -527,57 +512,6 @@ Broken target: {1}</value>
   <data name="RenameAlias_ResetDefault" xml:space="preserve">
     <value>Reset Default</value>
   </data>
-  <data name="Canvas_WindowTitle" xml:space="preserve">
-    <value>FishZeta Desktop Canvas</value>
-  </data>
-  <data name="Canvas_MenuCreateVirtualFenceHere" xml:space="preserve">
-    <value>New Fence Here</value>
-  </data>
-  <data name="Canvas_MenuCreateFolderPortal" xml:space="preserve">
-    <value>New Folder Portal…</value>
-  </data>
-  <data name="Canvas_MenuOrganizeNow" xml:space="preserve">
-    <value>Organize Desktop</value>
-  </data>
-  <data name="Canvas_MenuRefreshIcons" xml:space="preserve">
-    <value>Refresh Desktop</value>
-  </data>
-  <data name="Canvas_MenuToggleFences" xml:space="preserve">
-    <value>Show or Hide Fences</value>
-  </data>
-  <data name="Canvas_MenuBackups" xml:space="preserve">
-    <value>Layout Backups…</value>
-  </data>
-  <data name="Canvas_MenuRulesAndSettings" xml:space="preserve">
-    <value>Rules &amp; Settings…</value>
-  </data>
-  <data name="Canvas_MenuAbout" xml:space="preserve">
-    <value>About FishZeta</value>
-  </data>
-  <data name="Canvas_MenuNativeDesktop" xml:space="preserve">
-    <value>Show More Options</value>
-  </data>
-  <data name="Canvas_MenuMoveToFence" xml:space="preserve">
-    <value>Move to Fence</value>
-  </data>
-  <data name="Canvas_MenuDeleteSingle" xml:space="preserve">
-    <value>Move to Recycle Bin</value>
-  </data>
-  <data name="Canvas_MenuDeleteMultiFormat" xml:space="preserve">
-    <value>Move {0} Items to Recycle Bin</value>
-  </data>
-  <data name="Canvas_RenameFailedFormat" xml:space="preserve">
-    <value>Rename failed: {0}</value>
-  </data>
-  <data name="Canvas_RenameExistsError" xml:space="preserve">
-    <value>A file or folder with this name already exists.</value>
-  </data>
-  <data name="Canvas_RenameInvalidNameError" xml:space="preserve">
-    <value>The file name contains invalid characters.</value>
-  </data>
-  <data name="Canvas_ConfirmRecycleMultiFormat" xml:space="preserve">
-    <value>Move {0} selected desktop items to the Recycle Bin?</value>
-  </data>
   <data name="ShellIcon_ThisPc" xml:space="preserve">
     <value>This PC</value>
   </data>
@@ -765,13 +699,7 @@ Broken target: {1}</value>
     <value>General &amp; Hotkeys</value>
   </data>
   <data name="Rules_CheckHideFencedNative" xml:space="preserve">
-    <value>Hide fenced desktop icons (via desktop canvas, without altering file attributes)</value>
-  </data>
-  <data name="Rules_CheckTakeOverDesktop" xml:space="preserve">
-    <value>Use custom desktop canvas (Experimental)</value>
-  </data>
-  <data name="Rules_CheckShowSystemIcons" xml:space="preserve">
-    <value>Show system icons on custom desktop canvas</value>
+    <value>Hide fenced desktop icons (native desktop filter, without altering file attributes)</value>
   </data>
   <data name="Rules_CheckAutoOrganize" xml:space="preserve">
     <value>Auto-organize new desktop items</value>
@@ -790,15 +718,6 @@ Broken target: {1}</value>
   </data>
   <data name="Rules_CheckEnableDiskCache" xml:space="preserve">
     <value>Enable disk thumbnail cache</value>
-  </data>
-  <data name="Rules_LabelRightClickMode" xml:space="preserve">
-    <value>Desktop Canvas Right-Click</value>
-  </data>
-  <data name="Rules_RightClickModeFishZeta" xml:space="preserve">
-    <value>Prefer FishZeta Menu</value>
-  </data>
-  <data name="Rules_RightClickModeNative" xml:space="preserve">
-    <value>Prefer System Menu</value>
   </data>
   <data name="Rules_LabelGridSnap" xml:space="preserve">
     <value>Grid Snap Size (1–64 px):</value>

@@ -27,6 +27,7 @@ public partial class FenceWindow : Window
 {
     public const string DragSourceFenceFormat = "FishZeta.SourceFenceId";
     public const string DragSourceItemPathFormat = "FishZeta.SourceItemPath";
+    public const string DragSourceItemPathsFormat = "FishZeta.ItemPaths";
 
     private readonly FenceViewModel _vm;
     private readonly Func<string, IReadOnlyList<RectBox>>? _getSiblingBounds;
@@ -1411,7 +1412,7 @@ public partial class FenceWindow : Window
         var filePaths = allPaths.Where(p => !SystemShellIcons.IsShellVirtualPath(p)).ToArray();
 
         var data = new System.Windows.DataObject();
-        data.SetData(DesktopCanvasWindow.DragSourceItemPathsFormat, allPaths);
+        data.SetData(DragSourceItemPathsFormat, allPaths);
         if (filePaths.Length > 0)
             data.SetData(System.Windows.DataFormats.FileDrop, filePaths);
 
@@ -1703,7 +1704,7 @@ public partial class FenceWindow : Window
     }
 
     private static bool CanAcceptDrop(System.Windows.IDataObject data)
-        => data.GetDataPresent(DesktopCanvasWindow.DragSourceItemPathsFormat) ||
+        => data.GetDataPresent(DragSourceItemPathsFormat) ||
            data.GetDataPresent(System.Windows.DataFormats.FileDrop);
 
     private void ItemTile_ToolTipOpening(object sender, ToolTipEventArgs e)
@@ -1717,7 +1718,7 @@ public partial class FenceWindow : Window
         if (!_vm.IsSmartQuery && CanAcceptDrop(e.Data))
         {
             _vm.IsDragOver = true;
-            e.Effects = e.Data.GetDataPresent(DragSourceFenceFormat) || e.Data.GetDataPresent(DesktopCanvasWindow.DragSourceCanvasFormat)
+            e.Effects = e.Data.GetDataPresent(DragSourceFenceFormat)
                 ? System.Windows.DragDropEffects.Move
                 : System.Windows.DragDropEffects.Copy;
         }
@@ -1731,7 +1732,7 @@ public partial class FenceWindow : Window
     private void Window_DragOver(object sender, System.Windows.DragEventArgs e)
     {
         e.Effects = !_vm.IsSmartQuery && CanAcceptDrop(e.Data)
-            ? (e.Data.GetDataPresent(DragSourceFenceFormat) || e.Data.GetDataPresent(DesktopCanvasWindow.DragSourceCanvasFormat)
+            ? (e.Data.GetDataPresent(DragSourceFenceFormat)
                 ? System.Windows.DragDropEffects.Move
                 : System.Windows.DragDropEffects.Copy)
             : System.Windows.DragDropEffects.None;
@@ -1748,8 +1749,8 @@ public partial class FenceWindow : Window
         _vm.IsDragOver = false;
 
         string[]? paths = null;
-        if (e.Data.GetDataPresent(DesktopCanvasWindow.DragSourceItemPathsFormat))
-            paths = e.Data.GetData(DesktopCanvasWindow.DragSourceItemPathsFormat) as string[];
+        if (e.Data.GetDataPresent(DragSourceItemPathsFormat))
+            paths = e.Data.GetData(DragSourceItemPathsFormat) as string[];
         else if (e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop))
             paths = e.Data.GetData(System.Windows.DataFormats.FileDrop) as string[];
 

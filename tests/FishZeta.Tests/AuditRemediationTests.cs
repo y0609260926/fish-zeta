@@ -69,13 +69,13 @@ public sealed class AuditRemediationTests
     public void AppConfig_JsonDeserialization_PreservesOrdinalIgnoreCaseDictionaries()
     {
         var original = new AppConfig();
-        original.DesktopIconPositions[@"C:\Users\Test\Desktop\Notes.txt"] = new DesktopIconPos { X = 100, Y = 200 };
+        original.NativeIconPositions[@"C:\Users\Test\Desktop\Notes.txt"] = new DesktopIconPos { X = 100, Y = 200 };
 
         var json = JsonSerializer.Serialize(original, FishZetaJsonContext.Default.AppConfig);
         var restored = JsonSerializer.Deserialize(json, FishZetaJsonContext.Default.AppConfig);
 
         Assert.NotNull(restored);
-        Assert.True(restored!.DesktopIconPositions.ContainsKey(@"c:\users\test\desktop\notes.txt"));
+        Assert.True(restored!.NativeIconPositions.ContainsKey(@"c:\users\test\desktop\notes.txt"));
     }
 
     [Fact]

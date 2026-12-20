@@ -35,11 +35,8 @@ internal static partial class LogMessages
     [LoggerMessage(EventId = 1009, Level = LogLevel.Information, Message = "Explorer restarted; re-applying desktop layer and icon state.")]
     public static partial void LogExplorerRestarted(ILogger logger);
 
-    [LoggerMessage(EventId = 1010, Level = LogLevel.Information, Message = "FenceManager initialized with {FenceCount} fences (TakeOver={TakeOver}, HideFencedNative={HideNative}).")]
-    public static partial void LogManagerInitialized(ILogger logger, int fenceCount, bool takeOver, bool hideNative);
-
-    [LoggerMessage(EventId = 1011, Level = LogLevel.Information, Message = "Hid native SysListView32 desktop icons for canvas takeover (Success={Success}).")]
-    public static partial void LogDesktopIconsHiddenForTakeover(ILogger logger, bool success);
+    [LoggerMessage(EventId = 1010, Level = LogLevel.Information, Message = "FenceManager initialized with {FenceCount} fences (HideFencedNative={HideNative}).")]
+    public static partial void LogManagerInitialized(ILogger logger, int fenceCount, bool hideNative);
 
     [LoggerMessage(EventId = 1012, Level = LogLevel.Information, Message = "Restored hidden native desktop icons.")]
     public static partial void LogRestoredHiddenIcons(ILogger logger);
@@ -244,4 +241,16 @@ internal static partial class LogMessages
 
     [LoggerMessage(EventId = 1079, Level = LogLevel.Debug, Message = "Desktop shell operation warning during {Operation}.")]
     public static partial void LogDesktopShellWarning(ILogger logger, Exception ex, string operation);
+
+    [LoggerMessage(EventId = 1080, Level = LogLevel.Information, Message = "Attached native desktop icon filter hook ({DllPath}, hidden={HiddenCount}).")]
+    public static partial void LogShellHookAttached(ILogger logger, string dllPath, int hiddenCount);
+
+    [LoggerMessage(EventId = 1081, Level = LogLevel.Information, Message = "Detached native desktop icon filter hook.")]
+    public static partial void LogShellHookDetached(ILogger logger);
+
+    [LoggerMessage(EventId = 1082, Level = LogLevel.Information, Message = "Native desktop icon filter DLL not found at {DllPath}; running in native desktop coexistence mode.")]
+    public static partial void LogShellHookDllMissing(ILogger logger, string dllPath);
+
+    [LoggerMessage(EventId = 1083, Level = LogLevel.Warning, Message = "Native desktop icon filter operation failed during {Operation}.")]
+    public static partial void LogShellHookOperationFailed(ILogger logger, Exception ex, string operation);
 }

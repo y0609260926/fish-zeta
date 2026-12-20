@@ -309,21 +309,6 @@
   <data name="Tray_RunAtStartup" xml:space="preserve">
     <value>登录时自动启动</value>
   </data>
-  <data name="Tray_DesktopRightClick" xml:space="preserve">
-    <value>自绘画布</value>
-  </data>
-  <data name="Tray_RightClickFishZeta" xml:space="preserve">
-    <value>偏好 FishZeta 菜单</value>
-  </data>
-  <data name="Tray_RightClickFishZetaTooltip" xml:space="preserve">
-    <value>偏好 FishZeta 菜单</value>
-  </data>
-  <data name="Tray_RightClickNative" xml:space="preserve">
-    <value>偏好系统菜单</value>
-  </data>
-  <data name="Tray_RightClickNativeTooltip" xml:space="preserve">
-    <value>偏好系统菜单</value>
-  </data>
   <data name="Tray_MaintenanceTools" xml:space="preserve">
     <value>实用工具</value>
   </data>
@@ -527,57 +512,6 @@
   <data name="RenameAlias_ResetDefault" xml:space="preserve">
     <value>还原默认</value>
   </data>
-  <data name="Canvas_WindowTitle" xml:space="preserve">
-    <value>FishZeta 桌面画布</value>
-  </data>
-  <data name="Canvas_MenuCreateVirtualFenceHere" xml:space="preserve">
-    <value>在此新建栅栏</value>
-  </data>
-  <data name="Canvas_MenuCreateFolderPortal" xml:space="preserve">
-    <value>新建映射…</value>
-  </data>
-  <data name="Canvas_MenuOrganizeNow" xml:space="preserve">
-    <value>整理桌面</value>
-  </data>
-  <data name="Canvas_MenuRefreshIcons" xml:space="preserve">
-    <value>刷新桌面</value>
-  </data>
-  <data name="Canvas_MenuToggleFences" xml:space="preserve">
-    <value>显示或隐藏栅栏</value>
-  </data>
-  <data name="Canvas_MenuBackups" xml:space="preserve">
-    <value>布局备份与恢复…</value>
-  </data>
-  <data name="Canvas_MenuRulesAndSettings" xml:space="preserve">
-    <value>规则与设置…</value>
-  </data>
-  <data name="Canvas_MenuAbout" xml:space="preserve">
-    <value>关于 FishZeta</value>
-  </data>
-  <data name="Canvas_MenuNativeDesktop" xml:space="preserve">
-    <value>显示更多选项</value>
-  </data>
-  <data name="Canvas_MenuMoveToFence" xml:space="preserve">
-    <value>移至栅栏</value>
-  </data>
-  <data name="Canvas_MenuDeleteSingle" xml:space="preserve">
-    <value>移到回收站</value>
-  </data>
-  <data name="Canvas_MenuDeleteMultiFormat" xml:space="preserve">
-    <value>将 {0} 项移到回收站</value>
-  </data>
-  <data name="Canvas_RenameFailedFormat" xml:space="preserve">
-    <value>重命名失败：{0}</value>
-  </data>
-  <data name="Canvas_RenameExistsError" xml:space="preserve">
-    <value>目标名称已存在。</value>
-  </data>
-  <data name="Canvas_RenameInvalidNameError" xml:space="preserve">
-    <value>文件名包含无效字符。</value>
-  </data>
-  <data name="Canvas_ConfirmRecycleMultiFormat" xml:space="preserve">
-    <value>确定要将所选的 {0} 个桌面项目移到回收站吗？</value>
-  </data>
   <data name="ShellIcon_ThisPc" xml:space="preserve">
     <value>此电脑</value>
   </data>
@@ -765,13 +699,7 @@
     <value>通用与快捷键</value>
   </data>
   <data name="Rules_CheckHideFencedNative" xml:space="preserve">
-    <value>隐藏已归入栅栏的桌面图标（通过桌面画布接管，不修改文件属性）</value>
-  </data>
-  <data name="Rules_CheckTakeOverDesktop" xml:space="preserve">
-    <value>使用自绘画布（实验性）</value>
-  </data>
-  <data name="Rules_CheckShowSystemIcons" xml:space="preserve">
-    <value>在自绘画布上显示系统图标</value>
+    <value>隐藏已归入栅栏的桌面图标（原生桌面过滤器，不修改文件属性）</value>
   </data>
   <data name="Rules_CheckAutoOrganize" xml:space="preserve">
     <value>自动归类桌面新增项目</value>
@@ -790,15 +718,6 @@
   </data>
   <data name="Rules_CheckEnableDiskCache" xml:space="preserve">
     <value>启用磁盘缩略图缓存</value>
-  </data>
-  <data name="Rules_LabelRightClickMode" xml:space="preserve">
-    <value>自绘画布偏好</value>
-  </data>
-  <data name="Rules_RightClickModeFishZeta" xml:space="preserve">
-    <value>偏好 FishZeta 菜单</value>
-  </data>
-  <data name="Rules_RightClickModeNative" xml:space="preserve">
-    <value>偏好系统菜单</value>
   </data>
   <data name="Rules_LabelGridSnap" xml:space="preserve">
     <value>网格对齐间距（1–64 px）：</value>

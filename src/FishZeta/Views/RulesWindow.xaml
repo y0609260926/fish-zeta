@@ -253,11 +253,6 @@
                                 <Border Style="{StaticResource SettingsRowDivider}" />
 
                                 <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
-                                          IsChecked="{Binding ShowSystemDesktopIcons, Mode=TwoWay}"
-                                          Content="{x:Static res:Strings.Rules_CheckShowSystemIcons}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
                                           IsChecked="{Binding AutoOrganizeEnabled, Mode=TwoWay}"
                                           Content="{x:Static res:Strings.Rules_CheckAutoOrganize}" />
                                 <Border Style="{StaticResource SettingsRowDivider}" />
@@ -265,19 +260,6 @@
                                 <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
                                           IsChecked="{Binding DoubleClickDesktopToHide, Mode=TwoWay}"
                                           Content="{x:Static res:Strings.Rules_CheckDoubleClickHide}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelRightClickMode}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                    <ComboBox Grid.Column="1" Width="320" MinHeight="32" Padding="10,4" FontSize="12.5" SelectedIndex="{Binding DesktopRightClickModeIndex, Mode=TwoWay}">
-                                        <ComboBoxItem Content="{x:Static res:Strings.Rules_RightClickModeFishZeta}" />
-                                        <ComboBoxItem Content="{x:Static res:Strings.Rules_RightClickModeNative}" />
-                                    </ComboBox>
-                                </Grid>
                                 <Border Style="{StaticResource SettingsRowDivider}" />
 
                                 <Grid>

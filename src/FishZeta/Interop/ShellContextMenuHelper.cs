@@ -45,41 +45,6 @@ public static unsafe class ShellContextMenuHelper
             : ShowForSingleParseName(hwnd, existingPaths[0], logger);
     }
 
-    public static bool ShowForDesktopBackground(Window ownerWindow, ILogger? logger = null)
-    {
-        var hwnd = new HWND(new WindowInteropHelper(ownerWindow).Handle);
-        if (hwnd == HWND.Null)
-            return false;
-
-        IShellFolder? desktopFolder = null;
-        IContextMenu? contextMenu = null;
-
-        try
-        {
-            PInvoke.SHGetDesktopFolder(out desktopFolder);
-            if (desktopFolder is null)
-                return false;
-
-            desktopFolder.CreateViewObject<IContextMenu>(hwnd, out contextMenu);
-            if (contextMenu is null)
-                return false;
-
-            var desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            return TrackAndInvoke(hwnd, contextMenu, desktopDir);
-        }
-        catch (Exception ex)
-        {
-            if (logger is not null)
-                LogMessages.LogShellContextMenuFailed(logger, ex);
-            return false;
-        }
-        finally
-        {
-            if (contextMenu is not null) Marshal.ReleaseComObject(contextMenu);
-            if (desktopFolder is not null) Marshal.ReleaseComObject(desktopFolder);
-        }
-    }
-
     private static bool ShowForSingleParseName(HWND hwnd, string parseName, ILogger? logger = null)
     {
         ITEMIDLIST* pidl = null;

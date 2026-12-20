@@ -59,13 +59,6 @@ public enum FenceViewMode
     List = 1
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter<DesktopRightClickMode>))]
-public enum DesktopRightClickMode
-{
-    FishZetaMenuWithNativeEntry = 0,
-    DirectNativeMenu = 1
-}
-
 [JsonConverter(typeof(JsonStringEnumConverter<FenceCornerStyle>))]
 public enum FenceCornerStyle
 {
@@ -189,19 +182,14 @@ public sealed class AutoRuleModel
 
 public sealed class AppConfig
 {
-    public int Version { get; set; } = 7;
+    public int Version { get; set; } = 8;
     public bool IsLocked { get; set; }
     public bool AutoOrganizeEnabled { get; set; }
     public bool HideFencedNativeIcons { get; set; } = true;
-    public bool TakeOverDesktopIcons { get; set; } = true;
-    public bool ShowDesktopCanvasIcons { get; set; } = true;
-    public bool ShowSystemDesktopIcons { get; set; } = true;
-    public DesktopRightClickMode DesktopRightClickMode { get; set; } = DesktopRightClickMode.FishZetaMenuWithNativeEntry;
     public bool DoubleClickDesktopToHide { get; set; } = true;
     public bool IncludePublicDesktop { get; set; } = true;
     public int GridSnapSize { get; set; } = 12;
     public int EdgeSnapDistance { get; set; } = 14;
-    public int DesktopIconSize { get; set; } = 48;
     public bool PauseInFullScreen { get; set; } = true;
     public bool EnableDiskThumbnailCache { get; set; } = true;
     public bool VerboseLoggingEnabled { get; set; }
@@ -234,9 +222,6 @@ public sealed class AppConfig
     public Dictionary<int, string> PageNames { get; set; } = [];
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<string, Dictionary<string, MonitorFenceBounds>> MonitorProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-
-    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
-    public Dictionary<string, DesktopIconPos> DesktopIconPositions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<string, int> NativeHiddenAttributes { get; set; } = new(StringComparer.OrdinalIgnoreCase);

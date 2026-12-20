@@ -249,6 +249,7 @@ public partial class App : System.Windows.Application
         services.AddSingleton<DesktopDoubleClickHook>();
         services.AddSingleton<IDesktopIconPositionProvider, ShellDesktopPositionService>();
         services.AddSingleton<NativeDesktopIconController>();
+        services.AddSingleton<NativeDesktopShellHookClient>();
         services.AddSingleton<DesktopLayoutSnapshotService>();
         services.AddSingleton<GlobalHotkeyService>();
         services.AddSingleton<IShellIconService, ShellIconServiceInstance>();

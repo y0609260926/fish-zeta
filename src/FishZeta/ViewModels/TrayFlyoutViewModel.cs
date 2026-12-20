@@ -38,12 +38,6 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     public partial bool VerboseLoggingEnabled { get; set; }
 
     [ObservableProperty]
-    public partial bool IsFishZetaRightClickMode { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsDirectNativeRightClickMode { get; set; }
-
-    [ObservableProperty]
     public partial int FenceCount { get; set; }
 
     [ObservableProperty]
@@ -63,9 +57,6 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsToolsExpanded { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsDesktopTakeOverEnabled { get; set; }
 
     [ObservableProperty]
     public partial bool CanRemovePage { get; set; }
@@ -119,13 +110,10 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
         AreAllFencesRolledUp = _manager.AreAllFencesRolledUp;
         IsLocked = _manager.IsLocked;
         IsPeekModeActive = _manager.IsPeekModeActive;
-        IsDesktopTakeOverEnabled = cfg.TakeOverDesktopIcons;
         HideFencedNativeIcons = cfg.HideFencedNativeIcons;
         if (refreshStartup)
             IsStartupEnabled = StartupService.IsEnabled();
         VerboseLoggingEnabled = cfg.VerboseLoggingEnabled;
-        IsFishZetaRightClickMode = cfg.DesktopRightClickMode == DesktopRightClickMode.FishZetaMenuWithNativeEntry;
-        IsDirectNativeRightClickMode = cfg.DesktopRightClickMode == DesktopRightClickMode.DirectNativeMenu;
         QuickSearchHotkey = cfg.QuickSearchHotkey;
         ToggleFencesHotkey = cfg.ToggleFencesHotkey;
         ToggleRollUpAllHotkey = cfg.ToggleRollUpAllHotkey;
@@ -295,20 +283,6 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     {
         _manager.ToggleStartup();
         RefreshState(refreshStartup: true);
-    }
-
-    [RelayCommand]
-    private void SelectFishZetaRightClickMode()
-    {
-        _manager.SetDesktopRightClickMode(DesktopRightClickMode.FishZetaMenuWithNativeEntry);
-        RefreshState();
-    }
-
-    [RelayCommand]
-    private void SelectDirectNativeRightClickMode()
-    {
-        _manager.SetDesktopRightClickMode(DesktopRightClickMode.DirectNativeMenu);
-        RefreshState();
     }
 
     [RelayCommand]

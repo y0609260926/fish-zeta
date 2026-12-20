@@ -10,7 +10,6 @@ namespace FishZeta.Services;
 public interface IWindowFactory
 {
     FenceWindow CreateFenceWindow(FenceViewModel viewModel);
-    DesktopCanvasWindow CreateDesktopCanvasWindow();
     FenceSettingsDialog CreateFenceSettingsDialog(FenceViewModel viewModel);
     RulesWindow CreateRulesWindow(AppConfig config, Action<IReadOnlyList<AutoRuleModel>> onOrganizeNow);
     BackupManagerWindow CreateBackupManagerWindow(Func<AppConfig> getCurrentConfig, Action<AppConfig> applyRestoredConfig);
@@ -46,9 +45,6 @@ public sealed class WindowFactory : IWindowFactory
 
     public FenceWindow CreateFenceWindow(FenceViewModel viewModel)
         => new(viewModel, null, null, _messenger, _loggerFactory.CreateLogger<FenceWindow>());
-
-    public DesktopCanvasWindow CreateDesktopCanvasWindow()
-        => new(null, null, _messenger, _loggerFactory.CreateLogger<DesktopCanvasWindow>());
 
     public FenceSettingsDialog CreateFenceSettingsDialog(FenceViewModel viewModel)
         => new(viewModel);

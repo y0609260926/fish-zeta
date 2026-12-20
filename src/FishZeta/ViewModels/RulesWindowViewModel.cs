@@ -30,20 +30,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     [ObservableProperty]
     private bool _hideFencedNativeIcons;
 
-    partial void OnHideFencedNativeIconsChanged(bool value)
-    {
-        TakeOverDesktopIcons = value;
-    }
-
-    [ObservableProperty]
-    private bool _takeOverDesktopIcons;
-
-    [ObservableProperty]
-    private bool _showSystemDesktopIcons;
-
-    [ObservableProperty]
-    private bool _showDesktopCanvasIcons;
-
     [ObservableProperty]
     private bool _autoOrganizeEnabled;
 
@@ -76,9 +62,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
 
     [ObservableProperty]
     private bool _enableQuickLookIntegration;
-
-    [ObservableProperty]
-    private int _desktopRightClickModeIndex;
 
     [ObservableProperty]
     private int _themePreferenceIndex;
@@ -173,9 +156,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
             }));
 
         _hideFencedNativeIcons = config.HideFencedNativeIcons;
-        _takeOverDesktopIcons = config.TakeOverDesktopIcons;
-        _showSystemDesktopIcons = config.ShowSystemDesktopIcons;
-        _showDesktopCanvasIcons = config.ShowDesktopCanvasIcons;
         _autoOrganizeEnabled = config.AutoOrganizeEnabled;
         _doubleClickDesktopToHide = config.DoubleClickDesktopToHide;
         _initialRunAtStartup = StartupService.IsEnabled();
@@ -196,7 +176,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
             "en-us" or "en" => 2,
             _ => 0
         };
-        _desktopRightClickModeIndex = config.DesktopRightClickMode == DesktopRightClickMode.DirectNativeMenu ? 1 : 0;
         _gridSnapText = config.GridSnapSize.ToString();
         _edgeSnapText = config.EdgeSnapDistance.ToString();
         _toggleFencesHotkey = config.ToggleFencesHotkey;
@@ -372,10 +351,7 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
 
     public string BuildOrganizePreviewText()
     {
-        var includePublic = NativeDesktopIconController.ShouldIncludePublicDesktopForOrganize(
-            IncludePublicDesktop,
-            TakeOverDesktopIcons,
-            HideFencedNativeIcons);
+        var includePublic = NativeDesktopIconController.ShouldIncludePublicDesktopForOrganize(IncludePublicDesktop);
         var entries = AutoRuleEngine.ScanDesktopEntries(includePublic, _config.NativeHiddenAttributes);
         var preview = AutoRuleEngine.PreviewOrganize(entries, _config, Rules.OrderBy(r => r.Priority).ToList());
         if (preview.Count == 0)
@@ -415,9 +391,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
             .ToList();
         _config.CustomRulesConfigured = true;
         _config.HideFencedNativeIcons = HideFencedNativeIcons;
-        _config.TakeOverDesktopIcons = HideFencedNativeIcons;
-        _config.ShowSystemDesktopIcons = ShowSystemDesktopIcons;
-        _config.ShowDesktopCanvasIcons = ShowDesktopCanvasIcons;
         _config.AutoOrganizeEnabled = AutoOrganizeEnabled;
         _config.DoubleClickDesktopToHide = DoubleClickDesktopToHide;
         _config.IncludePublicDesktop = IncludePublicDesktop;
@@ -439,9 +412,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
         };
         if (int.TryParse(BackupMaxRetentionText, out var retention))
             _config.BackupMaxRetention = Math.Clamp(retention, 5, 200);
-        _config.DesktopRightClickMode = DesktopRightClickModeIndex == 1
-            ? DesktopRightClickMode.DirectNativeMenu
-            : DesktopRightClickMode.FishZetaMenuWithNativeEntry;
 
         if (RunAtStartup != _initialRunAtStartup)
             StartupService.SetEnabled(RunAtStartup);

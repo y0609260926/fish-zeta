@@ -34,8 +34,8 @@ internal static class ThemeCrossFade
             if (!win.IsVisible || !win.IsLoaded || win.WindowState == WindowState.Minimized)
                 continue;
 
-            // Skip full-virtual-screen transparent desktop canvas and startup splash
-            if (win is DesktopCanvasWindow or StartupSplashWindow)
+            // Skip startup splash
+            if (win is StartupSplashWindow)
                 continue;
 
             if (win.Content is not FrameworkElement content)

@@ -84,9 +84,6 @@ public sealed class ResourcesStringsTests
         Assert.NotEmpty(string.Format(Strings.ItemMenu_RecycleOriginalMultiFormat, 3));
         Assert.NotEmpty(string.Format(Strings.ItemMenu_ConfirmRecycleSingleFormat, "doc.txt"));
         Assert.NotEmpty(string.Format(Strings.ItemMenu_ConfirmRecycleMultiFormat, 3));
-        Assert.NotEmpty(string.Format(Strings.Canvas_MenuDeleteMultiFormat, 3));
-        Assert.NotEmpty(string.Format(Strings.Canvas_ConfirmRecycleMultiFormat, 3));
-        Assert.NotEmpty(string.Format(Strings.Canvas_RenameFailedFormat, "error"));
         Assert.NotEmpty(string.Format(Strings.FenceSettings_IconSizeFormat, 48));
         Assert.NotEmpty(string.Format(Strings.FenceSettings_IconSizeListFormat, 48, 20));
         Assert.NotEmpty(string.Format(Strings.FenceSettings_ValidationHexInvalidFormat, "#XYZ"));

@@ -912,34 +912,6 @@
                                                          IsChecked="{Binding IsStartupEnabled, Mode=OneWay}"
                                                          Command="{Binding ToggleStartupCommand}" />
                             </Grid>
-
-                            <StackPanel Visibility="{Binding IsDesktopTakeOverEnabled, Converter={StaticResource BoolToVis}}">
-                                <Border Style="{StaticResource FlyoutDividerStyle}" Margin="0,5" />
-
-                                <TextBlock Text="{x:Static res:Strings.Tray_DesktopRightClick}"
-                                           FontSize="11.5"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           Margin="0,0,0,5" />
-                                <Border Background="{DynamicResource SurfaceCardSecondaryBrush}"
-                                        BorderBrush="{DynamicResource CardBorderBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="5"
-                                        Padding="2"
-                                        Margin="0,0,0,2">
-                                    <UniformGrid Columns="2">
-                                        <views:BoundToggleButton Style="{StaticResource FlyoutSegmentOptionStyle}"
-                                                                 Content="{x:Static res:Strings.Tray_RightClickFishZeta}"
-                                                                 ToolTip="{x:Static res:Strings.Tray_RightClickFishZetaTooltip}"
-                                                                 IsChecked="{Binding IsFishZetaRightClickMode, Mode=OneWay}"
-                                                                 Command="{Binding SelectFishZetaRightClickModeCommand}" />
-                                        <views:BoundToggleButton Style="{StaticResource FlyoutSegmentOptionStyle}"
-                                                                 Content="{x:Static res:Strings.Tray_RightClickNative}"
-                                                                 ToolTip="{x:Static res:Strings.Tray_RightClickNativeTooltip}"
-                                                                 IsChecked="{Binding IsDirectNativeRightClickMode, Mode=OneWay}"
-                                                                 Command="{Binding SelectDirectNativeRightClickModeCommand}" />
-                                    </UniformGrid>
-                                </Border>
-                            </StackPanel>
                         </StackPanel>
                     </Border>
 

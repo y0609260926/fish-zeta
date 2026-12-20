@@ -128,7 +128,6 @@ public sealed class ConfigService
     {
         if (config.Version < 5)
         {
-            config.TakeOverDesktopIcons = false;
             config.HideFencedNativeIcons = true;
             config.Version = 5;
         }
@@ -149,13 +148,13 @@ public sealed class ConfigService
 
         if (config.Version < 7)
         {
-            var hideViaCanvas = config.TakeOverDesktopIcons || config.HideFencedNativeIcons;
-            config.HideFencedNativeIcons = hideViaCanvas;
-            config.TakeOverDesktopIcons = hideViaCanvas;
             config.Version = 7;
         }
 
-        config.TakeOverDesktopIcons = config.HideFencedNativeIcons;
+        if (config.Version < 8)
+        {
+            config.Version = 8;
+        }
 
         if (config.Rules.Count == 0 && !config.CustomRulesConfigured)
             config.Rules = CreateDefaultRules();
@@ -188,10 +187,6 @@ public sealed class ConfigService
             }
         }
         config.MonitorProfiles = normalizedProfiles;
-
-        config.DesktopIconPositions = new Dictionary<string, DesktopIconPos>(
-            config.DesktopIconPositions ?? [],
-            StringComparer.OrdinalIgnoreCase);
 
         if (clearRuntimeHiddenState)
         {
@@ -318,19 +313,14 @@ public sealed class ConfigService
         var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
         return new AppConfig
         {
-            Version = 7,
+            Version = 8,
             IsLocked = false,
             AutoOrganizeEnabled = false,
             HideFencedNativeIcons = true,
-            TakeOverDesktopIcons = true,
-            ShowDesktopCanvasIcons = true,
-            ShowSystemDesktopIcons = true,
-            DesktopRightClickMode = DesktopRightClickMode.FishZetaMenuWithNativeEntry,
             DoubleClickDesktopToHide = true,
             IncludePublicDesktop = true,
             GridSnapSize = 12,
             EdgeSnapDistance = 14,
-            DesktopIconSize = 48,
             PauseInFullScreen = true,
             EnableDiskThumbnailCache = true,
             Rules = CreateDefaultRules(),

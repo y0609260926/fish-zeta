@@ -20,10 +20,7 @@ public sealed class ConfigAndViewModelTests
             var original = ConfigService.CreateDefaultConfig();
             original.IsLocked = true;
             original.GridSnapSize = 16;
-            original.TakeOverDesktopIcons = true;
             original.HideFencedNativeIcons = true;
-            original.DesktopRightClickMode = DesktopRightClickMode.DirectNativeMenu;
-            original.DesktopIconPositions[@"C:\Users\Test\Desktop\Notes.txt"] = new DesktopIconPos { X = 104, Y = 112 };
             original.NativeHiddenAttributes[@"C:\Users\Test\Desktop\App.lnk"] = (int)FileAttributes.Archive;
             original.NativeIconPositions[@"C:\Users\Test\Desktop\App.lnk"] = new DesktopIconPos { X = 320, Y = 480 };
             original.Fences.Add(new FenceModel
@@ -45,10 +42,7 @@ public sealed class ConfigAndViewModelTests
 
             Assert.True(loaded.IsLocked);
             Assert.Equal(16, loaded.GridSnapSize);
-            Assert.True(loaded.TakeOverDesktopIcons);
             Assert.True(loaded.HideFencedNativeIcons);
-            Assert.Equal(DesktopRightClickMode.DirectNativeMenu, loaded.DesktopRightClickMode);
-            Assert.Equal(104, loaded.DesktopIconPositions[@"C:\Users\Test\Desktop\Notes.txt"].X);
             Assert.Equal((int)FileAttributes.Archive, loaded.NativeHiddenAttributes[@"C:\Users\Test\Desktop\App.lnk"]);
             Assert.Equal(320, loaded.NativeIconPositions[@"C:\Users\Test\Desktop\App.lnk"].X);
             Assert.Equal(480, loaded.NativeIconPositions[@"C:\Users\Test\Desktop\App.lnk"].Y);
@@ -65,7 +59,7 @@ public sealed class ConfigAndViewModelTests
 
             File.WriteAllText(tempFile, """{"Version":5,"Fences":[{"Title":"LegacyFence","BackgroundHex":"#162033","HeaderHex":"#1E2D47","TextHex":"#F1F5F9","BorderHex":"#4560A5FA"}]}""");
             var legacyLoaded = svc.Load();
-            Assert.Equal(7, legacyLoaded.Version);
+            Assert.Equal(8, legacyLoaded.Version);
             Assert.Single(legacyLoaded.Fences);
             Assert.Equal(FenceViewMode.Icon, legacyLoaded.Fences[0].ViewMode);
             Assert.False(legacyLoaded.Fences[0].CenterIconsHorizontally);
@@ -75,22 +69,24 @@ public sealed class ConfigAndViewModelTests
             Assert.Equal(expectedText, legacyLoaded.Fences[0].TextHex);
             Assert.Equal(expectedBorder, legacyLoaded.Fences[0].BorderHex);
 
-            File.WriteAllText(tempFile, """{"Version":1,"TakeOverDesktopIcons":true}""");
+            File.WriteAllText(tempFile, """{"Version":1,"TakeOverDesktopIcons":true,"DesktopIconPositions":{"C:\\Desktop\\A.txt":{"X":10,"Y":20}}}""");
             var migratedFromV1 = svc.Load();
-            Assert.Equal(7, migratedFromV1.Version);
-            Assert.True(migratedFromV1.TakeOverDesktopIcons);
+            Assert.Equal(8, migratedFromV1.Version);
             Assert.True(migratedFromV1.HideFencedNativeIcons);
 
             File.WriteAllText(tempFile, """{"Version":4,"TakeOverDesktopIcons":true}""");
             var migratedFromV4 = svc.Load();
-            Assert.Equal(7, migratedFromV4.Version);
-            Assert.True(migratedFromV4.TakeOverDesktopIcons);
+            Assert.Equal(8, migratedFromV4.Version);
             Assert.True(migratedFromV4.HideFencedNativeIcons);
+
+            File.WriteAllText(tempFile, """{"Version":7,"TakeOverDesktopIcons":true,"HideFencedNativeIcons":true}""");
+            var migratedFromV7 = svc.Load();
+            Assert.Equal(8, migratedFromV7.Version);
+            Assert.True(migratedFromV7.HideFencedNativeIcons);
 
             File.WriteAllText(tempFile, """{"Version":6,"TakeOverDesktopIcons":false,"HideFencedNativeIcons":false}""");
             var migratedCoexist = svc.Load();
-            Assert.Equal(7, migratedCoexist.Version);
-            Assert.False(migratedCoexist.TakeOverDesktopIcons);
+            Assert.Equal(8, migratedCoexist.Version);
             Assert.False(migratedCoexist.HideFencedNativeIcons);
 
             File.WriteAllText(tempFile, "{ invalid json !!!");
@@ -272,12 +268,7 @@ public sealed class ConfigAndViewModelTests
         var cfg = new AppConfig
         {
             Version = 3,
-            TakeOverDesktopIcons = true,
             HideFencedNativeIcons = false,
-            DesktopIconPositions = new Dictionary<string, DesktopIconPos>(StringComparer.Ordinal)
-            {
-                [@"C:\Desktop\File.txt"] = new() { X = 16, Y = 16 }
-            },
             NativeHiddenAttributes = new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 [@"C:\Desktop\File.txt"] = 32
@@ -305,10 +296,8 @@ public sealed class ConfigAndViewModelTests
 
         var normalized = ConfigService.Normalize(cfg, clearRuntimeHiddenState: true);
 
-        Assert.Equal(7, normalized.Version);
-        Assert.True(normalized.TakeOverDesktopIcons);
+        Assert.Equal(8, normalized.Version);
         Assert.True(normalized.HideFencedNativeIcons);
-        Assert.True(normalized.DesktopIconPositions.ContainsKey(@"c:\desktop\file.txt"));
         Assert.Empty(normalized.NativeHiddenAttributes);
         Assert.Empty(normalized.NativeIconPositions);
         Assert.Single(normalized.Fences[0].Items);
