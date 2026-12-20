@@ -595,6 +595,7 @@ namespace FishZeta.Bootstrapper.Services
             }
 
             RegisterUninstallEntry(targetDir, mainExe, launcherExe, manifest.Version);
+            ShellInterop.NotifyShellIconChange();
         }
 
         internal static void RegisterUninstallEntry(

@@ -1,4 +1,5 @@
 using System.Drawing;
+using FishZeta.Models;
 using FishZeta.Services;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -68,6 +69,148 @@ public static unsafe class MonitorHelper
 
         entries.Sort(StringComparer.Ordinal);
         return entries.Count == 0 ? "default" : string.Join("|", entries);
+    }
+
+    public static MonitorTopologySnapshot GetDisplayTopologySnapshot()
+    {
+        var monitors = new List<MonitorDescriptor>();
+        PInvoke.EnumDisplayMonitors(HDC.Null, (RECT*)null, (hMonitor, _, _, _) =>
+        {
+            var info = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
+            if (PInvoke.GetMonitorInfo(hMonitor, ref info))
+            {
+                var mb = info.rcMonitor;
+                var wb = info.rcWork;
+                var (sx, sy) = GetDpiScaleForMonitor(hMonitor);
+                monitors.Add(new MonitorDescriptor
+                {
+                    Left = mb.left,
+                    Top = mb.top,
+                    Width = mb.right - mb.left,
+                    Height = mb.bottom - mb.top,
+                    WorkLeft = wb.left,
+                    WorkTop = wb.top,
+                    WorkWidth = wb.right - wb.left,
+                    WorkHeight = wb.bottom - wb.top,
+                    DpiPercentX = (int)Math.Round(sx * 100),
+                    DpiPercentY = (int)Math.Round(sy * 100),
+                    IsPrimary = (info.dwFlags & 1u) != 0
+                });
+            }
+            return true;
+        }, default);
+
+        monitors.Sort((a, b) =>
+        {
+            var cmp = a.Left.CompareTo(b.Left);
+            if (cmp != 0) return cmp;
+            cmp = a.Top.CompareTo(b.Top);
+            if (cmp != 0) return cmp;
+            cmp = a.Width.CompareTo(b.Width);
+            if (cmp != 0) return cmp;
+            return a.Height.CompareTo(b.Height);
+        });
+
+        var signatureEntries = monitors
+            .Select(m => $"{m.Left},{m.Top},{m.Width}x{m.Height}@{m.DpiPercentX}x{m.DpiPercentY}")
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+
+        var primary = monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors.FirstOrDefault();
+        return new MonitorTopologySnapshot
+        {
+            MonitorCount = monitors.Count,
+            PrimaryWidth = primary?.Width ?? 0,
+            PrimaryHeight = primary?.Height ?? 0,
+            PrimaryDpiPercent = primary?.DpiPercentX ?? 100,
+            Signature = signatureEntries.Count == 0 ? "default" : string.Join("|", signatureEntries),
+            Monitors = monitors
+        };
+    }
+
+    public static Dictionary<string, DesktopIconPos> TransformPositionsForTopology(
+        IReadOnlyDictionary<string, DesktopIconPos> sourcePositions,
+        MonitorTopologySnapshot? sourceTopology,
+        MonitorTopologySnapshot? currentTopology)
+    {
+        var result = new Dictionary<string, DesktopIconPos>(sourcePositions.Count, StringComparer.OrdinalIgnoreCase);
+
+        if (sourcePositions.Count == 0)
+            return result;
+
+        if (sourceTopology is null
+            || currentTopology is null
+            || sourceTopology.Monitors.Count == 0
+            || currentTopology.Monitors.Count == 0
+            || string.Equals(sourceTopology.Signature, currentTopology.Signature, StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var (key, pos) in sourcePositions)
+                result[key] = new DesktopIconPos { X = pos.X, Y = pos.Y };
+            return result;
+        }
+
+        var destPrimary = currentTopology.Monitors.FirstOrDefault(m => m.IsPrimary) ?? currentTopology.Monitors[0];
+
+        foreach (var (key, pos) in sourcePositions)
+        {
+            var srcIdx = FindContainingOrNearestMonitorIndex(sourceTopology.Monitors, pos.X, pos.Y);
+            var srcMon = sourceTopology.Monitors[srcIdx];
+            var dstMon = srcMon.IsPrimary
+                ? destPrimary
+                : (srcIdx < currentTopology.Monitors.Count ? currentTopology.Monitors[srcIdx] : destPrimary);
+
+            var srcWorkLeft = srcMon.WorkWidth > 0 ? srcMon.WorkLeft : srcMon.Left;
+            var srcWorkTop = srcMon.WorkHeight > 0 ? srcMon.WorkTop : srcMon.Top;
+            var srcWorkW = Math.Max(1, srcMon.WorkWidth > 0 ? srcMon.WorkWidth : srcMon.Width);
+            var srcWorkH = Math.Max(1, srcMon.WorkHeight > 0 ? srcMon.WorkHeight : srcMon.Height);
+
+            var dstWorkLeft = dstMon.WorkWidth > 0 ? dstMon.WorkLeft : dstMon.Left;
+            var dstWorkTop = dstMon.WorkHeight > 0 ? dstMon.WorkTop : dstMon.Top;
+            var dstWorkW = Math.Max(1, dstMon.WorkWidth > 0 ? dstMon.WorkWidth : dstMon.Width);
+            var dstWorkH = Math.Max(1, dstMon.WorkHeight > 0 ? dstMon.WorkHeight : dstMon.Height);
+
+            var u = Math.Clamp((pos.X - srcWorkLeft) / srcWorkW, 0.0, 1.0);
+            var v = Math.Clamp((pos.Y - srcWorkTop) / srcWorkH, 0.0, 1.0);
+
+            var maxX = dstWorkLeft + Math.Max(0, dstWorkW - 1);
+            var maxY = dstWorkTop + Math.Max(0, dstWorkH - 1);
+
+            var newX = Math.Clamp(Math.Round(dstWorkLeft + u * dstWorkW), dstWorkLeft, maxX);
+            var newY = Math.Clamp(Math.Round(dstWorkTop + v * dstWorkH), dstWorkTop, maxY);
+
+            result[key] = new DesktopIconPos { X = newX, Y = newY };
+        }
+
+        return result;
+    }
+
+    private static int FindContainingOrNearestMonitorIndex(IReadOnlyList<MonitorDescriptor> monitors, double x, double y)
+    {
+        for (var i = 0; i < monitors.Count; i++)
+        {
+            var m = monitors[i];
+            if (x >= m.Left && x < m.Left + m.Width && y >= m.Top && y < m.Top + m.Height)
+                return i;
+        }
+
+        var bestIdx = 0;
+        var bestDistSq = double.MaxValue;
+        for (var i = 0; i < monitors.Count; i++)
+        {
+            var m = monitors[i];
+            var cx = Math.Clamp(x, m.Left, m.Left + Math.Max(0, m.Width - 1));
+            var cy = Math.Clamp(y, m.Top, m.Top + Math.Max(0, m.Height - 1));
+            var dx = x - cx;
+            var dy = y - cy;
+            var distSq = dx * dx + dy * dy;
+            if (distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                bestIdx = i;
+            }
+        }
+
+        return bestIdx;
     }
 
     public static (Rect PixelBounds, RectBox WorkAreaDips) GetMonitorBoundsAndWorkAreaInWindowDips(

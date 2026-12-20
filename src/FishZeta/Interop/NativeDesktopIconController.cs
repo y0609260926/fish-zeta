@@ -21,7 +21,8 @@ namespace FishZeta.Interop;
 /// </summary>
 public sealed class NativeDesktopIconController : IDisposable
 {
-    private const double PositionTolerancePx = 32.0;
+    private const double GridPositionTolerancePx = 32.0;
+    private const double FreePositionTolerancePx = 2.0;
     private const int MaxVerifyRetries = 3;
 
     private readonly ILogger<NativeDesktopIconController> _logger;
@@ -33,21 +34,48 @@ public sealed class NativeDesktopIconController : IDisposable
     private readonly Dispatcher? _dispatcherOverride;
     private readonly HashSet<string> _accessDeniedPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _pendingRestoreExecLock = new();
+    private readonly Lock _lastSnapshotLock = new();
+    private DesktopShellSnapshot? _lastValidShellSnapshot;
+    private MonitorTopologySnapshot? _lastValidTopology;
     private CancellationTokenSource? _pendingRestoreCts;
     private PendingPositionRestore? _pendingRestore;
     private bool _publicDesktopWarningSent;
     private volatile bool _disposed;
 
+    public DesktopShellSnapshot? LastValidShellSnapshot
+    {
+        get { lock (_lastSnapshotLock) return _lastValidShellSnapshot; }
+    }
+
+    public MonitorTopologySnapshot? LastValidTopology
+    {
+        get { lock (_lastSnapshotLock) return _lastValidTopology; }
+    }
+
     private sealed class PendingPositionRestore(
         Dictionary<string, DesktopIconPos> targetPositions,
         HashSet<string> restoredKeys,
+        Dictionary<string, DesktopIconPos>? beforePositions,
         AppConfig config,
-        Action? onFinalized)
+        Action? onFinalized,
+        string shutdownReason,
+        string? snapshotHash,
+        int snapshotVersion,
+        MonitorTopologySnapshot topology,
+        bool autoArrange,
+        bool snapToGrid)
     {
         public Dictionary<string, DesktopIconPos> TargetPositions { get; } = targetPositions;
         public HashSet<string> RestoredKeys { get; } = restoredKeys;
+        public Dictionary<string, DesktopIconPos>? BeforePositions { get; } = beforePositions;
         public AppConfig Config { get; } = config;
         public Action? OnFinalized { get; set; } = onFinalized;
+        public string ShutdownReason { get; } = shutdownReason;
+        public string? SnapshotHash { get; } = snapshotHash;
+        public int SnapshotVersion { get; } = snapshotVersion;
+        public MonitorTopologySnapshot Topology { get; } = topology;
+        public bool AutoArrange { get; } = autoArrange;
+        public bool SnapToGrid { get; } = snapToGrid;
         public bool Completed { get; set; }
     }
 
@@ -115,6 +143,36 @@ public sealed class NativeDesktopIconController : IDisposable
         return true;
     }
 
+    public DesktopShellSnapshot CaptureDesktopSnapshot()
+    {
+        DesktopShellSnapshot snapshot;
+        if (_positionProvider is IDesktopShellViewProvider shellProvider)
+        {
+            snapshot = shellProvider.CaptureDesktopSnapshot();
+        }
+        else
+        {
+            var positions = _positionProvider.CapturePositions();
+            snapshot = new DesktopShellSnapshot(
+                IsAvailable: true,
+                Positions: positions,
+                AutoArrange: false,
+                SnapToGrid: false);
+        }
+
+        if (snapshot.IsAvailable)
+        {
+            var topology = MonitorHelper.GetDisplayTopologySnapshot();
+            lock (_lastSnapshotLock)
+            {
+                _lastValidShellSnapshot = snapshot;
+                _lastValidTopology = topology;
+            }
+        }
+
+        return snapshot;
+    }
+
     private void CancelPendingTask()
     {
         var cts = Interlocked.Exchange(ref _pendingRestoreCts, null);
@@ -129,9 +187,9 @@ public sealed class NativeDesktopIconController : IDisposable
         {
             // Already disposed by finishing worker
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore cancellation race
+            LogMessages.LogDesktopShellWarning(_logger, ex, nameof(CancelPendingTask));
         }
     }
 
@@ -240,7 +298,9 @@ public sealed class NativeDesktopIconController : IDisposable
         string? customPublicDesktopDir = null,
         bool notifyShell = true,
         Action? persistBeforeHide = null,
-        Action? persistAfterPositionRestore = null)
+        Action? persistAfterPositionRestore = null,
+        Action<DesktopShellSnapshot, MonitorTopologySnapshot>? onPositionsCaptured = null,
+        string shutdownReason = DesktopShutdownReason.None)
     {
         if (config.TakeOverDesktopIcons || !config.HideFencedNativeIcons)
             return false;
@@ -253,7 +313,12 @@ public sealed class NativeDesktopIconController : IDisposable
             notifyShell,
             waitForPositionRestore: false,
             persistBeforeHide,
-            persistAfterPositionRestore);
+            persistAfterPositionRestore,
+            onPositionsCaptured,
+            shutdownReason,
+            snapshotHash: null,
+            snapshotVersion: DesktopLayoutSnapshotService.CurrentSnapshotVersion,
+            targetTopology: null);
     }
 
     public bool RestoreAllHiddenIcons(
@@ -262,7 +327,11 @@ public sealed class NativeDesktopIconController : IDisposable
         string? customPublicDesktopDir = null,
         bool notifyShell = true,
         bool waitForPositionRestore = false,
-        Action? persistAfterPositionRestore = null)
+        Action? persistAfterPositionRestore = null,
+        string shutdownReason = DesktopShutdownReason.None,
+        string? snapshotHash = null,
+        int snapshotVersion = DesktopLayoutSnapshotService.CurrentSnapshotVersion,
+        MonitorTopologySnapshot? targetTopology = null)
     {
         if (!notifyShell && !waitForPositionRestore)
             CancelPendingPositionRestore();
@@ -275,7 +344,12 @@ public sealed class NativeDesktopIconController : IDisposable
             notifyShell,
             waitForPositionRestore,
             persistBeforeHide: null,
-            persistAfterPositionRestore);
+            persistAfterPositionRestore,
+            onPositionsCaptured: null,
+            shutdownReason,
+            snapshotHash,
+            snapshotVersion,
+            targetTopology);
     }
 
     public List<ExternalDragRestoreEntry> TemporarilyUnhideForExternalDrag(AppConfig config, IReadOnlyList<string> paths)
@@ -311,9 +385,9 @@ public sealed class NativeDesktopIconController : IDisposable
                     restored.Add(new ExternalDragRestoreEntry(key, (int)current));
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore attribute errors during drag preparation
+                LogMessages.LogDesktopShellWarning(_logger, ex, nameof(TemporarilyUnhideForExternalDrag));
             }
         }
 
@@ -338,9 +412,9 @@ public sealed class NativeDesktopIconController : IDisposable
             {
                 File.SetAttributes(entry.Path, (FileAttributes)entry.TargetHiddenAttributes);
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore attribute reapply failure
+                LogMessages.LogDesktopShellWarning(_logger, ex, nameof(ReapplyHiddenAfterExternalDrag));
             }
         }
     }
@@ -353,7 +427,12 @@ public sealed class NativeDesktopIconController : IDisposable
         bool notifyShell,
         bool waitForPositionRestore = false,
         Action? persistBeforeHide = null,
-        Action? persistAfterPositionRestore = null)
+        Action? persistAfterPositionRestore = null,
+        Action<DesktopShellSnapshot, MonitorTopologySnapshot>? onPositionsCaptured = null,
+        string shutdownReason = DesktopShutdownReason.None,
+        string? snapshotHash = null,
+        int snapshotVersion = DesktopLayoutSnapshotService.CurrentSnapshotVersion,
+        MonitorTopologySnapshot? targetTopology = null)
     {
         IEnumerable<string> fenced = hideDesired ? DesktopCanvasService.CollectFencedPaths(config) : [];
         var (rawToHide, toRestore) = ComputeAttributeDiff(
@@ -389,9 +468,20 @@ public sealed class NativeDesktopIconController : IDisposable
         }
 
         var shouldManagePositions = notifyShell || _positionProvider is not ShellDesktopPositionService;
-        var currentDesktopPositions = shouldManagePositions
-            ? _positionProvider.CapturePositions()
+        DesktopShellSnapshot? capturedShellSnapshot = shouldManagePositions
+            ? CaptureDesktopSnapshot()
             : null;
+        var currentDesktopPositions = capturedShellSnapshot is { IsAvailable: true }
+            ? capturedShellSnapshot.Positions
+            : null;
+        var currentTopology = targetTopology ?? (capturedShellSnapshot is not null
+            ? (LastValidTopology ?? MonitorHelper.GetDisplayTopologySnapshot())
+            : MonitorHelper.GetDisplayTopologySnapshot());
+        var autoArrange = capturedShellSnapshot?.AutoArrange ?? LastValidShellSnapshot?.AutoArrange ?? false;
+        var snapToGrid = capturedShellSnapshot?.SnapToGrid ?? LastValidShellSnapshot?.SnapToGrid ?? false;
+
+        if (capturedShellSnapshot is { IsAvailable: true })
+            onPositionsCaptured?.Invoke(capturedShellSnapshot, currentTopology);
 
         var useSystemFlag = IsExplorerShowingHiddenFiles();
         var touchedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -654,13 +744,51 @@ public sealed class NativeDesktopIconController : IDisposable
                 NotifyShellAssocChanged(flushRestore);
         }
 
+        if (toRestore.Count > 0 && restoredCount > 0)
+        {
+            var effectiveHash = snapshotHash ?? DesktopLifecycleTelemetry.ComputeSnapshotHashSha256Short(
+                snapshotVersion,
+                restoreTargets ?? config.NativeIconPositions,
+                currentTopology.Signature,
+                autoArrange,
+                snapToGrid);
+            DesktopLifecycleTelemetry.LogEvent(
+                _logger,
+                DesktopLifecycleTelemetry.CreateRecord(
+                    phase: DesktopLifecyclePhase.UnfenceRelease,
+                    shutdownReason: shutdownReason,
+                    snapshotVer: snapshotVersion,
+                    snapshotHash: effectiveHash,
+                    displayTopology: currentTopology.ToLogString(),
+                    autoArrange: autoArrange,
+                    iconCount: restoredCount,
+                    mismatchCount: 0,
+                    sampleDiff: []));
+        }
+
         if (shouldManagePositions && restoredCount > 0 && restoreTargets is { Count: > 0 })
         {
+            var beforeCopy = currentDesktopPositions is not null
+                ? new Dictionary<string, DesktopIconPos>(currentDesktopPositions, StringComparer.OrdinalIgnoreCase)
+                : null;
+            var effectiveHash = snapshotHash ?? DesktopLifecycleTelemetry.ComputeSnapshotHashSha256Short(
+                snapshotVersion,
+                restoreTargets,
+                currentTopology.Signature,
+                autoArrange,
+                snapToGrid);
             var pending = new PendingPositionRestore(
                 restoreTargets,
                 restoredKeys ?? [],
+                beforeCopy,
                 config,
-                persistAfterPositionRestore);
+                persistAfterPositionRestore,
+                shutdownReason,
+                effectiveHash,
+                snapshotVersion,
+                currentTopology,
+                autoArrange,
+                snapToGrid);
             ScheduleOrApplyPositionRestore(pending, waitForPositionRestore);
         }
         else if (waitForPositionRestore && _pendingRestore is not null)
@@ -691,9 +819,18 @@ public sealed class NativeDesktopIconController : IDisposable
 
         if (!_useDeferredShellWait)
         {
-            var applied = _positionProvider.ApplyPositions(pending.TargetPositions);
-            LogMessages.LogNativePositionsRestored(_logger, applied, pending.TargetPositions.Count);
-            FinalizeRestoredPositions(pending, finalLivePositions: null, applied);
+            Dictionary<string, DesktopIconPos> targetsCopy;
+            HashSet<string> keysCopy;
+            lock (_pendingRestoreExecLock)
+            {
+                targetsCopy = new Dictionary<string, DesktopIconPos>(pending.TargetPositions, StringComparer.OrdinalIgnoreCase);
+                keysCopy = new HashSet<string>(pending.RestoredKeys, StringComparer.OrdinalIgnoreCase);
+            }
+
+            var applied = _positionProvider.ApplyPositions(targetsCopy);
+            var postLive = keysCopy.Count > 0 ? CaptureDesktopSnapshot().Positions : null;
+            LogMessages.LogNativePositionsRestored(_logger, applied, targetsCopy.Count);
+            FinalizeRestoredPositions(pending, postLive, applied);
             return;
         }
 
@@ -712,8 +849,13 @@ public sealed class NativeDesktopIconController : IDisposable
             var oldCts = Interlocked.Exchange(ref _pendingRestoreCts, cts);
             if (oldCts is not null)
             {
-                try { oldCts.Cancel(); } catch { }
-                try { oldCts.Dispose(); } catch { }
+                try { oldCts.Cancel(); }
+                catch (ObjectDisposedException) { }
+                catch (Exception ex) { LogMessages.LogDesktopShellWarning(_logger, ex, "CancelPreviousRestoreCts"); }
+
+                try { oldCts.Dispose(); }
+                catch (ObjectDisposedException) { }
+                catch (Exception ex) { LogMessages.LogDesktopShellWarning(_logger, ex, "DisposePreviousRestoreCts"); }
             }
             Volatile.Write(ref _pendingRestore, pending);
             var ct = cts.Token;
@@ -726,11 +868,19 @@ public sealed class NativeDesktopIconController : IDisposable
                     for (var attempt = 0; attempt < _maxWaitAttempts; attempt++)
                     {
                         await Task.Delay(_pollIntervalMs, ct).ConfigureAwait(false);
-                        if (pending.RestoredKeys.Count == 0)
+                        HashSet<string> waitKeys;
+                        lock (_pendingRestoreExecLock)
+                        {
+                            if (ct.IsCancellationRequested || pending.Completed)
+                                return;
+                            waitKeys = new HashSet<string>(pending.RestoredKeys, StringComparer.OrdinalIgnoreCase);
+                        }
+
+                        if (waitKeys.Count == 0)
                             break;
 
-                        lastLive = _positionProvider.CapturePositions();
-                        if (pending.RestoredKeys.All(k => lastLive.ContainsKey(k)))
+                        lastLive = CaptureDesktopSnapshot().Positions;
+                        if (waitKeys.All(k => lastLive.ContainsKey(k)))
                             break;
                     }
 
@@ -738,14 +888,21 @@ public sealed class NativeDesktopIconController : IDisposable
                         return;
 
                     int applied;
+                    int targetCount;
+                    HashSet<string> verifyKeys;
+                    Dictionary<string, DesktopIconPos> verifyTargets;
                     lock (_pendingRestoreExecLock)
                     {
                         if (ct.IsCancellationRequested || pending.Completed)
                             return;
-                        applied = _positionProvider.ApplyPositions(pending.TargetPositions);
+                        verifyTargets = new Dictionary<string, DesktopIconPos>(pending.TargetPositions, StringComparer.OrdinalIgnoreCase);
+                        verifyKeys = new HashSet<string>(pending.RestoredKeys, StringComparer.OrdinalIgnoreCase);
+                        targetCount = verifyTargets.Count;
+                        applied = _positionProvider.ApplyPositions(verifyTargets);
                     }
 
-                    if (_verifyDelayMs > 0 && pending.RestoredKeys.Count > 0)
+                    var driftTolerance = GetRetryDriftTolerancePx(pending.SnapToGrid, pending.AutoArrange);
+                    if (_verifyDelayMs > 0 && verifyKeys.Count > 0)
                     {
                         for (var retry = 0; retry < MaxVerifyRetries; retry++)
                         {
@@ -753,8 +910,17 @@ public sealed class NativeDesktopIconController : IDisposable
                             if (ct.IsCancellationRequested)
                                 return;
 
-                            lastLive = _positionProvider.CapturePositions();
-                            var drifted = CountDriftedRestoredKeys(pending.RestoredKeys, pending.TargetPositions, lastLive);
+                            lock (_pendingRestoreExecLock)
+                            {
+                                if (ct.IsCancellationRequested || pending.Completed)
+                                    return;
+                                verifyTargets = new Dictionary<string, DesktopIconPos>(pending.TargetPositions, StringComparer.OrdinalIgnoreCase);
+                                verifyKeys = new HashSet<string>(pending.RestoredKeys, StringComparer.OrdinalIgnoreCase);
+                                targetCount = verifyTargets.Count;
+                            }
+
+                            lastLive = CaptureDesktopSnapshot().Positions;
+                            var drifted = CountDriftedRestoredKeys(verifyKeys, verifyTargets, lastLive, driftTolerance);
                             if (drifted == 0)
                                 break;
 
@@ -762,18 +928,20 @@ public sealed class NativeDesktopIconController : IDisposable
                             {
                                 if (ct.IsCancellationRequested || pending.Completed)
                                     return;
-                                var reapplied = _positionProvider.ApplyPositions(pending.TargetPositions);
-                                LogMessages.LogNativePositionsVerifiedRetry(_logger, drifted, reapplied, pending.TargetPositions.Count);
+                                var reappliedTargets = new Dictionary<string, DesktopIconPos>(pending.TargetPositions, StringComparer.OrdinalIgnoreCase);
+                                var reapplied = _positionProvider.ApplyPositions(reappliedTargets);
+                                LogMessages.LogNativePositionsVerifiedRetry(_logger, drifted, reapplied, reappliedTargets.Count);
                                 applied = Math.Max(applied, reapplied);
+                                targetCount = reappliedTargets.Count;
                             }
 
                             if (retry == MaxVerifyRetries - 1)
-                                lastLive = _positionProvider.CapturePositions();
+                                lastLive = CaptureDesktopSnapshot().Positions;
                         }
                     }
-                    else if (lastLive is null && pending.RestoredKeys.Count > 0)
+                    else if (lastLive is null && verifyKeys.Count > 0)
                     {
-                        lastLive = _positionProvider.CapturePositions();
+                        lastLive = CaptureDesktopSnapshot().Positions;
                     }
 
                     lock (_pendingRestoreExecLock)
@@ -784,7 +952,7 @@ public sealed class NativeDesktopIconController : IDisposable
                     }
 
                     Interlocked.CompareExchange(ref _pendingRestore, null, pending);
-                    LogMessages.LogNativePositionsRestored(_logger, applied, pending.TargetPositions.Count);
+                    LogMessages.LogNativePositionsRestored(_logger, applied, targetCount);
 
                     _ = dispatcher.BeginInvoke(() => FinalizeRestoredPositions(pending, lastLive, applied));
                 }
@@ -833,13 +1001,25 @@ public sealed class NativeDesktopIconController : IDisposable
         }
     }
 
+    private static double GetRetryDriftTolerancePx(bool snapToGrid, bool autoArrange)
+        => (!snapToGrid && !autoArrange) ? FreePositionTolerancePx : GridPositionTolerancePx;
+
     private void ApplyAndVerifySynchronously(PendingPositionRestore pending)
     {
+        Dictionary<string, DesktopIconPos> targetsCopy;
+        HashSet<string> keysCopy;
+        lock (_pendingRestoreExecLock)
+        {
+            targetsCopy = new Dictionary<string, DesktopIconPos>(pending.TargetPositions, StringComparer.OrdinalIgnoreCase);
+            keysCopy = new HashSet<string>(pending.RestoredKeys, StringComparer.OrdinalIgnoreCase);
+        }
+
         if (!_useDeferredShellWait)
         {
-            var directApplied = _positionProvider.ApplyPositions(pending.TargetPositions);
-            LogMessages.LogNativePositionsRestored(_logger, directApplied, pending.TargetPositions.Count);
-            FinalizeRestoredPositions(pending, finalLivePositions: null, directApplied);
+            var directApplied = _positionProvider.ApplyPositions(targetsCopy);
+            var postLive = keysCopy.Count > 0 ? CaptureDesktopSnapshot().Positions : null;
+            LogMessages.LogNativePositionsRestored(_logger, directApplied, targetsCopy.Count);
+            FinalizeRestoredPositions(pending, postLive, directApplied);
             return;
         }
 
@@ -847,45 +1027,47 @@ public sealed class NativeDesktopIconController : IDisposable
         for (var attempt = 0; attempt < _maxWaitAttempts; attempt++)
         {
             Thread.Sleep(_pollIntervalMs);
-            if (pending.RestoredKeys.Count == 0)
+            if (keysCopy.Count == 0)
                 break;
 
-            lastLive = _positionProvider.CapturePositions();
-            if (pending.RestoredKeys.All(k => lastLive.ContainsKey(k)))
+            lastLive = CaptureDesktopSnapshot().Positions;
+            if (keysCopy.All(k => lastLive.ContainsKey(k)))
                 break;
         }
 
-        var applied = _positionProvider.ApplyPositions(pending.TargetPositions);
-        if (_verifyDelayMs > 0 && pending.RestoredKeys.Count > 0)
+        var applied = _positionProvider.ApplyPositions(targetsCopy);
+        var driftTolerance = GetRetryDriftTolerancePx(pending.SnapToGrid, pending.AutoArrange);
+        if (_verifyDelayMs > 0 && keysCopy.Count > 0)
         {
             for (var retry = 0; retry < MaxVerifyRetries; retry++)
             {
                 Thread.Sleep(_verifyDelayMs);
-                lastLive = _positionProvider.CapturePositions();
-                var drifted = CountDriftedRestoredKeys(pending.RestoredKeys, pending.TargetPositions, lastLive);
+                lastLive = CaptureDesktopSnapshot().Positions;
+                var drifted = CountDriftedRestoredKeys(keysCopy, targetsCopy, lastLive, driftTolerance);
                 if (drifted == 0)
                     break;
 
-                var reapplied = _positionProvider.ApplyPositions(pending.TargetPositions);
-                LogMessages.LogNativePositionsVerifiedRetry(_logger, drifted, reapplied, pending.TargetPositions.Count);
+                var reapplied = _positionProvider.ApplyPositions(targetsCopy);
+                LogMessages.LogNativePositionsVerifiedRetry(_logger, drifted, reapplied, targetsCopy.Count);
                 applied = Math.Max(applied, reapplied);
                 if (retry == MaxVerifyRetries - 1)
-                    lastLive = _positionProvider.CapturePositions();
+                    lastLive = CaptureDesktopSnapshot().Positions;
             }
         }
-        else if (lastLive is null && pending.RestoredKeys.Count > 0)
+        else if (lastLive is null && keysCopy.Count > 0)
         {
-            lastLive = _positionProvider.CapturePositions();
+            lastLive = CaptureDesktopSnapshot().Positions;
         }
 
-        LogMessages.LogNativePositionsRestored(_logger, applied, pending.TargetPositions.Count);
+        LogMessages.LogNativePositionsRestored(_logger, applied, targetsCopy.Count);
         FinalizeRestoredPositions(pending, lastLive, applied);
     }
 
     private static int CountDriftedRestoredKeys(
         HashSet<string> restoredKeys,
         Dictionary<string, DesktopIconPos> targets,
-        Dictionary<string, DesktopIconPos> live)
+        Dictionary<string, DesktopIconPos> live,
+        double tolerancePx)
     {
         var drifted = 0;
         foreach (var key in restoredKeys)
@@ -894,8 +1076,8 @@ public sealed class NativeDesktopIconController : IDisposable
                 continue;
 
             if (!live.TryGetValue(key, out var livePos)
-                || Math.Abs(livePos.X - targetPos.X) > PositionTolerancePx
-                || Math.Abs(livePos.Y - targetPos.Y) > PositionTolerancePx)
+                || Math.Abs(livePos.X - targetPos.X) > tolerancePx
+                || Math.Abs(livePos.Y - targetPos.Y) > tolerancePx)
             {
                 drifted++;
             }
@@ -908,30 +1090,60 @@ public sealed class NativeDesktopIconController : IDisposable
         Dictionary<string, DesktopIconPos>? finalLivePositions,
         int appliedCount)
     {
+        Dictionary<string, DesktopIconPos> targetsSnapshot;
+        HashSet<string> keysSnapshot;
+        lock (_pendingRestoreExecLock)
+        {
+            targetsSnapshot = new Dictionary<string, DesktopIconPos>(pending.TargetPositions, StringComparer.OrdinalIgnoreCase);
+            keysSnapshot = new HashSet<string>(pending.RestoredKeys, StringComparer.OrdinalIgnoreCase);
+        }
+
+        var tolerancePx = GetRetryDriftTolerancePx(pending.SnapToGrid, pending.AutoArrange);
         if (!_useDeferredShellWait)
         {
             if (appliedCount > 0)
             {
-                foreach (var key in pending.RestoredKeys)
+                foreach (var key in keysSnapshot)
                     pending.Config.NativeIconPositions.Remove(key);
             }
         }
         else
         {
-            foreach (var key in pending.RestoredKeys)
+            foreach (var key in keysSnapshot)
             {
                 var fileMissing = !SystemShellIcons.IsShellVirtualPath(key)
                                   && !File.Exists(key)
                                   && !Directory.Exists(key);
                 var landedNearTarget = finalLivePositions is not null
                                        && finalLivePositions.TryGetValue(key, out var livePos)
-                                       && (!pending.TargetPositions.TryGetValue(key, out var targetPos)
-                                           || (Math.Abs(livePos.X - targetPos.X) <= PositionTolerancePx
-                                               && Math.Abs(livePos.Y - targetPos.Y) <= PositionTolerancePx));
+                                       && (!targetsSnapshot.TryGetValue(key, out var targetPos)
+                                           || (Math.Abs(livePos.X - targetPos.X) <= tolerancePx
+                                               && Math.Abs(livePos.Y - targetPos.Y) <= tolerancePx));
                 if (fileMissing || (appliedCount > 0 && landedNearTarget))
                     pending.Config.NativeIconPositions.Remove(key);
             }
         }
+
+        var (mismatchCount, samples) = DesktopLifecycleTelemetry.ComputeMismatchSummary(
+            keysSnapshot.Count > 0 ? keysSnapshot : targetsSnapshot.Keys,
+            pending.BeforePositions,
+            finalLivePositions,
+            targetsSnapshot,
+            thresholdPx: DesktopLifecycleTelemetry.DefaultMismatchThresholdPx,
+            maxSamples: DesktopLifecycleTelemetry.DefaultMaxDiffSamples);
+
+        DesktopLifecycleTelemetry.LogEvent(
+            _logger,
+            DesktopLifecycleTelemetry.CreateRecord(
+                phase: DesktopLifecyclePhase.RestoreApply,
+                shutdownReason: pending.ShutdownReason,
+                snapshotVer: pending.SnapshotVersion,
+                snapshotHash: pending.SnapshotHash,
+                displayTopology: pending.Topology.ToLogString(),
+                autoArrange: pending.AutoArrange,
+                iconCount: keysSnapshot.Count > 0 ? keysSnapshot.Count : targetsSnapshot.Count,
+                mismatchCount: mismatchCount,
+                sampleDiff: samples));
 
         pending.OnFinalized?.Invoke();
     }

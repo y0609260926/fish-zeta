@@ -131,7 +131,7 @@ public partial class DesktopCanvasWindow : Window
         var hiddenSnapshot = new Dictionary<string, int>(config.NativeHiddenAttributes, StringComparer.OrdinalIgnoreCase);
         var fencedSnapshot = DesktopCanvasService.CollectFencedPaths(config);
         var iconSize = Math.Clamp(config.DesktopIconSize, 28, 64);
-        var preferJumbo = iconSize > 48;
+        var preferJumbo = ShellIconService.ShouldPreferJumbo(iconSize);
 
         var existingByKey = new Dictionary<string, DesktopCanvasItemViewModel>(_items.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var existing in _items)

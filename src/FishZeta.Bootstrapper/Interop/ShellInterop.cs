@@ -15,6 +15,23 @@ namespace FishZeta.Bootstrapper.Interop
         [DllImport("dwmapi.dll", PreserveSig = true)]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
+        [DllImport("shell32.dll")]
+        private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+        public static void NotifyShellIconChange()
+        {
+            try
+            {
+                const int ShcneAssocChanged = 0x08000000;
+                const uint ShcnfIdList = 0x0000;
+                SHChangeNotify(ShcneAssocChanged, ShcnfIdList, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch
+            {
+                // Non-fatal
+            }
+        }
+
         public static void ApplyModernWindowChrome(Window window, bool isDark)
         {
             try

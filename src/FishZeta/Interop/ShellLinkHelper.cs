@@ -11,7 +11,7 @@ using Windows.Win32.UI.Shell;
 
 namespace FishZeta.Interop;
 
-public sealed record ShortcutTargetInfo(string TargetPath, bool Exists);
+public sealed record ShortcutTargetInfo(string TargetPath, bool Exists, bool HasBrokenIconLocation = false);
 
 public static unsafe class ShellLinkHelper
 {
@@ -22,6 +22,12 @@ public static unsafe class ShellLinkHelper
     private static readonly MemoryCache TargetCache = new(new MemoryCacheOptions { SizeLimit = 1024 });
     private static readonly StaMessagePumpWorker StaWorker = new("FishZeta.ShellLinkStaWorker");
     private static readonly ConcurrentDictionary<string, List<WaiterEntry>> InFlight = new(StringComparer.OrdinalIgnoreCase);
+
+    public static void InvalidateCachePath(string lnkPath)
+    {
+        if (!string.IsNullOrWhiteSpace(lnkPath))
+            TargetCache.Remove(lnkPath.ToUpperInvariant());
+    }
 
     public static bool TryGetCachedShortcutTarget(
         string lnkPath,
@@ -211,7 +217,52 @@ public static unsafe class ShellLinkHelper
 
             var expanded = Environment.ExpandEnvironmentVariables(rawTarget);
             var exists = File.Exists(expanded) || Directory.Exists(expanded);
-            return new ShortcutTargetInfo(expanded, exists);
+
+            if (!exists)
+            {
+                Span<char> uncBuffer = stackalloc char[1024];
+                fixed (char* pUncBuf = uncBuffer)
+                {
+                    if (shellLink.GetPath(new PWSTR(pUncBuf), uncBuffer.Length, null, (uint)SLGP_FLAGS.SLGP_UNCPRIORITY).Succeeded)
+                    {
+                        var uncNullIdx = uncBuffer.IndexOf('\0');
+                        var uncTarget = (uncNullIdx >= 0 ? uncBuffer[..uncNullIdx] : uncBuffer).ToString().Trim();
+                        if (!string.IsNullOrEmpty(uncTarget))
+                        {
+                            var expandedUnc = Environment.ExpandEnvironmentVariables(uncTarget);
+                            if (File.Exists(expandedUnc) || Directory.Exists(expandedUnc))
+                            {
+                                expanded = expandedUnc;
+                                exists = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            var hasBrokenIconLocation = false;
+            try
+            {
+                Span<char> iconBuf = stackalloc char[1024];
+                fixed (char* pIconBuf = iconBuf)
+                {
+                    shellLink.GetIconLocation(new PWSTR(pIconBuf), iconBuf.Length, out _);
+                }
+
+                var iconNullIdx = iconBuf.IndexOf('\0');
+                var rawIconLoc = (iconNullIdx >= 0 ? iconBuf[..iconNullIdx] : iconBuf).ToString().Trim();
+                if (!string.IsNullOrEmpty(rawIconLoc))
+                {
+                    var expandedIcon = Environment.ExpandEnvironmentVariables(rawIconLoc);
+                    hasBrokenIconLocation = Path.IsPathRooted(expandedIcon) && !File.Exists(expandedIcon);
+                }
+            }
+            catch
+            {
+                // Ignore icon location query failure so target resolution still succeeds
+            }
+
+            return new ShortcutTargetInfo(expanded, exists, hasBrokenIconLocation);
         }
         catch
         {

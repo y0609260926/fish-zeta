@@ -147,6 +147,8 @@ public sealed partial class FenceItemViewModel : ObservableObject
     private bool _iconLoaded;
     private bool _hasThumbnail;
     private bool _preferJumbo;
+    private int _iconLoadGeneration;
+    private int _iconRetryCount;
     private ShortcutTargetInfo? _shortcutTarget;
     private bool _shortcutResolved;
     private bool _shortcutResolving;
@@ -195,6 +197,8 @@ public sealed partial class FenceItemViewModel : ObservableObject
     }
 
     public string? ShortcutTarget => EnsureShortcutTargetResolved()?.TargetPath;
+
+    public bool IsKnownBroken => !_exists || (_shortcutResolved && _shortcutTarget is { Exists: false });
 
     public bool IsBrokenTarget
     {
@@ -331,6 +335,7 @@ public sealed partial class FenceItemViewModel : ObservableObject
                         self._shortcutResolving = false;
                         self.OnPropertyChanged(nameof(ShortcutTarget));
                         self.OnPropertyChanged(nameof(IsBrokenTarget));
+                        self.OnPropertyChanged(nameof(IsKnownBroken));
                         self.OnPropertyChanged(nameof(ToolTipText));
                     });
                 },
@@ -385,6 +390,7 @@ public sealed partial class FenceItemViewModel : ObservableObject
                 }
 
                 var weakSelf = new WeakReference<FenceItemViewModel>(this);
+                var loadGen = _iconLoadGeneration;
 
                 if (ShellIconService.TryGetCachedIcon(FullPath, preferJumbo, _isDirectory, _exists, out var cachedIcon))
                 {
@@ -425,15 +431,31 @@ public sealed partial class FenceItemViewModel : ObservableObject
                                 {
                                     _ = dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
                                     {
-                                        if (weakSelf.TryGetTarget(out var self) && !self._hasAssignedIcon)
+                                        if (!weakSelf.TryGetTarget(out var self)
+                                            || self._preferJumbo != preferJumbo
+                                            || self._iconLoadGeneration != loadGen)
+                                        {
+                                            return;
+                                        }
+
+                                        if (self._iconRetryCount < 1)
+                                        {
+                                            self._iconRetryCount++;
                                             self._iconLoaded = false;
+                                            self.OnPropertyChanged(nameof(Icon));
+                                        }
+                                        else if (!self._hasAssignedIcon)
+                                        {
+                                            self.SetIconRef(ShellIconService.BrokenIconPlaceholder);
+                                            self.OnPropertyChanged(nameof(Icon));
+                                        }
                                     });
                                 }
                                 return;
                             }
                             UiIconBatchDispatcher.Enqueue(dispatcher, weakSelf, preferJumbo, img, isThumbnail: false);
                         },
-                        shouldProcess: () => weakSelf.TryGetTarget(out var self) && self._preferJumbo == preferJumbo);
+                        shouldProcess: () => weakSelf.TryGetTarget(out var self) && self._preferJumbo == preferJumbo && self._iconLoadGeneration == loadGen);
                 }
 
                 if (mayHaveThumbnail && !knownNoThumb)
@@ -487,8 +509,24 @@ public sealed partial class FenceItemViewModel : ObservableObject
         if (isThumbnail)
             _hasThumbnail = true;
 
+        _iconRetryCount = 0;
         SetIconRef(image);
         OnPropertyChanged(nameof(Icon));
+
+        if (!_isShellVirtual
+            && !_isDirectory
+            && _exists
+            && _extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase)
+            && !_shortcutResolved
+            && ShellLinkHelper.TryGetCachedShortcutTarget(FullPath, _lastWriteTimeUtc?.Ticks, out var cachedTarget))
+        {
+            _shortcutTarget = cachedTarget;
+            _shortcutResolved = true;
+            OnPropertyChanged(nameof(ShortcutTarget));
+            OnPropertyChanged(nameof(IsBrokenTarget));
+            OnPropertyChanged(nameof(IsKnownBroken));
+            OnPropertyChanged(nameof(ToolTipText));
+        }
     }
 
     public FenceItemViewModel(FenceItemModel model, bool preferJumbo = false)
@@ -567,8 +605,10 @@ public sealed partial class FenceItemViewModel : ObservableObject
         {
             _exists = liveExists;
             OnPropertyChanged(nameof(Exists));
-            OnPropertyChanged(nameof(IsBrokenTarget));
-            OnPropertyChanged(nameof(ToolTipText));
+            OnPropertyChanged(nameof(IsKnownBroken));
+            ShellIconService.Current.InvalidatePath(FullPath);
+            ShellLinkHelper.InvalidateCachePath(FullPath);
+            InvalidateIcon();
         }
     }
 
@@ -579,8 +619,10 @@ public sealed partial class FenceItemViewModel : ObservableObject
         {
             _exists = liveExists;
             OnPropertyChanged(nameof(Exists));
-            OnPropertyChanged(nameof(IsBrokenTarget));
-            OnPropertyChanged(nameof(ToolTipText));
+            OnPropertyChanged(nameof(IsKnownBroken));
+            ShellIconService.Current.InvalidatePath(FullPath);
+            ShellLinkHelper.InvalidateCachePath(FullPath);
+            InvalidateIcon();
         }
         return liveExists;
     }
@@ -596,15 +638,25 @@ public sealed partial class FenceItemViewModel : ObservableObject
 
     public void InvalidateIcon()
     {
+        _iconLoadGeneration++;
+        _iconRetryCount = 0;
         _iconLoaded = false;
         _hasThumbnail = false;
+        if (!_exists)
+        {
+            _iconRef = null;
+            _hasAssignedIcon = false;
+        }
         _lastWriteTimeUtc = null;
         _shortcutResolved = false;
         _shortcutResolving = false;
         _shortcutTarget = null;
+        if (_extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase))
+            ShellLinkHelper.InvalidateCachePath(FullPath);
         OnPropertyChanged(nameof(Icon));
         OnPropertyChanged(nameof(ShortcutTarget));
         OnPropertyChanged(nameof(IsBrokenTarget));
+        OnPropertyChanged(nameof(IsKnownBroken));
         OnPropertyChanged(nameof(ToolTipText));
     }
 

@@ -575,7 +575,7 @@ public sealed partial class FenceViewModel : ObservableObject
             if (Model.IconSize != clamped)
             {
                 Model.IconSize = clamped;
-                var preferJumbo = clamped > 48;
+                var preferJumbo = ShellIconService.ShouldPreferJumbo(clamped);
                 foreach (var item in Items)
                     item.UpdateIconResolution(preferJumbo);
 
@@ -847,7 +847,7 @@ public sealed partial class FenceViewModel : ObservableObject
     {
         CancelPendingReload();
 
-        var preferJumbo = IconSize > 48;
+        var preferJumbo = ShellIconService.ShouldPreferJumbo(IconSize);
         var existingByKey = new Dictionary<string, FenceItemViewModel>(Items.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var existing in Items)
             existingByKey.TryAdd(existing.NormalizedKey, existing);
@@ -956,7 +956,7 @@ public sealed partial class FenceViewModel : ObservableObject
         var smartDays = Model.SmartQueryDays;
         var smartRoots = ParseSmartQueryRoots(Model.SmartQueryRoots);
         var smartRecursive = Model.SmartQueryRecursive;
-        var preferJumbo = IconSize > 48;
+        var preferJumbo = ShellIconService.ShouldPreferJumbo(IconSize);
         var sortMode = Model.SortMode;
 
         var existingByKey = new Dictionary<string, FenceItemViewModel>(Items.Count, StringComparer.OrdinalIgnoreCase);
@@ -1209,6 +1209,13 @@ public sealed partial class FenceViewModel : ObservableObject
         {
             return ReferenceEquals(_reloadCts, cts);
         }
+    }
+
+    public void RefreshIconResolution()
+    {
+        var preferJumbo = ShellIconService.ShouldPreferJumbo(IconSize);
+        foreach (var item in Items)
+            item.UpdateIconResolution(preferJumbo);
     }
 
     public void InvalidateItemIcons(bool onlyRecycleBin = false)
@@ -1649,7 +1656,7 @@ public sealed partial class FenceViewModel : ObservableObject
             Model.Items.Select(i => DesktopCanvasService.NormalizeKey(i.Path)),
             StringComparer.OrdinalIgnoreCase);
 
-        var preferJumbo = IconSize > 48;
+        var preferJumbo = ShellIconService.ShouldPreferJumbo(IconSize);
         var newVms = new List<FenceItemViewModel>();
 
         foreach (var rawPath in paths)
@@ -1916,7 +1923,7 @@ public sealed partial class FenceViewModel : ObservableObject
     {
         Model.Title = string.IsNullOrWhiteSpace(title) ? Strings.Fence_Untitled : title.Trim();
         var clampedIcon = Math.Clamp(iconSize, 24, 64);
-        var iconResChanged = (Model.IconSize > 48) != (clampedIcon > 48);
+        var iconResChanged = ShellIconService.ShouldPreferJumbo(Model.IconSize) != ShellIconService.ShouldPreferJumbo(clampedIcon);
         Model.IconSize = clampedIcon;
         Model.ViewMode = viewMode;
 
@@ -1950,8 +1957,9 @@ public sealed partial class FenceViewModel : ObservableObject
 
         if (iconResChanged)
         {
+            var preferJumbo = ShellIconService.ShouldPreferJumbo(clampedIcon);
             foreach (var item in Items)
-                item.UpdateIconResolution(clampedIcon > 48);
+                item.UpdateIconResolution(preferJumbo);
         }
 
         ApplyAppearance(backgroundHex, headerHex, textHex, borderHex, opacity, enableBlur, cornerStyle, centerIconsHorizontally, followSystemTheme);

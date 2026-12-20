@@ -4,6 +4,8 @@ using System.Security.Principal;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Windows.Win32;
+using Windows.Win32.UI.Shell;
 
 namespace FishZeta.Services;
 
@@ -247,6 +249,7 @@ public static class UpdateApplierService
 
             if (relaunchApp)
             {
+                NotifyShellIconCache();
                 var targetExe = Path.Combine(fullTarget, "FishZeta.exe");
                 if (File.Exists(targetExe))
                 {
@@ -283,6 +286,22 @@ public static class UpdateApplierService
             if (rolledBack)
                 TryDeleteDirectory(backupDir);
             return new UpdateApplyResult(false, rolledBack, copiedCount, ex.Message, deletedCount);
+        }
+    }
+
+    private static unsafe void NotifyShellIconCache()
+    {
+        try
+        {
+            PInvoke.SHChangeNotify(
+                SHCNE_ID.SHCNE_ASSOCCHANGED,
+                SHCNF_FLAGS.SHCNF_IDLIST | SHCNF_FLAGS.SHCNF_FLUSHNOWAIT,
+                null,
+                null);
+        }
+        catch
+        {
+            // Non-fatal if Explorer shell is unavailable
         }
     }
 

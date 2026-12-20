@@ -229,4 +229,19 @@ internal static partial class LogMessages
 
     [LoggerMessage(EventId = 1074, Level = LogLevel.Error, Message = "Session-ending step '{Step}' failed.")]
     public static partial void LogSessionEndingStepFailed(ILogger logger, Exception ex, string step);
+
+    [LoggerMessage(EventId = 1075, Level = LogLevel.Warning, Message = "Icon extraction failed for {Path}.")]
+    public static partial void LogIconExtractionFailed(ILogger logger, Exception ex, string path);
+
+    [LoggerMessage(EventId = 1076, Level = LogLevel.Debug, Message = "Failed to extract icon index {IconIndex} from image list {ShilSize}.")]
+    public static partial void LogImageListIconFailed(ILogger logger, Exception ex, int iconIndex, int shilSize);
+
+    [LoggerMessage(EventId = 1077, Level = LogLevel.Information, Message = "DESKTOP_LIFECYCLE {Payload}")]
+    public static partial void LogDesktopLifecycleEvent(ILogger logger, string payload);
+
+    [LoggerMessage(EventId = 1078, Level = LogLevel.Warning, Message = "Cross-process layout state lock timed out after {TimeoutMs} ms; proceeding with atomic file replacement.")]
+    public static partial void LogCrossProcessLockTimeout(ILogger logger, int timeoutMs);
+
+    [LoggerMessage(EventId = 1079, Level = LogLevel.Debug, Message = "Desktop shell operation warning during {Operation}.")]
+    public static partial void LogDesktopShellWarning(ILogger logger, Exception ex, string operation);
 }

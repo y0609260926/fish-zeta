@@ -253,6 +253,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
     }
 
     private static readonly object NoThumbnailSentinel = new();
+    private static readonly Lazy<int> GenericUnknownFileIconIndex = new(ResolveGenericUnknownFileIconIndex);
 
     private readonly MemoryCache _cache;
     private readonly bool _ownsMemoryCache;
@@ -340,15 +341,14 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         }
     }
 
-    private void SafeCacheSet(object key, object value, MemoryCacheEntryOptions options, CacheGroup group)
+    private void SafeCacheSet(object key, object value, MemoryCacheEntryOptions options, IChangeToken? groupToken)
     {
-        var token = TryGetGroupToken(group);
-        if (token is null || _disposed)
+        if (groupToken is null || groupToken.HasChanged || _disposed)
             return;
 
         try
         {
-            options.AddExpirationToken(token);
+            options.AddExpirationToken(groupToken);
             _cache.Set(key, value, options);
         }
         catch (ObjectDisposedException)
@@ -389,13 +389,16 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
 
         if (SystemShellIcons.IsShellVirtualPath(path))
         {
-            _cache.Remove(new IconCacheKey(0, false, path));
-            _cache.Remove(new IconCacheKey(0, true, path));
+            var trimmed = path.Trim();
+            _cache.Remove(new IconCacheKey(0, false, trimmed));
+            _cache.Remove(new IconCacheKey(0, true, trimmed));
             return;
         }
 
-        _cache.Remove(new IconCacheKey(1, false, path));
-        _cache.Remove(new IconCacheKey(1, true, path));
+        var normalized = DesktopCanvasService.NormalizeKey(path);
+        _cache.Remove(new IconCacheKey(1, false, normalized));
+        _cache.Remove(new IconCacheKey(1, true, normalized));
+        ShellLinkHelper.InvalidateCachePath(path);
     }
 
     public void ClearAllCaches(bool clearDisk = false)
@@ -517,7 +520,13 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
             return false;
 
         if (SystemShellIcons.IsShellVirtualPath(path))
-            return _cache.TryGetValue(new IconCacheKey(0, preferJumbo, path), out icon) && icon is not null;
+            return _cache.TryGetValue(new IconCacheKey(0, preferJumbo, path.Trim()), out icon) && icon is not null;
+
+        if (!knownExists)
+        {
+            icon = ShellIconService.BrokenIconPlaceholder;
+            return true;
+        }
 
         var cacheKey = BuildFileIconCacheKey(path, preferJumbo, knownIsDirectory, knownExists);
         return _cache.TryGetValue(cacheKey, out icon) && icon is not null;
@@ -582,7 +591,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         EnsureIconWorkerStarted();
 
         var key = SystemShellIcons.IsShellVirtualPath(path)
-            ? new IconCacheKey(0, preferJumbo, path)
+            ? new IconCacheKey(0, preferJumbo, path.Trim())
             : BuildFileIconCacheKey(path, preferJumbo, knownIsDirectory, knownExists);
 
         var shouldEnqueue = EnqueueCallback(_inFlightIcons, key, onCompleted, shouldProcess);
@@ -599,7 +608,12 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         => ext.Equals(".exe", StringComparison.OrdinalIgnoreCase)
            || ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase)
            || ext.Equals(".ico", StringComparison.OrdinalIgnoreCase)
-           || ext.Equals(".url", StringComparison.OrdinalIgnoreCase);
+           || ext.Equals(".url", StringComparison.OrdinalIgnoreCase)
+           || ext.Equals(".appref-ms", StringComparison.OrdinalIgnoreCase)
+           || ext.Equals(".website", StringComparison.OrdinalIgnoreCase)
+           || ext.Equals(".scr", StringComparison.OrdinalIgnoreCase)
+           || ext.Equals(".cpl", StringComparison.OrdinalIgnoreCase)
+           || ext.Equals(".msc", StringComparison.OrdinalIgnoreCase);
 
     private static IconCacheKey BuildFileIconCacheKey(string path, bool preferJumbo, bool isDir, bool exists)
     {
@@ -607,7 +621,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         var useUniqueKey = isDir || IsPerFileUniqueExtension(ext);
 
         return useUniqueKey
-            ? new IconCacheKey(1, preferJumbo, path)
+            ? new IconCacheKey(1, preferJumbo, DesktopCanvasService.NormalizeKey(path))
             : new IconCacheKey(exists ? (byte)2 : (byte)4, preferJumbo, ext);
     }
 
@@ -754,6 +768,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
                     }
                     else
                     {
+                        var thumbToken = TryGetGroupToken(CacheGroup.Thumbnail);
                         string? diskKey = EnableDiskThumbnailCache
                             ? ThumbnailDiskCache.ComputeCacheKey(DesktopCanvasService.NormalizeKey(req.Path), ticks, fileLength, req.PreferJumbo)
                             : null;
@@ -770,7 +785,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
                             {
                                 Size = req.PreferJumbo ? 6 : 2,
                                 SlidingExpiration = TimeSpan.FromMinutes(20)
-                            }, CacheGroup.Thumbnail);
+                            }, thumbToken);
 
                             if (!loadedFromDisk && diskKey is not null && resultImg is BitmapSource bmp)
                                 EnqueueDiskSave(diskKey, bmp);
@@ -781,7 +796,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
                             {
                                 Size = 1,
                                 SlidingExpiration = TimeSpan.FromMinutes(10)
-                            }, CacheGroup.Thumbnail);
+                            }, thumbToken);
                         }
                     }
                 }
@@ -814,8 +829,9 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
 
                 img = GetIcon(req.Path, req.PreferJumbo, req.KnownIsDirectory, req.KnownExists);
             }
-            catch
+            catch (Exception ex)
             {
+                LogMessages.LogIconExtractionFailed(_logger, ex, req.Path);
                 img = null;
             }
             finally
@@ -977,15 +993,19 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
 
         if (SystemShellIcons.IsShellVirtualPath(path))
         {
+            var trimmed = path.Trim();
             return GetOrAddCached(
-                new IconCacheKey(0, preferJumbo, path),
+                new IconCacheKey(0, preferJumbo, trimmed),
                 preferJumbo,
                 CacheGroup.Virtual,
-                () => ExtractVirtualShellIcon(path, preferJumbo));
+                () => ExtractVirtualShellIcon(trimmed, preferJumbo));
         }
 
         var isDir = knownIsDirectory ?? Directory.Exists(path);
         var exists = knownExists ?? (isDir || File.Exists(path));
+        if (!exists)
+            return ShellIconService.BrokenIconPlaceholder;
+
         var cacheKey = BuildFileIconCacheKey(path, preferJumbo, isDir, exists);
         var includeOverlay = cacheKey.Kind == 1;
 
@@ -1008,6 +1028,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
             return null;
         }
 
+        var groupToken = TryGetGroupToken(group);
         var created = factory();
         if (created is not null)
         {
@@ -1015,7 +1036,7 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
             {
                 Size = preferJumbo ? 4 : 1,
                 SlidingExpiration = TimeSpan.FromMinutes(30)
-            }, group);
+            }, groupToken);
         }
         return created;
     }
@@ -1118,7 +1139,182 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         return fallback;
     }
 
-    private static ImageSource? ExtractVirtualShellIcon(string shellUri, bool preferJumbo)
+    private static int ResolveGenericUnknownFileIconIndex()
+    {
+        SHFILEINFOW shfi = default;
+        nuint res;
+        fixed (char* pDummy = ".__fishzeta_unknown_ext__")
+        {
+            res = PInvoke.SHGetFileInfo(
+                new PCWSTR(pDummy),
+                FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_NORMAL,
+                &shfi,
+                (uint)sizeof(SHFILEINFOW),
+                SHGFI_FLAGS.SHGFI_SYSICONINDEX | SHGFI_FLAGS.SHGFI_USEFILEATTRIBUTES);
+        }
+
+        return res != 0 && shfi.iIcon >= 0 ? (shfi.iIcon & 0x00FFFFFF) : -1;
+    }
+
+    internal static bool IsJumboTopLeftPadded(BitmapSource bitmap)
+    {
+        var width = bitmap.PixelWidth;
+        var height = bitmap.PixelHeight;
+        if (width < 128 || height < 128)
+            return false;
+
+        try
+        {
+            BitmapSource bgra = bitmap.Format == PixelFormats.Bgra32 || bitmap.Format == PixelFormats.Pbgra32
+                ? bitmap
+                : new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+
+            var stride = width * 4;
+            var totalBytes = stride * height;
+            using var owner = SpanOwner<byte>.Allocate(totalBytes);
+            var pixels = owner.Span;
+            fixed (byte* pPixels = pixels)
+            {
+                bgra.CopyPixels(new Int32Rect(0, 0, width, height), (IntPtr)pPixels, totalBytes, stride);
+            }
+
+            var innerLimit = Math.Min(72, Math.Min(width, height) / 2);
+            var hasTopLeftContent = false;
+            var hasOuterContent = false;
+
+            for (var y = 0; y < height; y += 2)
+            {
+                var rowOffset = y * stride;
+                var yInside = y < innerLimit;
+                for (var x = 0; x < width; x += 2)
+                {
+                    var alpha = pixels[rowOffset + x * 4 + 3];
+                    if (alpha <= 8)
+                        continue;
+
+                    if (yInside && x < innerLimit)
+                        hasTopLeftContent = true;
+                    else
+                        hasOuterContent = true;
+
+                    if (hasOuterContent)
+                        return false;
+                }
+            }
+
+            return hasTopLeftContent && !hasOuterContent;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    internal static bool HasBrokenUrlIconFile(string urlPath)
+    {
+        try
+        {
+            var linesRead = 0;
+            foreach (var rawLine in File.ReadLines(urlPath))
+            {
+                if (++linesRead > 64)
+                    break;
+
+                var line = rawLine.Trim();
+                if (!line.StartsWith("IconFile=", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var value = line["IconFile=".Length..].Trim().Trim('"');
+                if (string.IsNullOrWhiteSpace(value))
+                    return false;
+
+                if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                    || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
+                var expanded = Environment.ExpandEnvironmentVariables(value);
+                if (Path.IsPathRooted(expanded) && !File.Exists(expanded))
+                    return true;
+
+                return false;
+            }
+        }
+        catch
+        {
+            // Ignore unreadable .url files
+        }
+
+        return false;
+    }
+
+    private ImageSource? TryExtractViaShellItemImageFactory(string path, bool preferJumbo)
+    {
+        IShellItemImageFactory? factory = null;
+        HBITMAP hBitmap = default;
+        try
+        {
+            var iid = typeof(IShellItemImageFactory).GUID;
+            HRESULT hr;
+            object? obj;
+            fixed (char* pPath = path)
+            {
+                hr = PInvoke.SHCreateItemFromParsingName(new PCWSTR(pPath), null, &iid, out obj);
+            }
+
+            if (hr.Failed || obj is not IShellItemImageFactory imageFactory)
+                return null;
+
+            factory = imageFactory;
+            var size = preferJumbo ? 256 : 64;
+            factory.GetImage(
+                new SIZE { cx = size, cy = size },
+                SIIGBF.SIIGBF_ICONONLY | SIIGBF.SIIGBF_RESIZETOFIT,
+                &hBitmap);
+
+            if (hBitmap.IsNull)
+                return null;
+
+            return ConvertHBitmapToFrozenBitmapSource(hBitmap);
+        }
+        catch (Exception ex)
+        {
+            LogMessages.LogIconExtractionFailed(_logger, ex, path);
+            return null;
+        }
+        finally
+        {
+            if (!hBitmap.IsNull)
+                PInvoke.DeleteObject(new HGDIOBJ(hBitmap.Value));
+
+            if (factory is not null)
+                Marshal.ReleaseComObject(factory);
+        }
+    }
+
+    private static ImageSource? TryDecodeIcoFile(string icoPath)
+    {
+        try
+        {
+            using var fs = new FileStream(icoPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var decoder = new IconBitmapDecoder(fs, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            var best = decoder.Frames
+                .OrderByDescending(f => f.PixelWidth * f.PixelHeight)
+                .FirstOrDefault();
+            if (best is null)
+                return null;
+
+            best.Freeze();
+            return best;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private ImageSource? ExtractVirtualShellIcon(string shellUri, bool preferJumbo)
     {
         var parseName = SystemShellIcons.ToShellParseName(shellUri);
         ITEMIDLIST* pidl = null;
@@ -1137,8 +1333,14 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
 
             if (res != 0 && shfi.iIcon >= 0)
             {
-                var requestedList = preferJumbo ? (int)PInvoke.SHIL_JUMBO : (int)PInvoke.SHIL_EXTRALARGE;
-                var img = TryExtractFromImageList(shfi.iIcon, 0, requestedList);
+                if (preferJumbo)
+                {
+                    var jumboImg = TryExtractFromImageList(shfi.iIcon, 0, (int)PInvoke.SHIL_JUMBO);
+                    if (jumboImg is not null && !(jumboImg is BitmapSource jb && IsJumboTopLeftPadded(jb)))
+                        return jumboImg;
+                }
+
+                var img = TryExtractFromImageList(shfi.iIcon, 0, (int)PInvoke.SHIL_EXTRALARGE);
                 if (img is not null)
                     return img;
             }
@@ -1172,8 +1374,43 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         }
     }
 
-    private static ImageSource? ExtractHighResIcon(string path, bool isDirectory, bool exists, bool preferJumbo, bool includeOverlay = false)
+    private ImageSource? ExtractHighResIcon(
+        string path,
+        bool isDirectory,
+        bool exists,
+        bool preferJumbo,
+        bool includeOverlay = false,
+        bool allowShortcutTargetFallback = true)
     {
+        ShortcutTargetInfo? lnkTarget = null;
+        var ext = (!isDirectory && exists) ? Path.GetExtension(path) : string.Empty;
+
+        if (exists && !isDirectory)
+        {
+            if (ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase))
+            {
+                lnkTarget = ShellLinkHelper.ResolveShortcutTarget(path);
+                if (lnkTarget is { Exists: false })
+                    return ShellIconService.BrokenIconPlaceholder;
+
+                if (lnkTarget is { Exists: true, HasBrokenIconLocation: true } && allowShortcutTargetFallback)
+                {
+                    var targetIcon = ExtractHighResIcon(
+                        lnkTarget.TargetPath,
+                        Directory.Exists(lnkTarget.TargetPath),
+                        exists: true,
+                        preferJumbo,
+                        includeOverlay: false,
+                        allowShortcutTargetFallback: false);
+                    return targetIcon ?? ShellIconService.BrokenIconPlaceholder;
+                }
+            }
+            else if (ext.Equals(".url", StringComparison.OrdinalIgnoreCase) && HasBrokenUrlIconFile(path))
+            {
+                return ShellIconService.BrokenIconPlaceholder;
+            }
+        }
+
         var attributes = isDirectory
             ? FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_DIRECTORY
             : FILE_FLAGS_AND_ATTRIBUTES.FILE_ATTRIBUTE_NORMAL;
@@ -1203,17 +1440,59 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
             {
                 var iconIndex = shfi.iIcon & 0x00FFFFFF;
                 var overlayIndex = (exists && includeOverlay) ? ((shfi.iIcon >> 24) & 0xFF) : 0;
-                var requestedList = preferJumbo ? (int)PInvoke.SHIL_JUMBO : (int)PInvoke.SHIL_EXTRALARGE;
-                var highRes = TryExtractFromImageList(iconIndex, overlayIndex, requestedList);
-                if (highRes is not null)
-                    return highRes;
+
+                var isSuspiciousGenericIcon = exists
+                    && !isDirectory
+                    && IsPerFileUniqueExtension(ext)
+                    && GenericUnknownFileIconIndex.Value >= 0
+                    && iconIndex == GenericUnknownFileIconIndex.Value;
+
+                if (isSuspiciousGenericIcon)
+                {
+                    var factoryImg = TryExtractViaShellItemImageFactory(path, preferJumbo);
+                    if (factoryImg is not null && !(preferJumbo && factoryImg is BitmapSource fbs && IsJumboTopLeftPadded(fbs)))
+                        return factoryImg;
+
+                    if (ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase)
+                        && allowShortcutTargetFallback
+                        && lnkTarget is { Exists: true })
+                    {
+                        var targetIcon = ExtractHighResIcon(
+                            lnkTarget.TargetPath,
+                            Directory.Exists(lnkTarget.TargetPath),
+                            exists: true,
+                            preferJumbo,
+                            includeOverlay: false,
+                            allowShortcutTargetFallback: false);
+                        if (targetIcon is not null)
+                            return targetIcon;
+                    }
+
+                    if (ext.Equals(".ico", StringComparison.OrdinalIgnoreCase))
+                        return TryDecodeIcoFile(path) ?? ShellIconService.BrokenIconPlaceholder;
+                }
 
                 if (preferJumbo)
                 {
-                    highRes = TryExtractFromImageList(iconIndex, overlayIndex, (int)PInvoke.SHIL_EXTRALARGE);
-                    if (highRes is not null)
-                        return highRes;
+                    var jumbo = TryExtractFromImageList(iconIndex, overlayIndex, (int)PInvoke.SHIL_JUMBO);
+                    if (jumbo is BitmapSource jumboBmp && IsJumboTopLeftPadded(jumboBmp))
+                    {
+                        if (exists)
+                        {
+                            var factoryJumbo = TryExtractViaShellItemImageFactory(path, preferJumbo: true);
+                            if (factoryJumbo is not null && !(factoryJumbo is BitmapSource fjBmp && IsJumboTopLeftPadded(fjBmp)))
+                                return factoryJumbo;
+                        }
+                    }
+                    else if (jumbo is not null)
+                    {
+                        return jumbo;
+                    }
                 }
+
+                var highRes = TryExtractFromImageList(iconIndex, overlayIndex, (int)PInvoke.SHIL_EXTRALARGE);
+                if (highRes is not null)
+                    return highRes;
             }
 
             if (shfi.hIcon != HICON.Null)
@@ -1225,10 +1504,17 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
                 PInvoke.DestroyIcon(shfi.hIcon);
         }
 
-        return ExtractClassicIcon(path, attributes, exists);
+        var classic = ExtractClassicIcon(path, attributes, exists);
+        if (classic is not null)
+            return classic;
+
+        if (exists)
+            return TryExtractViaShellItemImageFactory(path, preferJumbo) ?? ShellIconService.BrokenIconPlaceholder;
+
+        return null;
     }
 
-    private static ImageSource? TryExtractFromImageList(int iconIndex, int overlayIndex, int shilSize)
+    private ImageSource? TryExtractFromImageList(int iconIndex, int overlayIndex, int shilSize)
     {
         try
         {
@@ -1260,8 +1546,9 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
                 Marshal.ReleaseComObject(imageList);
             }
         }
-        catch
+        catch (Exception ex)
         {
+            LogMessages.LogImageListIconFailed(_logger, ex, iconIndex, shilSize);
             return null;
         }
     }
@@ -1347,8 +1634,65 @@ public static class ShellIconService
         ".pdf", ".docx", ".xlsx", ".pptx", ".epub", ".ai", ".eps"
     };
 
+    private static readonly Lazy<ImageSource> LazyBrokenIcon = new(CreateBrokenIconPlaceholder);
     private static readonly Lazy<IShellIconService> FallbackInstance = new(() => new ShellIconServiceInstance());
     private static IShellIconService? _boundInstance;
+
+    public static ImageSource BrokenIconPlaceholder => LazyBrokenIcon.Value;
+
+    internal static bool ShouldPreferJumbo(int iconSizeDips, double dpiScale = 0)
+    {
+        if (dpiScale <= 0)
+        {
+            var (sx, sy) = MonitorHelper.GetPrimaryMonitorDpiScale();
+            dpiScale = Math.Max(1.0, Math.Max(sx, sy));
+        }
+
+        return Math.Round(iconSizeDips * dpiScale) > 48;
+    }
+
+    private static ImageSource CreateBrokenIconPlaceholder()
+    {
+        var group = new DrawingGroup();
+
+        var fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(215, 72, 76, 84));
+        fill.Freeze();
+        var stroke = new SolidColorBrush(System.Windows.Media.Color.FromArgb(140, 255, 255, 255));
+        stroke.Freeze();
+        var borderPen = new System.Windows.Media.Pen(stroke, 2.5);
+        borderPen.Freeze();
+
+        var bg = new GeometryDrawing(fill, borderPen, new RectangleGeometry(new Rect(6, 6, 52, 52), 12, 12));
+        bg.Freeze();
+        group.Children.Add(bg);
+
+        var markBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(245, 255, 255, 255));
+        markBrush.Freeze();
+        var markPen = new System.Windows.Media.Pen(markBrush, 4.6)
+        {
+            StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round,
+            LineJoin = PenLineJoin.Round
+        };
+        markPen.Freeze();
+
+        var curve = Geometry.Parse("M 23.5,24.5 C 23.5,19 27.5,16 32.5,16 C 37.8,16 41.5,19.2 41.5,23.8 C 41.5,27.5 39.2,29.6 35.8,31.5 C 33.4,32.9 32.2,34.4 32.2,37.2 L 32.2,39.2");
+        curve.Freeze();
+        var stemDrawing = new GeometryDrawing(null, markPen, curve);
+        stemDrawing.Freeze();
+        group.Children.Add(stemDrawing);
+
+        var dotGeo = new EllipseGeometry(new System.Windows.Point(32.2, 46.8), 2.9, 2.9);
+        dotGeo.Freeze();
+        var dotDrawing = new GeometryDrawing(markBrush, null, dotGeo);
+        dotDrawing.Freeze();
+        group.Children.Add(dotDrawing);
+
+        group.Freeze();
+        var image = new DrawingImage(group);
+        image.Freeze();
+        return image;
+    }
 
     internal static IShellIconService Current => Volatile.Read(ref _boundInstance) ?? FallbackInstance.Value;
 

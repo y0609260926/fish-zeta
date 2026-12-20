@@ -2,10 +2,12 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using CommunityToolkit.Mvvm.Messaging;
+using FishZeta.Interop;
 using FishZeta.Messages;
 using FishZeta.Resources;
 using FishZeta.ViewModels;
 using FishZeta.Views;
+using Microsoft.Win32;
 using Windows.Win32;
 using Windows.Win32.UI.WindowsAndMessaging;
 
@@ -45,6 +47,7 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
 
         _notifyIcon.MouseUp += OnNotifyIconMouseUp;
         _manager.StateUpdated += OnManagerStateUpdated;
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         if (ThemeService.Current is not null)
             ThemeService.Current.ThemeChanged += OnThemeChanged;
         _messenger.RegisterAll(this);
@@ -138,20 +141,42 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
     }
 
     private void OnThemeChanged(object? sender, EventArgs e)
-    {
-        if (_disposed)
-            return;
+        => RefreshAppIcon();
 
-        var next = CreateAppIcon(ThemeService.IsCurrentTaskbarLight);
-        var prev = _appIcon;
-        _appIcon = next;
-        _notifyIcon.Icon = next;
-        prev.Dispose();
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+        => RefreshAppIcon();
+
+    private void RefreshAppIcon()
+    {
+        void Apply()
+        {
+            if (_disposed)
+                return;
+
+            var next = CreateAppIcon(ThemeService.IsCurrentTaskbarLight);
+            var prev = _appIcon;
+            _appIcon = next;
+            _notifyIcon.Icon = next;
+            prev.Dispose();
+        }
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+            _ = dispatcher.BeginInvoke(Apply);
+        else
+            Apply();
     }
 
     private static Icon CreateAppIcon(bool isTaskbarLight)
     {
-        using var bmp = new Bitmap(32, 32);
+        var (dpiX, _) = MonitorHelper.GetPrimaryMonitorDpiScale();
+        var size = (int)Math.Round(16.0 * Math.Max(1.0, dpiX));
+        if (size <= 0)
+            size = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXSMICON);
+        size = Math.Clamp(size, 16, 64);
+        var scale = size / 32f;
+
+        using var bmp = new Bitmap(size, size);
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Color.Transparent);
@@ -166,10 +191,10 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
         using var cellBrush = new SolidBrush(fg);
         using var mutedBrush = new SolidBrush(muted);
 
-        FillRoundedRect(g, cellBrush, new RectangleF(4, 4, 10.5f, 10.5f), 2.5f);
-        FillRoundedRect(g, cellBrush, new RectangleF(17.5f, 4, 10.5f, 10.5f), 2.5f);
-        FillRoundedRect(g, cellBrush, new RectangleF(4, 17.5f, 10.5f, 10.5f), 2.5f);
-        FillRoundedRect(g, mutedBrush, new RectangleF(17.5f, 17.5f, 10.5f, 10.5f), 2.5f);
+        FillRoundedRect(g, cellBrush, new RectangleF(4 * scale, 4 * scale, 10.5f * scale, 10.5f * scale), 2.5f * scale);
+        FillRoundedRect(g, cellBrush, new RectangleF(17.5f * scale, 4 * scale, 10.5f * scale, 10.5f * scale), 2.5f * scale);
+        FillRoundedRect(g, cellBrush, new RectangleF(4 * scale, 17.5f * scale, 10.5f * scale, 10.5f * scale), 2.5f * scale);
+        FillRoundedRect(g, mutedBrush, new RectangleF(17.5f * scale, 17.5f * scale, 10.5f * scale, 10.5f * scale), 2.5f * scale);
 
         var hIcon = bmp.GetHicon();
         try
@@ -217,6 +242,7 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
         _disposed = true;
 
         _messenger.UnregisterAll(this);
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         if (ThemeService.Current is not null)
             ThemeService.Current.ThemeChanged -= OnThemeChanged;
         _manager.StateUpdated -= OnManagerStateUpdated;

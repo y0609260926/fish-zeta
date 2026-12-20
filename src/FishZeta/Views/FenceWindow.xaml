@@ -127,6 +127,9 @@
                     <Setter Property="Background" Value="{Binding Data.TileHoverFillBrush, Source={StaticResource VmProxy}}" />
                     <Setter Property="BorderBrush" Value="{Binding Data.TileHoverBorderBrush, Source={StaticResource VmProxy}}" />
                 </Trigger>
+                <DataTrigger Binding="{Binding IsKnownBroken}" Value="True">
+                    <Setter Property="Opacity" Value="0.55" />
+                </DataTrigger>
                 <DataTrigger Binding="{Binding Exists}" Value="False">
                     <Setter Property="Opacity" Value="0.45" />
                 </DataTrigger>

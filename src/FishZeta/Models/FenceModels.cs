@@ -277,10 +277,47 @@ public sealed class LayoutBackupPackage
     public AppConfig Config { get; set; } = new();
 }
 
+public sealed class MonitorDescriptor
+{
+    public int Left { get; set; }
+    public int Top { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public int WorkLeft { get; set; }
+    public int WorkTop { get; set; }
+    public int WorkWidth { get; set; }
+    public int WorkHeight { get; set; }
+    public int DpiPercentX { get; set; } = 100;
+    public int DpiPercentY { get; set; } = 100;
+    public bool IsPrimary { get; set; }
+}
+
+public sealed class MonitorTopologySnapshot
+{
+    public int MonitorCount { get; set; }
+    public int PrimaryWidth { get; set; }
+    public int PrimaryHeight { get; set; }
+    public int PrimaryDpiPercent { get; set; } = 100;
+    public string Signature { get; set; } = "default";
+    public List<MonitorDescriptor> Monitors { get; set; } = [];
+
+    public string ToLogString()
+        => $"count={MonitorCount};primary={PrimaryWidth}x{PrimaryHeight}@{PrimaryDpiPercent}%;sig={Signature}";
+}
+
 public sealed class DesktopLayoutSnapshotPackage
 {
+    public int SnapshotVersion { get; set; } = 2;
     public string? ContentHash { get; set; }
     public DateTime SavedAt { get; set; } = DateTime.Now;
+    public string? CapturedAtUtc { get; set; }
+    public string? Phase { get; set; }
+    public string? ShutdownReason { get; set; }
+    public MonitorTopologySnapshot? DisplayTopology { get; set; }
+    public bool AutoArrange { get; set; }
+    public bool SnapToGrid { get; set; }
+    public bool PendingRestoreAfterShutdown { get; set; }
+    public List<string> PendingShutdownHiddenKeys { get; set; } = [];
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<string, DesktopIconPos> Positions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

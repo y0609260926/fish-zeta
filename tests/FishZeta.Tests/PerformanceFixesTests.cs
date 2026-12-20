@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using FishZeta.Interop;
 using FishZeta.Models;
 using FishZeta.Services;
@@ -783,6 +784,241 @@ public sealed class PerformanceFixesTests
         // Faulted task does not throw out of WaitAllWithTimeoutAsync
         var faulted = Task.FromException(new InvalidOperationException("boom"));
         await FenceManager.WaitAllWithTimeoutAsync([faulted], TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public void ShellIconService_MissingFile_ReturnsFrozenBrokenQuestionMarkPlaceholder()
+    {
+        using var svc = new ShellIconServiceInstance();
+        string[] missingPaths =
+        [
+            @"C:\__fishzeta_nonexistent_dir__\missing.lnk",
+            @"C:\__fishzeta_nonexistent_dir__\missing.exe",
+            @"C:\__fishzeta_nonexistent_dir__\missing.txt"
+        ];
+
+        foreach (var path in missingPaths)
+        {
+            var icon = svc.GetIcon(path, preferJumbo: false, knownIsDirectory: false, knownExists: false);
+            Assert.NotNull(icon);
+            Assert.True(icon!.IsFrozen);
+            Assert.Same(ShellIconService.BrokenIconPlaceholder, icon);
+
+            Assert.True(svc.TryGetCachedIcon(path, preferJumbo: false, knownIsDirectory: false, knownExists: false, out var cached));
+            Assert.Same(ShellIconService.BrokenIconPlaceholder, cached);
+        }
+    }
+
+    [Fact]
+    public void ShellIconService_BrokenShortcutAndBrokenUrl_ReturnBrokenQuestionMarkPlaceholder()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"fishzeta_broken_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var missingTarget = Path.Combine(tempDir, "deleted_target.exe");
+            var lnkPath = Path.Combine(tempDir, "broken.lnk");
+            CreateShortcutFile(lnkPath, missingTarget);
+
+            var urlPath = Path.Combine(tempDir, "broken.url");
+            File.WriteAllText(
+                urlPath,
+                "[InternetShortcut]\r\nURL=https://example.com\r\nIconFile=C:\\__fishzeta_missing_ico_dir__\\missing.ico\r\nIconIndex=0\r\n");
+
+            Exception? staEx = null;
+            ImageSource? lnkIcon = null;
+            ImageSource? urlIcon = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    using var svc = new ShellIconServiceInstance();
+                    lnkIcon = svc.GetIcon(lnkPath, preferJumbo: false, knownIsDirectory: false, knownExists: true);
+                    urlIcon = svc.GetIcon(urlPath, preferJumbo: false, knownIsDirectory: false, knownExists: true);
+                }
+                catch (Exception ex)
+                {
+                    staEx = ex;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+
+            if (staEx is not null)
+                throw staEx;
+
+            Assert.Same(ShellIconService.BrokenIconPlaceholder, lnkIcon);
+            Assert.Same(ShellIconService.BrokenIconPlaceholder, urlIcon);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ShellIconService_IsJumboTopLeftPadded_DetectsCornerPaddingAndAllowsFullIcon()
+    {
+        var padded = new WriteableBitmap(256, 256, 96, 96, PixelFormats.Bgra32, null);
+        var paddedPixels = new byte[256 * 256 * 4];
+        for (var y = 0; y < 48; y++)
+        {
+            for (var x = 0; x < 48; x++)
+            {
+                var idx = (y * 256 + x) * 4;
+                paddedPixels[idx] = 255;
+                paddedPixels[idx + 1] = 128;
+                paddedPixels[idx + 2] = 64;
+                paddedPixels[idx + 3] = 255;
+            }
+        }
+        padded.WritePixels(new Int32Rect(0, 0, 256, 256), paddedPixels, 256 * 4, 0);
+        padded.Freeze();
+
+        var full = new WriteableBitmap(256, 256, 96, 96, PixelFormats.Bgra32, null);
+        var fullPixels = new byte[256 * 256 * 4];
+        for (var i = 0; i < fullPixels.Length; i += 4)
+        {
+            fullPixels[i] = 200;
+            fullPixels[i + 1] = 100;
+            fullPixels[i + 2] = 50;
+            fullPixels[i + 3] = 255;
+        }
+        full.WritePixels(new Int32Rect(0, 0, 256, 256), fullPixels, 256 * 4, 0);
+        full.Freeze();
+
+        Assert.True(ShellIconServiceInstance.IsJumboTopLeftPadded(padded));
+        Assert.False(ShellIconServiceInstance.IsJumboTopLeftPadded(full));
+    }
+
+    [Fact]
+    public void ShellIconService_InvalidatePath_HandlesTrailingSlashAndNormalizedPath()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"fishzeta_inv_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var withSlash = tempDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var withoutSlash = tempDir.TrimEnd(Path.DirectorySeparatorChar);
+
+            using var svc = new ShellIconServiceInstance();
+            ImageSource? loaded = null;
+            Exception? staEx = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    loaded = svc.GetIcon(withSlash, preferJumbo: false, knownIsDirectory: true, knownExists: true);
+                }
+                catch (Exception ex)
+                {
+                    staEx = ex;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+
+            if (staEx is not null)
+                throw staEx;
+
+            Assert.NotNull(loaded);
+            Assert.True(svc.TryGetCachedIcon(withoutSlash, preferJumbo: false, knownIsDirectory: true, knownExists: true, out _));
+
+            svc.InvalidatePath(withoutSlash);
+            Assert.False(svc.TryGetCachedIcon(withSlash, preferJumbo: false, knownIsDirectory: true, knownExists: true, out _));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ShellIconService_ShouldPreferJumbo_AccountsForDpiScale()
+    {
+        Assert.False(ShellIconService.ShouldPreferJumbo(40, 1.0));
+        Assert.False(ShellIconService.ShouldPreferJumbo(48, 1.0));
+        Assert.True(ShellIconService.ShouldPreferJumbo(40, 1.5));
+        Assert.True(ShellIconService.ShouldPreferJumbo(48, 1.5));
+        Assert.True(ShellIconService.ShouldPreferJumbo(52, 1.0));
+    }
+
+    [Fact]
+    public void FenceItemViewModel_UpdateMetadata_TransitionsExistsAndInvalidatesIcon()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"fishzeta_meta_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var filePath = Path.Combine(tempDir, "restored.txt");
+            var vm = new FenceItemViewModel(
+                new FenceItemModel { Path = filePath },
+                preferJumbo: false,
+                knownIsDirectory: false,
+                knownExists: false);
+
+            Assert.False(vm.Exists);
+            Assert.True(vm.IsKnownBroken);
+
+            var changedProps = new List<string?>();
+            vm.PropertyChanged += (_, e) => changedProps.Add(e.PropertyName);
+
+            File.WriteAllText(filePath, "restored");
+            vm.UpdateMetadata(exists: true, File.GetLastWriteTimeUtc(filePath));
+
+            Assert.True(vm.Exists);
+            Assert.False(vm.IsKnownBroken);
+            Assert.Contains(nameof(FenceItemViewModel.Exists), changedProps);
+            Assert.Contains(nameof(FenceItemViewModel.IsKnownBroken), changedProps);
+            Assert.Contains(nameof(FenceItemViewModel.Icon), changedProps);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static void CreateShortcutFile(string lnkPath, string targetPath)
+    {
+        Exception? staEx = null;
+        var thread = new Thread(() =>
+        {
+            object? shell = null;
+            object? shortcut = null;
+            try
+            {
+                var shellType = Type.GetTypeFromProgID("WScript.Shell")
+                    ?? throw new InvalidOperationException("WScript.Shell is unavailable.");
+                shell = Activator.CreateInstance(shellType)!;
+                dynamic dynShell = shell;
+                shortcut = dynShell.CreateShortcut(lnkPath);
+                dynamic dynShortcut = shortcut;
+                dynShortcut.TargetPath = targetPath;
+                dynShortcut.Save();
+            }
+            catch (Exception ex)
+            {
+                staEx = ex;
+            }
+            finally
+            {
+                if (shortcut is not null && System.Runtime.InteropServices.Marshal.IsComObject(shortcut))
+                    System.Runtime.InteropServices.Marshal.ReleaseComObject(shortcut);
+                if (shell is not null && System.Runtime.InteropServices.Marshal.IsComObject(shell))
+                    System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        if (staEx is not null)
+            throw staEx;
     }
 
     private static T? FindVisualDescendant<T>(DependencyObject root) where T : DependencyObject

@@ -48,32 +48,35 @@ public sealed class ConfigService
             return CreateDefaultConfig();
 
         byte[]? bytes = null;
-        for (var attempt = 0; attempt < 6; attempt++)
+        using (CrossProcessStateLock.TryAcquire(timeoutMs: 1500, _logger))
         {
-            try
+            for (var attempt = 0; attempt < 6; attempt++)
             {
-                using var fs = new FileStream(_configPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                bytes = new byte[fs.Length];
-                fs.ReadExactly(bytes);
-                break;
-            }
-            catch (IOException ex) when (attempt < 5)
-            {
-                if (attempt == 4)
+                try
+                {
+                    using var fs = new FileStream(_configPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    bytes = new byte[fs.Length];
+                    fs.ReadExactly(bytes);
+                    break;
+                }
+                catch (IOException ex) when (attempt < 5)
+                {
+                    if (attempt == 4)
+                        LogMessages.LogConfigLoadFailed(_logger, ex, _configPath);
+                    Thread.Sleep(40 * (attempt + 1));
+                }
+                catch (IOException ex)
+                {
+                    // Transient lock still held — do NOT quarantine or treat as corrupt JSON
                     LogMessages.LogConfigLoadFailed(_logger, ex, _configPath);
-                Thread.Sleep(40 * (attempt + 1));
-            }
-            catch (IOException ex)
-            {
-                // Transient lock still held — do NOT quarantine or treat as corrupt JSON
-                LogMessages.LogConfigLoadFailed(_logger, ex, _configPath);
-                return CreateDefaultConfig();
-            }
-            catch (Exception ex)
-            {
-                LogMessages.LogConfigLoadFailed(_logger, ex, _configPath);
-                QuarantineCorruptConfigFile();
-                return CreateDefaultConfig();
+                    return CreateDefaultConfig();
+                }
+                catch (Exception ex)
+                {
+                    LogMessages.LogConfigLoadFailed(_logger, ex, _configPath);
+                    QuarantineCorruptConfigFile();
+                    return CreateDefaultConfig();
+                }
             }
         }
 
@@ -254,13 +257,15 @@ public sealed class ConfigService
     public static byte[] SerializeToBytes(AppConfig config)
         => JsonSerializer.SerializeToUtf8Bytes(config, FishZetaJsonContext.Default.AppConfig);
 
-    public bool SaveBytesIfChanged(byte[] utf8JsonBytes, long? sequence = null)
-        => SaveSpanIfChanged(utf8JsonBytes, sequence);
+    public bool SaveBytesIfChanged(byte[] utf8JsonBytes, long? sequence = null, int lockTimeoutMs = 1500)
+        => SaveSpanIfChanged(utf8JsonBytes, sequence, lockTimeoutMs);
 
-    public bool SaveSpanIfChanged(ReadOnlySpan<byte> utf8JsonBytes, long? sequence = null)
+    public bool SaveSpanIfChanged(ReadOnlySpan<byte> utf8JsonBytes, long? sequence = null, int lockTimeoutMs = 1500)
     {
         var hash = XxHash64.HashToUInt64(utf8JsonBytes);
 
+        // Always acquire CrossProcessStateLock outermost before _fileLock to guarantee lock ordering.
+        using var stateLock = CrossProcessStateLock.TryAcquire(lockTimeoutMs, _logger);
         lock (_fileLock)
         {
             if (sequence is long seq && seq < _committedSequence)
@@ -282,21 +287,21 @@ public sealed class ConfigService
         }
     }
 
-    public bool SaveIfChanged(AppConfig config, long? sequence = null)
+    public bool SaveIfChanged(AppConfig config, long? sequence = null, int lockTimeoutMs = 1500)
     {
         using var writer = new ArrayPoolBufferWriter<byte>(4096);
         using (var jsonWriter = new Utf8JsonWriter(writer, new JsonWriterOptions { Indented = true }))
         {
             JsonSerializer.Serialize(jsonWriter, config, FishZetaJsonContext.Default.AppConfig);
         }
-        return SaveSpanIfChanged(writer.WrittenSpan, sequence ?? AllocateSaveSequence());
+        return SaveSpanIfChanged(writer.WrittenSpan, sequence ?? AllocateSaveSequence(), lockTimeoutMs);
     }
 
-    public void SaveBytes(byte[] utf8JsonBytes, long? sequence = null)
-        => SaveSpanIfChanged(utf8JsonBytes, sequence);
+    public void SaveBytes(byte[] utf8JsonBytes, long? sequence = null, int lockTimeoutMs = 1500)
+        => SaveSpanIfChanged(utf8JsonBytes, sequence, lockTimeoutMs);
 
-    public void Save(AppConfig config, long? sequence = null)
-        => SaveIfChanged(config, sequence);
+    public void Save(AppConfig config, long? sequence = null, int lockTimeoutMs = 1500)
+        => SaveIfChanged(config, sequence, lockTimeoutMs);
 
     public static AppConfig CreateDefaultConfig()
     {

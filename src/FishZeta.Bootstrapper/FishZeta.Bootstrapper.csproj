@@ -11,8 +11,8 @@
     <Prefer32Bit>false</Prefer32Bit>
     <AssemblyName>FishZetaLauncher</AssemblyName>
     <RootNamespace>FishZeta.Bootstrapper</RootNamespace>
-    <Version>0.0.2</Version>
-    <AppBuildVersion>1A004</AppBuildVersion>
+    <Version>0.0.3</Version>
+    <AppBuildVersion>1A005</AppBuildVersion>
     <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>FishZeta Launcher</Product>

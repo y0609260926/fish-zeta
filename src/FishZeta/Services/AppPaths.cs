@@ -8,6 +8,7 @@ internal static class AppPaths
         => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FishZeta");
 
     public static string ConfigFile => Path.Combine(DataRoot, "config.json");
+    public static string SessionLayoutSnapshotFile => Path.Combine(DataRoot, "session-layout-snapshot.json");
     public static string CrashReportFile => Path.Combine(DataRoot, "crash-report.json");
     public static string SessionMarkerFile => Path.Combine(DataRoot, "session-active.json");
     public static string BackupsDirectory => Path.Combine(DataRoot, "Backups");

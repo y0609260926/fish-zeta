@@ -55,6 +55,12 @@
                         <Border.Style>
                             <Style TargetType="Border" BasedOn="{StaticResource IconTileBorderStyle}">
                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Item.IsKnownBroken}" Value="True">
+                                        <Setter Property="Opacity" Value="0.55" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Item.Exists}" Value="False">
+                                        <Setter Property="Opacity" Value="0.45" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding Item.IsSelected}" Value="True">
                                         <Setter Property="Background" Value="{DynamicResource AccentSubtleFillBrush}" />
                                         <Setter Property="BorderBrush" Value="{DynamicResource AccentSubtleBorderBrush}" />

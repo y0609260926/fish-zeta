@@ -11,17 +11,28 @@ using Windows.Win32.UI.Shell.Common;
 
 namespace FishZeta.Interop;
 
+public sealed record DesktopShellSnapshot(
+    bool IsAvailable,
+    Dictionary<string, DesktopIconPos> Positions,
+    bool AutoArrange,
+    bool SnapToGrid);
+
 public interface IDesktopIconPositionProvider
 {
     Dictionary<string, DesktopIconPos> CapturePositions();
     int ApplyPositions(IReadOnlyDictionary<string, DesktopIconPos> positions);
 }
 
+public interface IDesktopShellViewProvider : IDesktopIconPositionProvider
+{
+    DesktopShellSnapshot CaptureDesktopSnapshot();
+}
+
 /// <summary>
 /// Captures and restores native Windows Desktop icon (X, Y) coordinates via the
 /// official Shell COM IFolderView interface (zero polling, zero cross-process memory).
 /// </summary>
-public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionProvider
+public sealed unsafe class ShellDesktopPositionService : IDesktopShellViewProvider
 {
     private static readonly Guid ClsidShellWindows = new("9BA05972-F6A8-11CF-A442-00A0C90A8F39");
     private static readonly Guid SidTopLevelBrowser = new("4C96BE40-915C-11CF-99D3-00AA004AE837");
@@ -34,11 +45,21 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
     }
 
     public Dictionary<string, DesktopIconPos> CapturePositions()
-        => RunOnSta(CapturePositionsCore) ?? new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase);
+        => CaptureDesktopSnapshot().Positions;
 
-    private Dictionary<string, DesktopIconPos> CapturePositionsCore()
+    public DesktopShellSnapshot CaptureDesktopSnapshot()
+        => RunOnSta(CaptureDesktopSnapshotCore)
+           ?? new DesktopShellSnapshot(
+               IsAvailable: false,
+               Positions: new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase),
+               AutoArrange: false,
+               SnapToGrid: false);
+
+    private DesktopShellSnapshot CaptureDesktopSnapshotCore()
     {
         var result = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase);
+        var autoArrange = false;
+        var snapToGrid = false;
         var comObjects = new List<object>(6);
 
         try
@@ -48,7 +69,22 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
                 || desktopFolder is null)
             {
                 LogMessages.LogShellFolderViewUnavailable(_logger, nameof(CapturePositions));
-                return result;
+                return new DesktopShellSnapshot(IsAvailable: false, result, autoArrange, snapToGrid);
+            }
+
+            if (folderView is IFolderView2 folderView2)
+            {
+                try
+                {
+                    folderView2.GetCurrentFolderFlags(out var currentFlags);
+                    var flags = (FOLDERFLAGS)currentFlags;
+                    autoArrange = (flags & FOLDERFLAGS.FWF_AUTOARRANGE) != 0;
+                    snapToGrid = (flags & FOLDERFLAGS.FWF_SNAPTOGRID) != 0;
+                }
+                catch (Exception ex)
+                {
+                    LogMessages.LogDesktopShellWarning(_logger, ex, "GetCurrentFolderFlags(Capture)");
+                }
             }
 
             folderView.ItemCount(_SVGIO.SVGIO_ALLVIEW, out var count);
@@ -68,9 +104,9 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
                     folderView.GetItemPosition(pidl, &pt);
                     result[key] = new DesktopIconPos { X = pt.X, Y = pt.Y };
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Skip individual item errors
+                    LogMessages.LogDesktopShellWarning(_logger, ex, "CaptureItemPosition");
                 }
                 finally
                 {
@@ -78,17 +114,18 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
                         PInvoke.CoTaskMemFree(pidl);
                 }
             }
+
+            return new DesktopShellSnapshot(IsAvailable: true, result, autoArrange, snapToGrid);
         }
         catch (Exception ex)
         {
             LogMessages.LogShellPositionCaptureFailed(_logger, ex);
+            return new DesktopShellSnapshot(IsAvailable: false, result, autoArrange, snapToGrid);
         }
         finally
         {
             ReleaseComObjects(comObjects);
         }
-
-        return result;
     }
 
     public int ApplyPositions(IReadOnlyDictionary<string, DesktopIconPos> positions)
@@ -136,9 +173,9 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
                         keepPidl = true;
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Skip individual item errors
+                    LogMessages.LogDesktopShellWarning(_logger, ex, "ApplyMatchItem");
                 }
                 finally
                 {
@@ -165,9 +202,9 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
                         disabledSnapToGrid = true;
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Ignore if view does not support folder flags
+                    LogMessages.LogDesktopShellWarning(_logger, ex, "SuspendSnapToGrid");
                 }
             }
 
@@ -199,9 +236,9 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
                 {
                     folderView2.SetCurrentFolderFlags((uint)FOLDERFLAGS.FWF_SNAPTOGRID, (uint)FOLDERFLAGS.FWF_SNAPTOGRID);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Best-effort restore of SnapToGrid flag
+                    LogMessages.LogDesktopShellWarning(_logger, ex, "RestoreSnapToGrid");
                 }
             }
 
@@ -299,7 +336,7 @@ public sealed unsafe class ShellDesktopPositionService : IDesktopIconPositionPro
         STRRET strret = default;
         desktopFolder.GetDisplayNameOf(childPidl, SHGDNF.SHGDN_FORPARSING, &strret);
 
-        Span<char> buffer = stackalloc char[512];
+        Span<char> buffer = stackalloc char[2048];
         fixed (char* pBuf = buffer)
         {
             if (PInvoke.StrRetToBuf(&strret, childPidl, new PWSTR(pBuf), (uint)buffer.Length).Failed)

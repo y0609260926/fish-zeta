@@ -527,7 +527,7 @@ public partial class App : System.Windows.Application
         // can never skip restoring desktop icon attributes or persisting config.json.
         try
         {
-            _fenceManager?.PrepareForSessionEnding();
+            _fenceManager?.PrepareForSessionEnding(reason);
         }
         catch (Exception ex)
         {
@@ -537,7 +537,7 @@ public partial class App : System.Windows.Application
 
         try
         {
-            _fenceManager?.SaveImmediate();
+            _fenceManager?.SaveImmediate(lockTimeoutMs: 300);
         }
         catch (Exception ex)
         {
@@ -573,6 +573,16 @@ public partial class App : System.Windows.Application
         {
             _auxiliaryLoggerProvider?.Flush(timeoutMs: 500);
             return;
+        }
+
+        try
+        {
+            _fenceManager?.ConfirmSessionEnding(reason);
+        }
+        catch (Exception ex)
+        {
+            if (_logger is not null)
+                LogMessages.LogSessionEndingStepFailed(_logger, ex, nameof(FenceManager.ConfirmSessionEnding));
         }
 
         _watchdogHost?.SignalGracefulExit();
