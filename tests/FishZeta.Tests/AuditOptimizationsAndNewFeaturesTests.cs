@@ -3,7 +3,9 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using FishZeta.Interop;
 using FishZeta.Models;
 using FishZeta.Resources;
@@ -467,6 +469,49 @@ public sealed class AuditOptimizationsAndNewFeaturesTests
         Assert.True(vm.IsEmpty);
         Assert.Equal("0", vm.ResultCountText);
     }
+
+    [Fact]
+    public void AllViews_StaticResourceReferences_AreDefinedInViewOrAppResources()
+    {
+        var projectDir = GetMainProjectDirectory();
+        var globalKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var globalFile in new[]
+        {
+            Path.Combine(projectDir, "App.xaml"),
+            Path.Combine(projectDir, "Themes", "Controls.xaml"),
+            Path.Combine(projectDir, "Themes", "Dark.xaml"),
+            Path.Combine(projectDir, "Themes", "Light.xaml")
+        })
+        {
+            var text = File.ReadAllText(globalFile);
+            foreach (Match m in Regex.Matches(text, @"x:Key=""([^""]+)"""))
+                globalKeys.Add(m.Groups[1].Value);
+        }
+
+        var viewFiles = Directory.GetFiles(Path.Combine(projectDir, "Views"), "*.xaml");
+        Assert.Contains(viewFiles, f => Path.GetFileName(f) == "QuickSearchWindow.xaml");
+
+        var missing = new List<string>();
+        foreach (var viewFile in viewFiles)
+        {
+            var text = File.ReadAllText(viewFile);
+            var localKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Match m in Regex.Matches(text, @"x:Key=""([^""]+)"""))
+                localKeys.Add(m.Groups[1].Value);
+
+            foreach (Match m in Regex.Matches(text, @"\{StaticResource\s+([^}\s,]+)"))
+            {
+                var key = m.Groups[1].Value;
+                if (!globalKeys.Contains(key) && !localKeys.Contains(key))
+                    missing.Add($"{Path.GetFileName(viewFile)}: {key}");
+            }
+        }
+
+        Assert.Empty(missing);
+    }
+
+    private static string GetMainProjectDirectory([CallerFilePath] string sourceFilePath = "")
+        => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(sourceFilePath)!, "..", "..", "src", "FishZeta"));
 
     [Fact]
     public void Localization_EnglishSatelliteResources_ResolveAllKeysCleanly()

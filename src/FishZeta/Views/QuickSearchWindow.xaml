@@ -30,6 +30,10 @@
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
     <Grid x:Name="SearchRootGrid">
         <Grid x:Name="SearchContentGrid" Background="{DynamicResource FlyoutSurfaceBrush}">
             <Grid.RowDefinitions>
