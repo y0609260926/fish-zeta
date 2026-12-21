@@ -39,6 +39,9 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
     public partial string TemperatureText { get; set; } = "--°";
 
     [ObservableProperty]
+    public partial string TemperatureNumberText { get; set; } = "--";
+
+    [ObservableProperty]
     public partial string ConditionText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -88,6 +91,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
     public string WindLabel => IsChineseUi ? "风速" : "Wind";
     public string SearchPlaceholder => IsChineseUi ? "输入城市名，如 北京 / 上海..." : "Search city, e.g. Tokyo...";
     public string SearchButtonLabel => IsChineseUi ? "搜索" : "Search";
+    public string BackButtonLabel => IsChineseUi ? "返回" : "Back";
     public string AutoLocateButtonLabel => IsChineseUi ? "自动定位当前位置" : "Detect current location";
     public string AutoLocateTooltip => IsChineseUi ? "自动定位" : "Auto-locate";
     public string SearchCityTooltip => IsChineseUi ? "点击切换城市" : "Click to change city";
@@ -346,7 +350,9 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
         HasWeatherData = true;
         ClearStatus();
         LocationText = snapshot.Location.DisplayName;
-        TemperatureText = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(snapshot.TemperatureC):0}°");
+        var roundedTemp = Math.Round(snapshot.TemperatureC);
+        TemperatureNumberText = string.Create(CultureInfo.InvariantCulture, $"{roundedTemp:0}");
+        TemperatureText = $"{TemperatureNumberText}°";
         IconKind = WeatherCodeCatalog.GetIconKind(snapshot.WeatherCode, snapshot.IsDay);
 
         var culture = IsChineseUi ? CultureInfo.GetCultureInfo("zh-Hans") : CultureInfo.GetCultureInfo("en");
@@ -358,7 +364,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
         var localTime = snapshot.FetchedUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
         UpdatedText = snapshot.FromCache
             ? (IsChineseUi ? $"缓存 {localTime}" : $"Cached {localTime}")
-            : localTime;
+            : (IsChineseUi ? $"更新 {localTime}" : $"Updated {localTime}");
 
         Forecasts.Clear();
         var today = DateOnly.FromDateTime(DateTime.Now);
