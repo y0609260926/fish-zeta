@@ -141,6 +141,9 @@ public sealed class NativeDesktopIconController : IDisposable
         return true;
     }
 
+    public int ApplyPositions(IReadOnlyDictionary<string, DesktopIconPos> positions)
+        => _positionProvider.ApplyPositions(positions);
+
     public DesktopShellSnapshot CaptureDesktopSnapshot()
     {
         DesktopShellSnapshot snapshot;
@@ -207,22 +210,6 @@ public sealed class NativeDesktopIconController : IDisposable
 
     internal static bool ShouldIncludePublicDesktopForOrganize(bool includePublicDesktop)
         => includePublicDesktop;
-
-    public static bool IsExplorerShowingHiddenFiles()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(
-                @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
-                writable: false);
-            var val = key?.GetValue("Hidden");
-            return val is int intVal && intVal == 1;
-        }
-        catch
-        {
-            return false;
-        }
-    }
 
     public static (List<string> ToHide, List<string> ToRestore) ComputeAttributeDiff(
         IEnumerable<string> fencedPaths,
@@ -320,12 +307,10 @@ public sealed class NativeDesktopIconController : IDisposable
 
         return ExecuteSync(
             config,
-            hideDesired: false,
             customUserDesktopDir,
             customPublicDesktopDir,
             notifyShell,
             waitForPositionRestore,
-            persistBeforeHide: null,
             persistAfterPositionRestore,
             onPositionsCaptured: null,
             shutdownReason,
@@ -334,72 +319,12 @@ public sealed class NativeDesktopIconController : IDisposable
             targetTopology);
     }
 
-    public List<ExternalDragRestoreEntry> TemporarilyUnhideForExternalDrag(AppConfig config, IReadOnlyList<string> paths)
-    {
-        var restored = new List<ExternalDragRestoreEntry>();
-        foreach (var raw in paths)
-        {
-            if (string.IsNullOrWhiteSpace(raw) || SystemShellIcons.IsShellVirtualPath(raw))
-                continue;
-
-            var key = DesktopCanvasService.NormalizeKey(raw);
-            if (!config.NativeHiddenAttributes.TryGetValue(key, out var origVal))
-                continue;
-
-            if (!File.Exists(key) && !Directory.Exists(key))
-                continue;
-
-            try
-            {
-                var current = File.GetAttributes(key);
-                var orig = (FileAttributes)origVal;
-                var visible = current;
-                if ((orig & FileAttributes.Hidden) == 0)
-                    visible &= ~FileAttributes.Hidden;
-                if ((orig & FileAttributes.System) == 0)
-                    visible &= ~FileAttributes.System;
-                if (visible == 0)
-                    visible = FileAttributes.Normal;
-
-                if (visible != current)
-                {
-                    File.SetAttributes(key, visible);
-                    restored.Add(new ExternalDragRestoreEntry(key, (int)current));
-                }
-            }
-            catch (Exception ex)
-            {
-                LogMessages.LogDesktopShellWarning(_logger, ex, nameof(TemporarilyUnhideForExternalDrag));
-            }
-        }
-
-        return restored;
-    }
-
-    public void ReapplyHiddenAfterExternalDrag(AppConfig config, IReadOnlyList<ExternalDragRestoreEntry> entries)
-    {
-        // FileAttributes.Hidden / System are no longer written to disk; only prune entries whose files no longer exist.
-        foreach (var entry in entries)
-        {
-            if (!config.NativeHiddenAttributes.ContainsKey(entry.Path))
-                continue;
-
-            if (!File.Exists(entry.Path) && !Directory.Exists(entry.Path))
-            {
-                config.NativeHiddenAttributes.Remove(entry.Path);
-                config.NativeIconPositions.Remove(entry.Path);
-            }
-        }
-    }
-
     private bool ExecuteSync(
         AppConfig config,
-        bool hideDesired,
         string? customUserDesktopDir,
         string? customPublicDesktopDir,
         bool notifyShell,
         bool waitForPositionRestore = false,
-        Action? persistBeforeHide = null,
         Action? persistAfterPositionRestore = null,
         Action<DesktopShellSnapshot, MonitorTopologySnapshot>? onPositionsCaptured = null,
         string shutdownReason = DesktopShutdownReason.None,
@@ -438,7 +363,6 @@ public sealed class NativeDesktopIconController : IDisposable
 
         var touchedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var touchedVirtual = false;
-        var hiddenCount = 0;
         var restoredCount = 0;
 
         Dictionary<string, DesktopIconPos>? restoreTargets = null;
@@ -597,12 +521,12 @@ public sealed class NativeDesktopIconController : IDisposable
             FlushPendingPositionRestore();
         }
 
-        if (hiddenCount > 0 || restoredCount > 0)
+        if (restoredCount > 0)
         {
-            LogMessages.LogNativeAttributesSynced(_logger, hiddenCount, restoredCount);
+            LogMessages.LogNativeAttributesSynced(_logger, 0, restoredCount);
         }
 
-        return hiddenCount > 0 || restoredCount > 0 || toRestore.Count > 0;
+        return restoredCount > 0 || toRestore.Count > 0;
     }
 
     private void ScheduleOrApplyPositionRestore(PendingPositionRestore pending, bool waitSynchronously)
@@ -947,23 +871,6 @@ public sealed class NativeDesktopIconController : IDisposable
                 sampleDiff: samples));
 
         pending.OnFinalized?.Invoke();
-    }
-
-    private static bool TryReadVirtualIconOriginalValue(string shellUri, out int originalVal)
-    {
-        originalVal = 0;
-        try
-        {
-            var clsid = shellUri[SystemShellIcons.ShellPrefix.Length..];
-            using var key = Registry.CurrentUser.OpenSubKey(SystemShellIcons.HideDesktopIconsSubKey, writable: false);
-            var cur = key?.GetValue(clsid);
-            originalVal = cur is int i ? i : 0;
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
     }
 
     private static bool TrySetVirtualIconHidden(string shellUri, bool hide, int restoreValue = 0)

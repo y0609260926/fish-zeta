@@ -184,7 +184,12 @@ public partial class App : System.Windows.Application
         _sessionEndMonitor = new SessionEndMonitor(OnSessionEndedMessage, HandleSessionEndingQuery, HandleSessionEndCancelled);
         var pendingCrashReport = CrashWarningService.TryConsumePendingCrashReport();
         CrashWarningService.TryWriteActiveSession(Environment.ProcessId);
-        _watchdogHost = WatchdogHost.TryStart(_logger);
+        // Concertante's OwnerWatchThreadProc automatically detaches and restores desktop icons if FishZeta
+        // terminates abnormally, so only spawn the resident watchdog process when legacy disk-hidden
+        // attributes still need crash protection or Concertante DLL is absent.
+        var shellHookClient = _serviceProvider.GetRequiredService<NativeDesktopShellHookClient>();
+        if (_fenceManager.Config.NativeHiddenAttributes.Count > 0 || !shellHookClient.IsHookDllAvailable)
+            _watchdogHost = WatchdogHost.TryStart(_logger);
         _trayService = _serviceProvider.GetRequiredService<TrayIconService>();
         var splashReadySignaled = 0;
         void SignalSplashReadyOnce()

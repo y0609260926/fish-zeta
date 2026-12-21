@@ -323,6 +323,9 @@ public sealed class DiagnosticsReport
     public long DiskThumbBytes { get; set; }
     public List<string> MonitorWorkAreas { get; set; } = [];
     public Dictionary<string, string> ActiveHotkeys { get; set; } = [];
+    public bool ConcertanteDllAvailable { get; set; }
+    public bool ConcertanteAttached { get; set; }
+    public uint ConcertanteProtocolVersion { get; set; }
 }
 
 public sealed record IpcCommandRequest(string Command, string? Arg = null);

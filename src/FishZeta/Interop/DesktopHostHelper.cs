@@ -304,12 +304,9 @@ public static unsafe class DesktopHostHelper
             }
             else if (PInvoke.IsWindow(cached) && PInvoke.IsWindowVisible(cached))
             {
-                var exStyle = PInvoke.GetWindowLongPtr(cached, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
-                var cloaked = 0;
-                var isCloaked = PInvoke.DwmGetWindowAttribute(cached, DWMWINDOWATTRIBUTE.DWMWA_CLOAKED, &cloaked, sizeof(int)).Succeeded
-                                && cloaked != 0;
-                if ((exStyle & (nint)WINDOW_EX_STYLE.WS_EX_TOPMOST) == 0 && !isCloaked)
-                    return cached;
+                // Avoid cross-process DwmGetWindowAttribute IPC on every WM_WINDOWPOSCHANGING frame;
+                // cloaked/topmost revalidation happens on cache expiry (150 ms).
+                return cached;
             }
         }
 
@@ -404,18 +401,7 @@ public static unsafe class DesktopHostHelper
     }
 
     public static IntPtr FindDesktopListView()
-    {
-        var defView = FindDesktopDefView();
-        if (defView == IntPtr.Zero)
-            return IntPtr.Zero;
-
-        var defHwnd = new HWND(defView);
-        var listView = PInvoke.FindWindowEx(defHwnd, HWND.Null, "SysListView32", "FolderView");
-        if (listView == HWND.Null)
-            listView = PInvoke.FindWindowEx(defHwnd, HWND.Null, "SysListView32", null);
-
-        return (IntPtr)listView;
-    }
+        => FindDesktopListViewFromDefView(FindDesktopDefView());
 
     public static bool AreDesktopIconsVisible()
     {
@@ -487,7 +473,7 @@ public static unsafe class DesktopHostHelper
         }
     }
 
-    private static IntPtr FindDesktopListViewFromDefView(IntPtr defView)
+    internal static IntPtr FindDesktopListViewFromDefView(IntPtr defView)
     {
         if (defView == IntPtr.Zero)
             return IntPtr.Zero;
@@ -517,6 +503,37 @@ public static unsafe class DesktopHostHelper
             SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_ABORTIFHUNG | SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_NORMAL,
             500,
             &result);
+    }
+
+    /// <summary>
+    /// Fast, zero-injection check whether a physical screen point lies over the Windows desktop window
+    /// (Progman, WorkerW, SHELLDLL_DefView, or the desktop SysListView32) rather than a Fence or app window.
+    /// </summary>
+    public static bool IsPointOnDesktopWindow(int screenX, int screenY)
+    {
+        var hwnd = PInvoke.WindowFromPoint(new System.Drawing.Point(screenX, screenY));
+        var raw = (IntPtr)hwnd;
+        if (raw == IntPtr.Zero || RegisteredFenceHwnds.ContainsKey(raw))
+            return false;
+
+        Span<char> buf = stackalloc char[64];
+        ReadOnlySpan<char> className = buf[..CopyClassName(hwnd, buf)];
+        if (className.SequenceEqual("Progman") || className.SequenceEqual("WorkerW") || className.SequenceEqual("SHELLDLL_DefView"))
+            return true;
+
+        if (className.SequenceEqual("SysListView32"))
+        {
+            var defView = FindDesktopDefView();
+            if (defView != IntPtr.Zero && (IntPtr)PInvoke.GetParent(hwnd) == defView)
+                return true;
+
+            var root = PInvoke.GetAncestor(hwnd, GET_ANCESTOR_FLAGS.GA_ROOT);
+            Span<char> rootBuf = stackalloc char[64];
+            ReadOnlySpan<char> rootClass = rootBuf[..CopyClassName(root, rootBuf)];
+            return rootClass.SequenceEqual("Progman") || rootClass.SequenceEqual("WorkerW");
+        }
+
+        return false;
     }
 
     public static bool IsPointOnDesktopSurface(int screenX, int screenY)

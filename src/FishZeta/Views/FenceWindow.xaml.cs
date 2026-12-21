@@ -41,6 +41,8 @@ public partial class FenceWindow : Window
 
     private bool _isFenceMarqueeSelecting;
     private System.Windows.Point _fenceMarqueeStart;
+    private System.Windows.Controls.Panel? _fenceMarqueeItemsPanel;
+    private readonly HashSet<FenceItemViewModel> _fenceMarqueeRealized = [];
 
     private bool _isDraggingWindow;
     private IDisposable? _dragMotionHold;
@@ -830,6 +832,7 @@ public partial class FenceWindow : Window
 
         _isFenceMarqueeSelecting = true;
         _fenceMarqueeStart = e.GetPosition(BodyGrid);
+        _fenceMarqueeItemsPanel = FindVisualDescendant<System.Windows.Controls.Panel>(ItemsList);
         Canvas.SetLeft(FenceMarqueeRect, _fenceMarqueeStart.X);
         Canvas.SetTop(FenceMarqueeRect, _fenceMarqueeStart.Y);
         FenceMarqueeRect.Width = 0;
@@ -855,15 +858,15 @@ public partial class FenceWindow : Window
         FenceMarqueeRect.Height = h;
 
         var marquee = new Rect(x, y, w, h);
-        var itemsPanel = FindVisualDescendant<System.Windows.Controls.Panel>(ItemsList);
+        var itemsPanel = _fenceMarqueeItemsPanel ??= FindVisualDescendant<System.Windows.Controls.Panel>(ItemsList);
         if (itemsPanel is not null)
         {
-            var realized = new HashSet<FenceItemViewModel>();
+            _fenceMarqueeRealized.Clear();
             foreach (UIElement child in itemsPanel.Children)
             {
                 if (child is not FrameworkElement container || container.DataContext is not FenceItemViewModel item)
                     continue;
-                realized.Add(item);
+                _fenceMarqueeRealized.Add(item);
                 if (container.ActualWidth <= 0 || container.ActualHeight <= 0)
                     continue;
                 try
@@ -883,7 +886,7 @@ public partial class FenceWindow : Window
             // Ensure off-screen previously-selected items revert if not in pre-selected Ctrl set
             foreach (var item in _vm.Items)
             {
-                if (item.IsSelected && !realized.Contains(item) && _fenceMarqueePreSelected?.Contains(item) != true)
+                if (item.IsSelected && !_fenceMarqueeRealized.Contains(item) && _fenceMarqueePreSelected?.Contains(item) != true)
                     item.IsSelected = false;
             }
         }
@@ -899,6 +902,8 @@ public partial class FenceWindow : Window
 
         _isFenceMarqueeSelecting = false;
         _fenceMarqueePreSelected = null;
+        _fenceMarqueeItemsPanel = null;
+        _fenceMarqueeRealized.Clear();
         FenceMarqueeRect.Visibility = Visibility.Collapsed;
         if (BodyGrid.IsMouseCaptured)
             BodyGrid.ReleaseMouseCapture();
@@ -1432,16 +1437,16 @@ public partial class FenceWindow : Window
                 _messenger.Send(new RemoveItemsFromFenceMessage(_vm.Id, vanished));
         }
 
-        // If dragged out onto native Windows desktop surface (when not taken over by canvas),
-        // remove from this fence and restore the icon onto the native desktop at cursor position.
+        // If dragged out onto native Windows desktop surface, remove from this fence
+        // and let Concertante restore the icon onto the native desktop at cursor drop position.
         if (result == System.Windows.DragDropEffects.None && !_vm.IsPortal)
         {
             var pathSet = new HashSet<string>(allPaths, StringComparer.OrdinalIgnoreCase);
             if (_vm.Items.Any(i => pathSet.Contains(i.FullPath)))
             {
-                if (PInvoke.GetCursorPos(out var pt) && DesktopHostHelper.IsPointOnDesktopSurface(pt.X, pt.Y))
+                if (PInvoke.GetCursorPos(out var pt) && DesktopHostHelper.IsPointOnDesktopWindow(pt.X, pt.Y))
                 {
-                    _messenger.Send(new RemoveItemsFromFenceMessage(_vm.Id, allPaths));
+                    _messenger.Send(new RemoveItemsFromFenceMessage(_vm.Id, allPaths, pt.X, pt.Y));
                 }
             }
         }

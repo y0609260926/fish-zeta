@@ -44,8 +44,12 @@ internal sealed class DesktopStartupGate
         bool subscribeDisplayEvents = true)
     {
         _areDesktopWindowsReady = areDesktopWindowsReady
-            ?? (() => DesktopHostHelper.FindDesktopDefView() != IntPtr.Zero
-                      && DesktopHostHelper.FindDesktopListView() != IntPtr.Zero);
+            ?? (() =>
+            {
+                var defView = DesktopHostHelper.FindDesktopDefView();
+                return defView != IntPtr.Zero
+                       && DesktopHostHelper.FindDesktopListViewFromDefView(defView) != IntPtr.Zero;
+            });
         _captureShellSnapshot = captureShellSnapshot
             ?? (() => new DesktopShellSnapshot(
                 IsAvailable: false,

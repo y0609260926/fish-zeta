@@ -22,30 +22,74 @@ internal struct DesktopFilterSharedHeader
     public uint PayloadBytes;
     public ulong DefViewHwnd;
     public ulong ListViewHwnd;
+    public ulong CallbackHwnd;
+    public uint RepositionSeq;
+    public int RepositionX;
+    public int RepositionY;
+    public uint RepositionBytes;
 }
 
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+internal struct DesktopEventSharedHeader
+{
+    public uint Magic;
+    public uint Version;
+    public uint Generation;
+    public uint EventSeq;
+    public int RectLeft;
+    public int RectTop;
+    public int RectRight;
+    public int RectBottom;
+    public uint EntryCount;
+    public uint PayloadBytes;
+}
+
+public readonly record struct DesktopScreenRect(int Left, int Top, int Right, int Bottom)
+{
+    public int Width => Math.Max(0, Right - Left);
+    public int Height => Math.Max(0, Bottom - Top);
+}
+
+public readonly record struct DesktopDropRepositionRequest(
+    int ScreenX,
+    int ScreenY,
+    IReadOnlyCollection<string> RawKeys);
+
 /// <summary>
-/// IPC client for the optional native x64 explorer.exe subclass DLL (FishZeta.Concertante.dll).
-/// Publishes fenced desktop item keys into lock-free seqlocked shared memory so the native
-/// desktop SysListView32 can suppress drawing and interaction for fenced items without altering
-/// any file attributes on disk or replacing the Windows 11 desktop view.
+/// IPC client for the native x64 explorer.exe subclass DLL (FishZeta.Concertante.dll).
+/// Publishes fenced desktop item keys, feature flags, and drop-point reposition requests into
+/// lock-free seqlocked shared memory, and receives native Explorer callbacks (blank desktop
+/// double-click and right-drag fence creation) over a lightweight message-only HWND sink.
 /// When FishZeta.Concertante.dll is not present, all operations gracefully degrade to a no-op.
 /// </summary>
 public sealed class NativeDesktopShellHookClient : IDisposable
 {
     public const string SharedMemoryName = @"Local\FishZeta_DesktopIconFilter_v1";
+    public const string EventSharedMemoryName = @"Local\FishZeta_DesktopEvent_v1";
     public const string ReadyEventName = @"Local\FishZeta_DesktopIconFilter_Ready_v1";
     public const int SharedMemoryCapacityBytes = 512 * 1024;
+    public const int EventSharedMemoryCapacityBytes = 64 * 1024;
     public const uint ProtocolMagic = 0x465A4446u; // 'FZDF'
-    public const uint ProtocolVersion = 1u;
+    public const uint ProtocolVersion = 2u;
     public const uint FlagEnabled = 1u;
+    public const uint FlagDoubleClickNotify = 2u;
+    public const uint FlagRightDragCreateFence = 4u;
     public const string DllFileName = "FishZeta.Concertante.dll";
 
+    // FishZeta -> Explorer messages
     public const string AttachMessageName = "FishZeta.Concertante.Attach";
     public const string SyncMessageName = "FishZeta.Concertante.Sync";
     public const string DetachMessageName = "FishZeta.Concertante.Detach";
+    public const string ClearSelMessageName = "FishZeta.Concertante.ClearSel";
+
+    // Explorer -> FishZeta callback messages
+    public const string DesktopDoubleClickMessageName = "FishZeta.Concertante.DesktopDoubleClick";
+    public const string RightDragUpdateMessageName = "FishZeta.Concertante.RightDragUpdate";
+    public const string RightDragCompleteMessageName = "FishZeta.Concertante.RightDragComplete";
+    public const string RightDragCancelMessageName = "FishZeta.Concertante.RightDragCancel";
 
     private static readonly int HeaderSize = Marshal.SizeOf<DesktopFilterSharedHeader>();
+    private static readonly int EventHeaderSize = Marshal.SizeOf<DesktopEventSharedHeader>();
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -59,21 +103,34 @@ public sealed class NativeDesktopShellHookClient : IDisposable
     private readonly string _dllPath;
     private readonly uint _wmSync;
     private readonly uint _wmDetach;
+    private readonly uint _wmDesktopDoubleClick;
+    private readonly uint _wmRightDragUpdate;
+    private readonly uint _wmRightDragComplete;
+    private readonly uint _wmRightDragCancel;
     private readonly Lock _syncLock = new();
 
     private MemoryMappedFile? _mmf;
     private MemoryMappedViewAccessor? _accessor;
+    private MemoryMappedFile? _eventMmf;
+    private MemoryMappedViewAccessor? _eventAccessor;
+    private HwndMessageSink? _callbackSink;
     private IntPtr _moduleHandle;
     private InstallHookDelegate? _installHook;
     private UninstallHookDelegate? _uninstallHook;
     private IntPtr _attachedDefViewHwnd;
     private uint _generation;
+    private uint _repositionSeq;
     private bool _missingDllLogged;
     private bool _disposed;
 
     public bool IsHookDllAvailable => File.Exists(_dllPath);
     public bool IsAttached { get; private set; }
     public string DllPath => _dllPath;
+
+    public event Action<int, int>? DesktopDoubleClicked;
+    public event Action<DesktopScreenRect>? RightDragUpdated;
+    public event Action<DesktopScreenRect, IReadOnlyList<string>>? RightDragCompleted;
+    public event Action? RightDragCancelled;
 
     public NativeDesktopShellHookClient(
         ILogger<NativeDesktopShellHookClient>? logger = null,
@@ -85,6 +142,22 @@ public sealed class NativeDesktopShellHookClient : IDisposable
             : customDllPath;
         _wmSync = PInvoke.RegisterWindowMessage(SyncMessageName);
         _wmDetach = PInvoke.RegisterWindowMessage(DetachMessageName);
+        _wmDesktopDoubleClick = PInvoke.RegisterWindowMessage(DesktopDoubleClickMessageName);
+        _wmRightDragUpdate = PInvoke.RegisterWindowMessage(RightDragUpdateMessageName);
+        _wmRightDragComplete = PInvoke.RegisterWindowMessage(RightDragCompleteMessageName);
+        _wmRightDragCancel = PInvoke.RegisterWindowMessage(RightDragCancelMessageName);
+    }
+
+    /// <summary>
+    /// Initializes the message-only HWND callback sink on the calling UI thread so Explorer can
+    /// post desktop double-click and right-drag notifications directly to FishZeta.
+    /// </summary>
+    public void EnsureCallbackSink()
+    {
+        if (_disposed || _callbackSink is not null)
+            return;
+
+        _callbackSink = new HwndMessageSink("FishZeta.ConcertanteCallbackSink", CallbackWndProc);
     }
 
     public static string NormalizeFilterKey(string rawPath)
@@ -106,7 +179,13 @@ public sealed class NativeDesktopShellHookClient : IDisposable
         bool enabled,
         IntPtr defViewHwnd,
         IntPtr listViewHwnd,
-        IReadOnlyCollection<string> rawKeys)
+        IReadOnlyCollection<string> rawKeys,
+        uint extraFlags = 0u,
+        IntPtr callbackHwnd = default,
+        uint repositionSeq = 0u,
+        int repositionX = 0,
+        int repositionY = 0,
+        IReadOnlyCollection<string>? repositionRawKeys = null)
     {
         if (buffer.Length < HeaderSize)
             return 0;
@@ -114,6 +193,7 @@ public sealed class NativeDesktopShellHookClient : IDisposable
         // Mark generation odd during write so concurrent readers retry cleanly.
         var oddGen = (generation & 1u) != 0 ? generation : unchecked(generation + 1u);
         var evenGen = unchecked(oddGen + 1u);
+        var flags = (enabled ? FlagEnabled : 0u) | extraFlags;
 
         var header = new DesktopFilterSharedHeader
         {
@@ -121,11 +201,16 @@ public sealed class NativeDesktopShellHookClient : IDisposable
             Version = ProtocolVersion,
             OwnerPid = ownerPid,
             Generation = oddGen,
-            Flags = enabled ? FlagEnabled : 0u,
+            Flags = flags,
             EntryCount = 0u,
             PayloadBytes = 0u,
             DefViewHwnd = unchecked((ulong)defViewHwnd.ToInt64()),
-            ListViewHwnd = unchecked((ulong)listViewHwnd.ToInt64())
+            ListViewHwnd = unchecked((ulong)listViewHwnd.ToInt64()),
+            CallbackHwnd = unchecked((ulong)callbackHwnd.ToInt64()),
+            RepositionSeq = repositionSeq,
+            RepositionX = repositionX,
+            RepositionY = repositionY,
+            RepositionBytes = 0u
         };
         MemoryMarshal.Write(buffer, in header);
         Interlocked.MemoryBarrier();
@@ -154,8 +239,29 @@ public sealed class NativeDesktopShellHookClient : IDisposable
             }
         }
 
+        var repositionOffsetStart = offset;
+        if (repositionSeq != 0u && repositionRawKeys is { Count: > 0 })
+        {
+            var seenRep = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var raw in repositionRawKeys)
+            {
+                var key = NormalizeFilterKey(raw);
+                if (string.IsNullOrEmpty(key) || !seenRep.Add(key))
+                    continue;
+
+                var byteCount = Encoding.Unicode.GetByteCount(key) + 2;
+                if (offset + byteCount > payloadSpan.Length)
+                    break;
+
+                offset += Encoding.Unicode.GetBytes(key, payloadSpan[offset..]);
+                payloadSpan[offset++] = 0;
+                payloadSpan[offset++] = 0;
+            }
+        }
+
         header.EntryCount = (uint)count;
-        header.PayloadBytes = (uint)offset;
+        header.PayloadBytes = (uint)repositionOffsetStart;
+        header.RepositionBytes = (uint)(offset - repositionOffsetStart);
         MemoryMarshal.Write(buffer, in header);
 
         Interlocked.MemoryBarrier();
@@ -167,9 +273,11 @@ public sealed class NativeDesktopShellHookClient : IDisposable
     internal static bool TryReadSharedBuffer(
         ReadOnlySpan<byte> buffer,
         out DesktopFilterSharedHeader header,
-        out List<string> keys)
+        out List<string> keys,
+        out List<string> repositionKeys)
     {
         keys = [];
+        repositionKeys = [];
         header = default;
         if (buffer.Length < HeaderSize)
             return false;
@@ -181,26 +289,76 @@ public sealed class NativeDesktopShellHookClient : IDisposable
         if ((header.Generation & 1u) != 0)
             return false;
 
-        if (header.PayloadBytes > (uint)(buffer.Length - HeaderSize))
+        var maxPayload = (uint)(buffer.Length - HeaderSize);
+        if (header.PayloadBytes > maxPayload || header.RepositionBytes > maxPayload - header.PayloadBytes)
             return false;
 
-        if (header.EntryCount == 0 || header.PayloadBytes == 0)
-            return true;
+        if (header.EntryCount > 0 && header.PayloadBytes > 0)
+            ReadNullSeparatedUtf16(buffer.Slice(HeaderSize, (int)header.PayloadBytes), keys);
 
-        var payload = buffer.Slice(HeaderSize, (int)header.PayloadBytes);
-        var u16 = MemoryMarshal.Cast<byte, char>(payload);
+        if (header.RepositionBytes > 0)
+            ReadNullSeparatedUtf16(buffer.Slice(HeaderSize + (int)header.PayloadBytes, (int)header.RepositionBytes), repositionKeys);
+
+        return true;
+    }
+
+    internal static bool TryReadSharedBuffer(
+        ReadOnlySpan<byte> buffer,
+        out DesktopFilterSharedHeader header,
+        out List<string> keys)
+        => TryReadSharedBuffer(buffer, out header, out keys, out _);
+
+    internal static bool TryReadEventBuffer(
+        ReadOnlySpan<byte> buffer,
+        out DesktopEventSharedHeader header,
+        out List<string> itemPaths)
+    {
+        itemPaths = [];
+        header = default;
+        if (buffer.Length < EventHeaderSize)
+            return false;
+
+        for (var attempt = 0; attempt < 6; attempt++)
+        {
+            var h1 = MemoryMarshal.Read<DesktopEventSharedHeader>(buffer);
+            Interlocked.MemoryBarrier();
+            if (h1.Magic != ProtocolMagic || h1.Version != ProtocolVersion)
+                return false;
+            if ((h1.Generation & 1u) != 0)
+                continue;
+            if (h1.PayloadBytes > (uint)(buffer.Length - EventHeaderSize))
+                return false;
+
+            var parsed = new List<string>((int)Math.Min(h1.EntryCount, 1024u));
+            if (h1.EntryCount > 0 && h1.PayloadBytes > 0)
+                ReadNullSeparatedUtf16(buffer.Slice(EventHeaderSize, (int)h1.PayloadBytes), parsed);
+
+            Interlocked.MemoryBarrier();
+            var h2 = MemoryMarshal.Read<DesktopEventSharedHeader>(buffer);
+            if (h1.Generation == h2.Generation)
+            {
+                header = h1;
+                itemPaths = parsed;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void ReadNullSeparatedUtf16(ReadOnlySpan<byte> bytes, List<string> target)
+    {
+        var u16 = MemoryMarshal.Cast<byte, char>(bytes);
         var start = 0;
         for (var i = 0; i < u16.Length; i++)
         {
             if (u16[i] == '\0')
             {
                 if (i > start)
-                    keys.Add(new string(u16[start..i]));
+                    target.Add(new string(u16[start..i]));
                 start = i + 1;
             }
         }
-
-        return true;
     }
 
     public bool SyncHiddenDesktopItems(
@@ -208,8 +366,26 @@ public sealed class NativeDesktopShellHookClient : IDisposable
         bool enabled,
         string? customUserDesktopDir = null,
         string? customPublicDesktopDir = null)
+        => SyncDesktopState(
+            fencedPaths,
+            hideFencedIcons: enabled,
+            notifyDoubleClick: false,
+            enableRightDragCreateFence: false,
+            reposition: null,
+            customUserDesktopDir: customUserDesktopDir,
+            customPublicDesktopDir: customPublicDesktopDir);
+
+    public bool SyncDesktopState(
+        IEnumerable<string> fencedPaths,
+        bool hideFencedIcons,
+        bool notifyDoubleClick,
+        bool enableRightDragCreateFence,
+        DesktopDropRepositionRequest? reposition = null,
+        string? customUserDesktopDir = null,
+        string? customPublicDesktopDir = null)
     {
-        if (!enabled)
+        var needsHook = hideFencedIcons || notifyDoubleClick || enableRightDragCreateFence || reposition is not null;
+        if (!needsHook)
         {
             DisableOrDetach();
             return false;
@@ -231,19 +407,34 @@ public sealed class NativeDesktopShellHookClient : IDisposable
             }
 
             var defView = DesktopHostHelper.FindDesktopDefView();
-            var listView = DesktopHostHelper.FindDesktopListView();
+            var listView = DesktopHostHelper.FindDesktopListViewFromDefView(defView);
             if (defView == IntPtr.Zero || listView == IntPtr.Zero)
                 return false;
 
-            var filteredKeys = FilterDesktopKeys(fencedPaths, customUserDesktopDir, customPublicDesktopDir);
+            var filteredKeys = hideFencedIcons
+                ? FilterDesktopKeys(fencedPaths, customUserDesktopDir, customPublicDesktopDir)
+                : [];
+
+            var extraFlags = 0u;
+            if (notifyDoubleClick)
+                extraFlags |= FlagDoubleClickNotify;
+            if (enableRightDragCreateFence)
+                extraFlags |= FlagRightDragCreateFence;
+
+            var callbackHwnd = _callbackSink?.Handle ?? IntPtr.Zero;
 
             try
             {
+                EnsureEventSharedMemoryAllocated();
+
                 var writtenCount = WriteSharedMemory(
-                    enabled: true,
+                    enabled: hideFencedIcons,
+                    extraFlags: extraFlags,
                     defViewHwnd: defView,
                     listViewHwnd: listView,
-                    keys: filteredKeys);
+                    callbackHwnd: callbackHwnd,
+                    keys: filteredKeys,
+                    reposition: reposition);
 
                 if (!IsAttached || _attachedDefViewHwnd != defView)
                 {
@@ -266,7 +457,7 @@ public sealed class NativeDesktopShellHookClient : IDisposable
             }
             catch (Exception ex)
             {
-                LogMessages.LogShellHookOperationFailed(_logger, ex, nameof(SyncHiddenDesktopItems));
+                LogMessages.LogShellHookOperationFailed(_logger, ex, nameof(SyncDesktopState));
                 return false;
             }
         }
@@ -282,9 +473,12 @@ public sealed class NativeDesktopShellHookClient : IDisposable
                 {
                     WriteSharedMemory(
                         enabled: false,
+                        extraFlags: 0u,
                         defViewHwnd: _attachedDefViewHwnd,
                         listViewHwnd: IntPtr.Zero,
-                        keys: []);
+                        callbackHwnd: IntPtr.Zero,
+                        keys: [],
+                        reposition: null);
                 }
 
                 if (IsAttached && _attachedDefViewHwnd != IntPtr.Zero)
@@ -308,6 +502,97 @@ public sealed class NativeDesktopShellHookClient : IDisposable
             {
                 LogMessages.LogShellHookOperationFailed(_logger, ex, nameof(DisableOrDetach));
             }
+        }
+    }
+
+    private IntPtr CallbackWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        var uMsg = unchecked((uint)msg);
+        if (uMsg == 0 || _disposed)
+            return IntPtr.Zero;
+
+        if (uMsg == _wmDesktopDoubleClick)
+        {
+            handled = true;
+            var screenX = unchecked((int)wParam.ToInt64());
+            var screenY = unchecked((int)lParam.ToInt64());
+            DesktopDoubleClicked?.Invoke(screenX, screenY);
+            return IntPtr.Zero;
+        }
+
+        if (uMsg == _wmRightDragUpdate)
+        {
+            handled = true;
+            if (TryReadEventSharedMemory(out var header, out _))
+            {
+                RightDragUpdated?.Invoke(new DesktopScreenRect(
+                    header.RectLeft,
+                    header.RectTop,
+                    header.RectRight,
+                    header.RectBottom));
+            }
+            return IntPtr.Zero;
+        }
+
+        if (uMsg == _wmRightDragComplete)
+        {
+            handled = true;
+            if (TryReadEventSharedMemory(out var header, out var paths))
+            {
+                RightDragCompleted?.Invoke(
+                    new DesktopScreenRect(header.RectLeft, header.RectTop, header.RectRight, header.RectBottom),
+                    paths);
+            }
+            return IntPtr.Zero;
+        }
+
+        if (uMsg == _wmRightDragCancel)
+        {
+            handled = true;
+            RightDragCancelled?.Invoke();
+            return IntPtr.Zero;
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private void EnsureEventSharedMemoryAllocated()
+    {
+        if (_eventMmf is not null)
+            return;
+
+        _eventMmf = MemoryMappedFile.CreateOrOpen(
+            EventSharedMemoryName,
+            EventSharedMemoryCapacityBytes,
+            MemoryMappedFileAccess.ReadWrite);
+        _eventAccessor = _eventMmf.CreateViewAccessor(0, EventSharedMemoryCapacityBytes, MemoryMappedFileAccess.ReadWrite);
+    }
+
+    private unsafe bool TryReadEventSharedMemory(out DesktopEventSharedHeader header, out List<string> itemPaths)
+    {
+        header = default;
+        itemPaths = [];
+
+        var accessor = _eventAccessor;
+        if (accessor is null || _disposed)
+            return false;
+
+        byte* ptr = null;
+        try
+        {
+            accessor.SafeMemoryMappedViewHandle.AcquirePointer(ref ptr);
+            var span = new ReadOnlySpan<byte>(ptr, EventSharedMemoryCapacityBytes);
+            return TryReadEventBuffer(span, out header, out itemPaths);
+        }
+        catch (Exception ex)
+        {
+            LogMessages.LogShellHookOperationFailed(_logger, ex, nameof(TryReadEventSharedMemory));
+            return false;
+        }
+        finally
+        {
+            if (ptr != null)
+                accessor.SafeMemoryMappedViewHandle.ReleasePointer();
         }
     }
 
@@ -351,9 +636,12 @@ public sealed class NativeDesktopShellHookClient : IDisposable
 
     private unsafe int WriteSharedMemory(
         bool enabled,
+        uint extraFlags,
         IntPtr defViewHwnd,
         IntPtr listViewHwnd,
-        IReadOnlyCollection<string> keys)
+        IntPtr callbackHwnd,
+        IReadOnlyCollection<string> keys,
+        DesktopDropRepositionRequest? reposition)
     {
         if (_mmf is null)
         {
@@ -362,6 +650,21 @@ public sealed class NativeDesktopShellHookClient : IDisposable
                 SharedMemoryCapacityBytes,
                 MemoryMappedFileAccess.ReadWrite);
             _accessor = _mmf.CreateViewAccessor(0, SharedMemoryCapacityBytes, MemoryMappedFileAccess.ReadWrite);
+        }
+
+        uint repSeq = 0u;
+        int repX = 0;
+        int repY = 0;
+        IReadOnlyCollection<string>? repKeys = null;
+        if (reposition is { RawKeys.Count: > 0 } rep)
+        {
+            _repositionSeq = unchecked(_repositionSeq + 1u);
+            if (_repositionSeq == 0u)
+                _repositionSeq = 1u;
+            repSeq = _repositionSeq;
+            repX = rep.ScreenX;
+            repY = rep.ScreenY;
+            repKeys = rep.RawKeys;
         }
 
         byte* ptr = null;
@@ -377,7 +680,13 @@ public sealed class NativeDesktopShellHookClient : IDisposable
                 enabled,
                 defViewHwnd,
                 listViewHwnd,
-                keys);
+                keys,
+                extraFlags: extraFlags,
+                callbackHwnd: callbackHwnd,
+                repositionSeq: repSeq,
+                repositionX: repX,
+                repositionY: repY,
+                repositionRawKeys: repKeys);
             _generation = unchecked(nextOddGen + 1u);
             return count;
         }
@@ -422,6 +731,12 @@ public sealed class NativeDesktopShellHookClient : IDisposable
         lock (_syncLock)
         {
             _disposed = true;
+            _callbackSink?.Dispose();
+            _callbackSink = null;
+            _eventAccessor?.Dispose();
+            _eventAccessor = null;
+            _eventMmf?.Dispose();
+            _eventMmf = null;
             _accessor?.Dispose();
             _accessor = null;
             _mmf?.Dispose();

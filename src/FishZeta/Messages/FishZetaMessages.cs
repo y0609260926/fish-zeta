@@ -6,7 +6,11 @@ namespace FishZeta.Messages;
 
 public sealed record ConfigSaveRequestedMessage;
 public sealed record MoveItemsToFenceMessage(string TargetFenceId, IReadOnlyList<string> Paths);
-public sealed record RemoveItemsFromFenceMessage(string SourceFenceId, IReadOnlyList<string> Paths);
+public sealed record RemoveItemsFromFenceMessage(
+    string SourceFenceId,
+    IReadOnlyList<string> Paths,
+    int? DropScreenX = null,
+    int? DropScreenY = null);
 public sealed record FenceMembershipChangedMessage;
 public sealed record FenceDeleteRequestedMessage(string FenceId);
 public sealed record FenceSettingsRequestedMessage(string FenceId);
@@ -31,12 +35,6 @@ public sealed class GetSiblingBoundsRequestMessage(string excludeId) : RequestMe
     public string ExcludeId { get; } = excludeId;
 }
 public sealed class GetSnapSettingsRequestMessage : RequestMessage<(int GridSnap, int EdgeSnap)>;
-public sealed record ExternalDragRestoreEntry(string Path, int TargetHiddenAttributes);
-public sealed class PrepareExternalDragRequestMessage(IReadOnlyList<string> paths) : RequestMessage<IReadOnlyList<ExternalDragRestoreEntry>>
-{
-    public IReadOnlyList<string> Paths { get; } = paths;
-}
-public sealed record FinishExternalDragMessage(IReadOnlyList<ExternalDragRestoreEntry> Entries);
 public sealed record PortalPathNavigatedMessage(string FenceId, string ActivePath);
 public sealed record LocateItemInFenceMessage(string? FenceId, string ItemPath, int? TabIndex = null);
 public sealed record MergeFenceAsTabMessage(string SourceFenceId, string TargetFenceId);

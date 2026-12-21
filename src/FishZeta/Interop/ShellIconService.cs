@@ -58,6 +58,7 @@ public interface IShellIconService : IDisposable
     void InvalidatePath(string path) { }
     void ClearAllCaches(bool clearDisk = false);
     void CompactCache(double percentage = 0.5);
+    long MemoryCacheEntryCount => GetStatistics().EntryCount;
     IconCacheStats GetStatistics();
 }
 
@@ -419,6 +420,8 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         _cache.Compact(clamped);
         LogMessages.LogIconCacheCompacted(_logger, clamped, _cache.Count);
     }
+
+    public long MemoryCacheEntryCount => _cache.Count;
 
     public IconCacheStats GetStatistics()
     {
@@ -1418,9 +1421,10 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         var indexFlags = SHGFI_FLAGS.SHGFI_SYSICONINDEX;
         if (exists)
         {
-            indexFlags |= SHGFI_FLAGS.SHGFI_ICON;
+            // SHGFI_OVERLAYINDEX requires SHGFI_ICON per Win32 docs; skip SHGFI_ICON otherwise
+            // to avoid constructing and immediately destroying a 32x32 GDI HICON on every lookup.
             if (includeOverlay)
-                indexFlags |= SHGFI_FLAGS.SHGFI_OVERLAYINDEX;
+                indexFlags |= SHGFI_FLAGS.SHGFI_ICON | SHGFI_FLAGS.SHGFI_OVERLAYINDEX;
         }
         else
         {
@@ -1514,42 +1518,92 @@ public sealed unsafe class ShellIconServiceInstance : IShellIconService
         return null;
     }
 
+    [ThreadStatic]
+    private static IImageList? t_jumboImageList;
+    [ThreadStatic]
+    private static IImageList? t_extraLargeImageList;
+
+    private static IImageList? GetOrAcquireThreadImageList(int shilSize, out bool shouldRelease)
+    {
+        shouldRelease = false;
+        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+        {
+            if (shilSize == (int)PInvoke.SHIL_JUMBO)
+            {
+                if (t_jumboImageList is not null)
+                    return t_jumboImageList;
+                if (PInvoke.SHGetImageList<IImageList>(shilSize, out var list).Succeeded && list is not null)
+                {
+                    t_jumboImageList = list;
+                    return list;
+                }
+                return null;
+            }
+
+            if (shilSize == (int)PInvoke.SHIL_EXTRALARGE)
+            {
+                if (t_extraLargeImageList is not null)
+                    return t_extraLargeImageList;
+                if (PInvoke.SHGetImageList<IImageList>(shilSize, out var list).Succeeded && list is not null)
+                {
+                    t_extraLargeImageList = list;
+                    return list;
+                }
+                return null;
+            }
+        }
+
+        if (PInvoke.SHGetImageList<IImageList>(shilSize, out var transient).Failed || transient is null)
+            return null;
+
+        shouldRelease = true;
+        return transient;
+    }
+
     private ImageSource? TryExtractFromImageList(int iconIndex, int overlayIndex, int shilSize)
     {
+        IImageList? imageList = null;
+        var shouldRelease = false;
         try
         {
-            if (PInvoke.SHGetImageList<IImageList>(shilSize, out var imageList).Failed || imageList is null)
+            imageList = GetOrAcquireThreadImageList(shilSize, out shouldRelease);
+            if (imageList is null)
+                return null;
+
+            var drawFlags = (uint)IMAGE_LIST_DRAW_STYLE.ILD_TRANSPARENT;
+            if (overlayIndex is >= 1 and <= 15)
+                drawFlags |= (uint)overlayIndex << 8;
+
+            HICON hIcon = default;
+            imageList.GetIcon(iconIndex, drawFlags, &hIcon);
+            if (hIcon == HICON.Null)
                 return null;
 
             try
             {
-                var drawFlags = (uint)IMAGE_LIST_DRAW_STYLE.ILD_TRANSPARENT;
-                if (overlayIndex is >= 1 and <= 15)
-                    drawFlags |= (uint)overlayIndex << 8;
-
-                HICON hIcon = default;
-                imageList.GetIcon(iconIndex, drawFlags, &hIcon);
-                if (hIcon == HICON.Null)
-                    return null;
-
-                try
-                {
-                    return CreateFrozenBitmap(hIcon);
-                }
-                finally
-                {
-                    PInvoke.DestroyIcon(hIcon);
-                }
+                return CreateFrozenBitmap(hIcon);
             }
             finally
             {
-                Marshal.ReleaseComObject(imageList);
+                PInvoke.DestroyIcon(hIcon);
             }
         }
         catch (Exception ex)
         {
+            if (!shouldRelease)
+            {
+                if (shilSize == (int)PInvoke.SHIL_JUMBO)
+                    t_jumboImageList = null;
+                else if (shilSize == (int)PInvoke.SHIL_EXTRALARGE)
+                    t_extraLargeImageList = null;
+            }
             LogMessages.LogImageListIconFailed(_logger, ex, iconIndex, shilSize);
             return null;
+        }
+        finally
+        {
+            if (shouldRelease && imageList is not null)
+                Marshal.ReleaseComObject(imageList);
         }
     }
 

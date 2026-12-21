@@ -224,10 +224,10 @@ public static class UpdateApplierService
                 copiedCount++;
             }
 
-            // 3. When transitioning from a self-contained install to a framework-dependent full package,
-            //    remove leftover self-contained runtime files (hostfxr.dll, coreclr.dll, etc.) so apphost
-            //    resolves the shared .NET Desktop Runtime instead of failing on stale local hostfxr.dll.
-            if (shouldPruneSelfContainedRuntime)
+            // 3. When applying a full package, remove obsolete files so old runtime/bundled/satellite artifacts do not linger.
+            //    - Self-contained -> framework-dependent: prune all files absent from the new package (except companion files).
+            //    - Framework-dependent -> framework-dependent: prune only known obsolete bundled or satellite resource files.
+            if (!isDeltaPatch)
             {
                 var existingTargetFiles = Directory.GetFiles(fullTarget, "*", SearchOption.AllDirectories);
                 foreach (var targetFile in existingTargetFiles)
@@ -236,11 +236,17 @@ public static class UpdateApplierService
                     if (sourceRelPaths.Contains(relPath) || IsPreservedCompanionFile(relPath))
                         continue;
 
+                    if (!shouldPruneSelfContainedRuntime && !IsObsoleteLegacyArtifact(relPath))
+                        continue;
+
                     BackupFileOnce(targetFile, relPath, backupDir, backedUpSet, backedUpRelativePaths, maxCopyAttempts, retryDelayMs);
                     DeleteWithRetry(targetFile, maxCopyAttempts, retryDelayMs);
                     deletedCount++;
                 }
+            }
 
+            if (deletedCount > 0)
+            {
                 TryRemoveEmptySubdirectories(fullTarget);
             }
 
@@ -505,6 +511,21 @@ public static class UpdateApplierService
 
     private static bool IsPreservedCompanionFile(string relativePath)
         => string.Equals(relativePath, "FishZetaLauncher.exe", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsObsoleteLegacyArtifact(string relativePath)
+    {
+        if (string.Equals(relativePath, "FishZeta.dll", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(relativePath, "FishZeta.runtimeconfig.json", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(relativePath, "FishZeta.deps.json", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var parts = relativePath.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 2
+            && (string.Equals(parts[1], "System.CommandLine.resources.dll", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(parts[1], "FishZeta.resources.dll", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static void TryRemoveEmptySubdirectories(string rootDir)
     {

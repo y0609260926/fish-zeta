@@ -93,40 +93,6 @@ public sealed class AuditFixesAndFeaturesTests
     }
 
     [Fact]
-    public void NativeDesktopIconController_TemporarilyUnhideAndReapplyForExternalDrag()
-    {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"fishzeta_drag_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        try
-        {
-            var file = Path.Combine(tempDir, "item.txt");
-            File.WriteAllText(file, "x");
-            var key = DesktopCanvasService.NormalizeKey(file);
-
-            var cfg = new AppConfig();
-            cfg.NativeHiddenAttributes[key] = (int)FileAttributes.Archive;
-            File.SetAttributes(file, FileAttributes.Archive | FileAttributes.Hidden | FileAttributes.System);
-
-            var controller = new NativeDesktopIconController(positionProvider: null);
-            var entries = controller.TemporarilyUnhideForExternalDrag(cfg, [file]);
-            Assert.Single(entries);
-            Assert.Equal(0, (int)(File.GetAttributes(file) & (FileAttributes.Hidden | FileAttributes.System)));
-
-            controller.ReapplyHiddenAfterExternalDrag(cfg, entries);
-            Assert.Equal(0, (int)(File.GetAttributes(file) & (FileAttributes.Hidden | FileAttributes.System)));
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir))
-            {
-                foreach (var f in Directory.GetFiles(tempDir))
-                    File.SetAttributes(f, FileAttributes.Normal);
-                Directory.Delete(tempDir, recursive: true);
-            }
-        }
-    }
-
-    [Fact]
     public void VirtualizingWrapPanel_MoveItem_PreservesContainerAlignment()
     {
         Exception? threadEx = null;

@@ -14,8 +14,10 @@
     <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
     <AssemblyName>FishZeta</AssemblyName>
     <RootNamespace>FishZeta</RootNamespace>
-    <Version>1.3.11</Version>
-    <AppBuildVersion>26A169</AppBuildVersion>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <UICulture>zh-Hans</UICulture>
+    <Version>1.3.12</Version>
+    <AppBuildVersion>26A170</AppBuildVersion>
     <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -25,6 +27,20 @@
   <ItemGroup>
     <AssemblyMetadata Include="AppDisplayVersion" Value="$(Version)" />
     <AssemblyMetadata Include="AppBuildVersion" Value="$(AppBuildVersion)" />
+    <AssemblyAttribute Include="System.Resources.NeutralResourcesLanguageAttribute">
+      <_Parameter1>zh-Hans</_Parameter1>
+      <_Parameter2>System.Resources.UltimateResourceFallbackLocation.Satellite</_Parameter2>
+      <_Parameter2_IsLiteral>true</_Parameter2_IsLiteral>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Update="Resources\Strings.resx">
+      <WithCulture>true</WithCulture>
+      <Culture>zh-Hans</Culture>
+      <ManifestResourceName>FishZeta.Resources.Strings.zh-Hans</ManifestResourceName>
+      <LogicalName>FishZeta.Resources.Strings.zh-Hans.resources</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>
@@ -35,7 +51,9 @@
     <Content Include="..\FishZeta.Concertante\bin\$(Configuration)\x64\FishZeta.Concertante.dll"
              Condition="Exists('..\FishZeta.Concertante\bin\$(Configuration)\x64\FishZeta.Concertante.dll')"
              Link="FishZeta.Concertante.dll"
-             CopyToOutputDirectory="PreserveNewest" />
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <ItemGroup>
@@ -80,6 +98,21 @@
       <Compile Include="$(IntermediateOutputPath)Strings.Designer.cs" />
       <FileWrites Include="$(IntermediateOutputPath)Strings.Designer.cs" />
       <FileWrites Include="$(IntermediateOutputPath)FishZeta.Resources.Strings.gen.resources" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ExcludeDependenciesFromSingleFile"
+          AfterTargets="_HandleFileConflictsForPublish"
+          BeforeTargets="_ComputeFilesToBundle"
+          Condition="'$(PublishSingleFile)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)"
+                             Condition="'%(ResolvedFileToPublish.RelativePath)' != '$(AssemblyName).exe'
+                                        and '%(ResolvedFileToPublish.RelativePath)' != '$(AssemblyName).dll'
+                                        and '%(ResolvedFileToPublish.RelativePath)' != '$(AssemblyName).runtimeconfig.json'
+                                        and '%(ResolvedFileToPublish.RelativePath)' != '$(AssemblyName).deps.json'">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
     </ItemGroup>
   </Target>
 

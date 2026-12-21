@@ -183,6 +183,7 @@ $publishArgs = @(
     "--self-contained", $selfContainedFlag,
     "-p:Version=$cleanVersion",
     "-p:AppBuildVersion=$cleanBuildVersion",
+    "-p:PublishSingleFile=true",
     "-p:DebugType=None",
     "-p:DebugSymbols=false",
     "-o", $publishDir
@@ -199,6 +200,12 @@ if ($LASTEXITCODE -ne 0) {
 $publishedConcertanteDll = Join-Path $publishDir "FishZeta.Concertante.dll"
 if (-not (Test-Path -LiteralPath $publishedConcertanteDll)) {
     throw "Expected native desktop filter DLL missing from publish output: FishZeta.Concertante.dll"
+}
+
+foreach ($forbiddenFile in @("FishZeta.dll", "FishZeta.runtimeconfig.json", "FishZeta.deps.json")) {
+    if (Test-Path -LiteralPath (Join-Path $publishDir $forbiddenFile)) {
+        throw "Unexpected loose file in single-file publish output: $forbiddenFile"
+    }
 }
 
 if (Test-Path $zipPath) {

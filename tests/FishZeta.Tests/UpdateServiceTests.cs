@@ -1040,6 +1040,101 @@ public sealed class UpdateServiceTests
         return ms.ToArray();
     }
 
+    [Fact]
+    public void UpdateApplierService_FullUpdateToSelectiveSingleFile_PrunesObsoleteBundledAndSatelliteFilesOnly()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var sourceDir = Path.Combine(tempRoot, "staged-full");
+            var targetDir = Path.Combine(tempRoot, "app");
+            var backupRoot = Path.Combine(tempRoot, "backups");
+            Directory.CreateDirectory(Path.Combine(sourceDir, "zh-Hans"));
+            Directory.CreateDirectory(Path.Combine(sourceDir, "en"));
+            Directory.CreateDirectory(Path.Combine(targetDir, "ja"));
+            Directory.CreateDirectory(Path.Combine(targetDir, "zh-Hans"));
+            Directory.CreateDirectory(Path.Combine(targetDir, "en"));
+
+            // Existing multi-file framework-dependent install + user file + launcher
+            File.WriteAllText(Path.Combine(targetDir, "FishZeta.exe"), "old-exe");
+            File.WriteAllText(Path.Combine(targetDir, "FishZeta.dll"), "old-dll");
+            File.WriteAllText(Path.Combine(targetDir, "FishZeta.runtimeconfig.json"), "{}");
+            File.WriteAllText(Path.Combine(targetDir, "FishZeta.deps.json"), "{}");
+            File.WriteAllText(Path.Combine(targetDir, "ja", "System.CommandLine.resources.dll"), "old-ja");
+            File.WriteAllText(Path.Combine(targetDir, "zh-Hans", "FishZeta.resources.dll"), "old-zh");
+            File.WriteAllText(Path.Combine(targetDir, "en", "FishZeta.resources.dll"), "old-en");
+            File.WriteAllText(Path.Combine(targetDir, "FishZetaLauncher.exe"), "keep-launcher");
+            File.WriteAllText(Path.Combine(targetDir, "user-note.txt"), "keep-user-file");
+
+            // New selective single-file framework-dependent package
+            File.WriteAllText(Path.Combine(sourceDir, "FishZeta.exe"), "new-bundled-exe");
+            File.WriteAllText(Path.Combine(sourceDir, "zh-Hans", "FishZeta.resources.dll"), "new-zh");
+            File.WriteAllText(Path.Combine(sourceDir, "en", "FishZeta.resources.dll"), "new-en");
+
+            var result = UpdateApplierService.Run(
+                parentPid: 0,
+                sourceDir: sourceDir,
+                targetDir: targetDir,
+                relaunchApp: false,
+                backupRootDir: backupRoot,
+                isDeltaPatch: false);
+
+            Assert.True(result.Success);
+            Assert.Equal(3, result.FilesCopied);
+            Assert.Equal(4, result.FilesDeleted);
+            Assert.Equal("new-bundled-exe", File.ReadAllText(Path.Combine(targetDir, "FishZeta.exe")));
+            Assert.False(File.Exists(Path.Combine(targetDir, "FishZeta.dll")));
+            Assert.False(File.Exists(Path.Combine(targetDir, "FishZeta.runtimeconfig.json")));
+            Assert.False(File.Exists(Path.Combine(targetDir, "FishZeta.deps.json")));
+            Assert.False(Directory.Exists(Path.Combine(targetDir, "ja")));
+            Assert.Equal("new-zh", File.ReadAllText(Path.Combine(targetDir, "zh-Hans", "FishZeta.resources.dll")));
+            Assert.Equal("new-en", File.ReadAllText(Path.Combine(targetDir, "en", "FishZeta.resources.dll")));
+            Assert.Equal("keep-launcher", File.ReadAllText(Path.Combine(targetDir, "FishZetaLauncher.exe")));
+            Assert.Equal("keep-user-file", File.ReadAllText(Path.Combine(targetDir, "user-note.txt")));
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+        }
+    }
+
+    [Fact]
+    public void UpdateApplierService_DeltaDelete_RemovesEmptySubdirectories()
+    {
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var patchDir = Path.Combine(tempRoot, "patch");
+            var targetDir = Path.Combine(tempRoot, "app");
+            var backupRoot = Path.Combine(tempRoot, "backups");
+            var deleteListPath = Path.Combine(tempRoot, "delete.txt");
+            Directory.CreateDirectory(patchDir);
+            Directory.CreateDirectory(Path.Combine(targetDir, "cs"));
+
+            File.WriteAllText(Path.Combine(targetDir, "FishZeta.exe"), "old-exe");
+            File.WriteAllText(Path.Combine(targetDir, "cs", "System.CommandLine.resources.dll"), "old-cs");
+            File.WriteAllText(Path.Combine(patchDir, "FishZeta.exe"), "new-exe");
+            File.WriteAllText(deleteListPath, "cs/System.CommandLine.resources.dll");
+
+            var result = UpdateApplierService.Run(
+                parentPid: 0,
+                sourceDir: patchDir,
+                targetDir: targetDir,
+                relaunchApp: false,
+                backupRootDir: backupRoot,
+                isDeltaPatch: true,
+                deleteListPath: deleteListPath);
+
+            Assert.True(result.Success);
+            Assert.Equal(1, result.FilesDeleted);
+            Assert.False(Directory.Exists(Path.Combine(targetDir, "cs")));
+        }
+        finally
+        {
+            TryDeleteDirectory(tempRoot);
+        }
+    }
+
     private static string CreateTempDirectory()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"FishZeta_UpdateTests_{Guid.NewGuid():N}");

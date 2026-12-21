@@ -32,8 +32,6 @@ public sealed class FenceManager :
     IRecipient<GetVirtualFencesRequestMessage>,
     IRecipient<GetSiblingBoundsRequestMessage>,
     IRecipient<GetSnapSettingsRequestMessage>,
-    IRecipient<PrepareExternalDragRequestMessage>,
-    IRecipient<FinishExternalDragMessage>,
     IRecipient<PortalPathNavigatedMessage>,
     IRecipient<LocateItemInFenceMessage>,
     IRecipient<MergeFenceAsTabMessage>,
@@ -79,6 +77,8 @@ public sealed class FenceManager :
     private AboutWindow? _aboutWindow;
     private QuickSearchWindow? _quickSearchWindow;
     private QuickPreviewWindow? _quickPreviewWindow;
+    private DesktopSelectionOverlayWindow? _rightDragOverlay;
+    private DesktopDropRepositionRequest? _pendingDropReposition;
     private bool _fencesVisible = true;
     private bool _hiddenByAppFocus;
     private bool _isPeekModeActive;
@@ -90,7 +90,6 @@ public sealed class FenceManager :
     private string _currentTopologySignature = "default";
     private string? _lastFrozenSnapshotHash;
     private DesktopLayoutSnapshotPackage? _lastFrozenSnapshot;
-    private bool _publicOrganizeSkipNotified;
     private volatile bool _startupGatePassed;
     private volatile bool _isSessionEnding;
     private volatile bool _disposed;
@@ -186,7 +185,8 @@ public sealed class FenceManager :
 
     public void Receive(ConfigSaveRequestedMessage message) => ScheduleSave();
     public void Receive(MoveItemsToFenceMessage message) => MoveItemsToFence(message.TargetFenceId, message.Paths);
-    public void Receive(RemoveItemsFromFenceMessage message) => RemoveItemsFromFence(message.SourceFenceId, message.Paths);
+    public void Receive(RemoveItemsFromFenceMessage message)
+        => RemoveItemsFromFence(message.SourceFenceId, message.Paths, message.DropScreenX, message.DropScreenY);
 
     public void Receive(FenceMembershipChangedMessage message)
     {
@@ -209,8 +209,14 @@ public sealed class FenceManager :
                 w.ViewModel.InvalidateItemIcons();
             }
 
-            RunExplorerRestartGateAndSyncAsync(_startupGateCts.Token)
-                .SafeFireAndForget(_logger, "ExplorerRestartGate");
+            // Re-attach Concertante immediately if Explorer's desktop SysListView32 is already recreated;
+            // fall back to gated retry only if still unavailable or legacy hidden attributes remain.
+            SyncNativeIconsAndSave(DesktopShutdownReason.ExplorerRestart);
+            if (!_shellHookClient.IsAttached || Config.NativeHiddenAttributes.Count > 0)
+            {
+                RunExplorerRestartGateAndSyncAsync(_startupGateCts.Token)
+                    .SafeFireAndForget(_logger, "ExplorerRestartGate");
+            }
         });
     }
 
@@ -264,10 +270,6 @@ public sealed class FenceManager :
     public void Receive(GetVirtualFencesRequestMessage message) => message.Reply(GetVirtualFenceSummaries());
     public void Receive(GetSiblingBoundsRequestMessage message) => message.Reply(GetSiblingBounds(message.ExcludeId));
     public void Receive(GetSnapSettingsRequestMessage message) => message.Reply((Config.GridSnapSize, Config.EdgeSnapDistance));
-    public void Receive(PrepareExternalDragRequestMessage message)
-        => message.Reply(_nativeIconController.TemporarilyUnhideForExternalDrag(Config, message.Paths));
-    public void Receive(FinishExternalDragMessage message)
-        => _nativeIconController.ReapplyHiddenAfterExternalDrag(Config, message.Entries);
 
     public void Receive(PortalPathNavigatedMessage message)
     {
@@ -448,14 +450,23 @@ public sealed class FenceManager :
 
         ClampAllFencesToVisibleMonitors();
         EnsureNativeDesktopVisible();
+
+        // Initialize Concertante callback sink and attach immediately so fenced icons never flash on startup.
+        _shellHookClient.EnsureCallbackSink();
+        _shellHookClient.DesktopDoubleClicked += OnNativeDesktopDoubleClicked;
+        _shellHookClient.RightDragUpdated += OnNativeRightDragUpdated;
+        _shellHookClient.RightDragCompleted += OnNativeRightDragCompleted;
+        _shellHookClient.RightDragCancelled += OnNativeRightDragCancelled;
+        SyncNativeIconsAndSave();
+
         _isStartupRevealPending = true;
         _startupCloakedWindows = [];
         _startupLoadTasks = [];
         RebuildAllFenceWindows();
 
-        _doubleClickHook.Enabled = Config.DoubleClickDesktopToHide;
         _doubleClickHook.ShouldSuppress = () => Config.PauseInFullScreen && FullScreenMonitorHelper.IsFullScreenAppRunning();
         _doubleClickHook.DesktopDoubleClicked += OnDesktopDoubleClicked;
+        SyncDoubleClickFallbackHook();
         _doubleClickHook.Start();
 
         _ = _dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
@@ -645,6 +656,24 @@ public sealed class FenceManager :
     private async Task RunStartupGateAndSyncAsync(CancellationToken cancellationToken)
     {
         var savedSnapshot = _snapshotService.LoadSessionSnapshot(out var hashValid);
+        var needsStartupGate = savedSnapshot?.PendingRestoreAfterShutdown == true
+                               || Config.NativeHiddenAttributes.Count > 0
+                               || Config.AutoOrganizeEnabled
+                               || !_shellHookClient.IsAttached;
+
+        if (!needsStartupGate)
+        {
+            await _dispatcher.InvokeAsync(() =>
+            {
+                if (_disposed || _isSessionEnding)
+                    return;
+
+                _startupGatePassed = true;
+                SyncNativeIconsAndSave();
+            }, DispatcherPriority.Normal, cancellationToken);
+            return;
+        }
+
         var gate = new DesktopStartupGate(
             captureShellSnapshot: () => _nativeIconController.CaptureDesktopSnapshot(),
             getCurrentTopology: MonitorHelper.GetDisplayTopologySnapshot,
@@ -765,9 +794,8 @@ public sealed class FenceManager :
 
                         if (visibleTargets.Count > 0)
                         {
-                            var provider = new ShellDesktopPositionService();
-                            provider.ApplyPositions(visibleTargets);
-                            var afterApply = provider.CaptureDesktopSnapshot();
+                            _nativeIconController.ApplyPositions(visibleTargets);
+                            var afterApply = _nativeIconController.CaptureDesktopSnapshot();
                             var (postMismatch, postSamples) = DesktopLifecycleTelemetry.ComputeMismatchSummary(
                                 visibleTargets.Keys,
                                 gateResult.LiveSnapshot.Positions,
@@ -934,6 +962,109 @@ public sealed class FenceManager :
             if (!_disposed)
                 ToggleFencesVisibility();
         });
+
+    private void OnNativeDesktopDoubleClicked(int screenX, int screenY)
+    {
+        if (_disposed || !Config.DoubleClickDesktopToHide)
+            return;
+        if (Config.PauseInFullScreen && FullScreenMonitorHelper.IsFullScreenAppRunning())
+            return;
+        ToggleFencesVisibility();
+    }
+
+    private void OnNativeRightDragUpdated(DesktopScreenRect screenRect)
+    {
+        if (_disposed || Config.IsLocked)
+            return;
+
+        _rightDragOverlay ??= new DesktopSelectionOverlayWindow();
+        _rightDragOverlay.UpdateSelectionRect(screenRect);
+    }
+
+    private void OnNativeRightDragCancelled()
+    {
+        _rightDragOverlay?.HideOverlay();
+    }
+
+    private void OnNativeRightDragCompleted(DesktopScreenRect screenRect, IReadOnlyList<string> capturedPaths)
+    {
+        _rightDragOverlay?.HideOverlay();
+        if (_disposed || Config.IsLocked)
+            return;
+
+        if (screenRect.Width < 48 && screenRect.Height < 48 && capturedPaths.Count == 0)
+            return;
+
+        var (scaleX, scaleY) = MonitorHelper.GetPrimaryMonitorDpiScale();
+        var dipX = screenRect.Left / scaleX;
+        var dipY = screenRect.Top / scaleY;
+        var dipW = Math.Max(FenceViewModel.MinWidth, Math.Max(240.0, screenRect.Width / scaleX));
+        var dipH = Math.Max(FenceViewModel.MinExpandedHeight, Math.Max(180.0, screenRect.Height / scaleY));
+
+        var workAreas = MonitorHelper.GetAllMonitorWorkAreasInDips();
+        var clamped = workAreas.Count > 0
+            ? SnapLayoutEngine.ClampToVisibleBounds(new RectBox(dipX, dipY, dipW, dipH), workAreas)
+            : new RectBox(dipX, dipY, dipW, dipH);
+
+        CreateVirtualFenceFromRect(clamped, capturedPaths);
+    }
+
+    private FenceWindow CreateVirtualFenceFromRect(RectBox rect, IReadOnlyList<string> capturedPaths)
+    {
+        _undoService.PushUndoPoint(Config, "RightDragCreateFence");
+
+        var existingFenced = DesktopCanvasService.CollectFencedPaths(Config);
+        var items = new List<FenceItemModel>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in capturedPaths)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                continue;
+            if (!SystemShellIcons.IsShellVirtualPath(raw) && AutoRuleEngine.ShouldIgnore(raw))
+                continue;
+            var key = DesktopCanvasService.NormalizeKey(raw);
+            if (string.IsNullOrEmpty(key) || existingFenced.Contains(key) || !seen.Add(key))
+                continue;
+
+            items.Add(new FenceItemModel { Path = raw });
+        }
+
+        var (bg, header, text, border) = ThemeService.GetDefaultFenceAppearance();
+        var model = new FenceModel
+        {
+            Title = string.Format(Strings.Fence_DefaultNewTitleFormat, _windows.Count + 1),
+            Kind = FenceKind.Virtual,
+            PageIndex = Config.ActivePageIndex,
+            X = rect.X,
+            Y = rect.Y,
+            Width = rect.Width,
+            Height = rect.Height,
+            ExpandedHeight = rect.Height,
+            BackgroundHex = bg,
+            HeaderHex = header,
+            TextHex = text,
+            BorderHex = border,
+            Items = items
+        };
+
+        Config.Fences.Add(model);
+        var window = CreateAndShowWindow(model);
+        if (!_fencesVisible)
+            SetFencesVisibility(true);
+
+        SyncNativeIconsAndSave();
+        ScheduleSave();
+        StateUpdated?.Invoke();
+        window.BeginRename();
+        return window;
+    }
+
+    private void SyncDoubleClickFallbackHook()
+    {
+        // When Concertante is attached, Explorer's SysListView32 delivers WM_LBUTTONDBLCLK directly
+        // without a system-wide WH_MOUSE_LL hook or cross-process VirtualAllocEx hit-testing.
+        _doubleClickHook.Enabled = Config.DoubleClickDesktopToHide && !_shellHookClient.IsAttached;
+    }
 
     private void OnHotkeyPressed(HotkeyAction action)
     {
@@ -1207,10 +1338,17 @@ public sealed class FenceManager :
             ScheduleSave();
         }
 
-        if (Config.HideFencedNativeIcons)
-            _shellHookClient.SyncHiddenDesktopItems(DesktopCanvasService.CollectFencedPaths(Config), enabled: true);
-        else
-            _shellHookClient.DisableOrDetach();
+        var reposition = _pendingDropReposition;
+        _pendingDropReposition = null;
+
+        _shellHookClient.SyncDesktopState(
+            fencedPaths: Config.HideFencedNativeIcons ? DesktopCanvasService.CollectFencedPaths(Config) : [],
+            hideFencedIcons: Config.HideFencedNativeIcons,
+            notifyDoubleClick: Config.DoubleClickDesktopToHide,
+            enableRightDragCreateFence: !Config.IsLocked,
+            reposition: reposition);
+
+        SyncDoubleClickFallbackHook();
     }
 
     public void SyncNativeIconsNow()
@@ -1547,7 +1685,7 @@ public sealed class FenceManager :
         _fencesVisible = visible;
         ApplyPageAndVisibilityToWindows();
 
-        if (!visible && _iconService.GetStatistics().EntryCount > 256)
+        if (!visible && _iconService.MemoryCacheEntryCount > 256)
             _iconService.CompactCache(0.5);
 
         StateUpdated?.Invoke();
@@ -1578,6 +1716,7 @@ public sealed class FenceManager :
         foreach (var win in _windows)
             win.ViewModel.IsLocked = Config.IsLocked;
 
+        SyncNativeIconsAndSave();
         ScheduleSave();
         StateUpdated?.Invoke();
     }
@@ -1603,23 +1742,7 @@ public sealed class FenceManager :
         using var scope = _logger.BeginScope("OrganizeDesktop");
         var sw = Stopwatch.StartNew();
 
-        var includePublicForOrganize = NativeDesktopIconController.ShouldIncludePublicDesktopForOrganize(
-            Config.IncludePublicDesktop);
-        var entries = AutoRuleEngine.ScanDesktopEntries(includePublicForOrganize, Config.NativeHiddenAttributes);
-        if (Config.IncludePublicDesktop && !includePublicForOrganize && !_publicOrganizeSkipNotified)
-        {
-            var allEntries = AutoRuleEngine.ScanDesktopEntries(includePublicDesktop: true, Config.NativeHiddenAttributes);
-            if (allEntries.Count > entries.Count)
-            {
-                _publicOrganizeSkipNotified = true;
-                _messenger.Send(new TrayNotificationMessage(
-                    Strings.Notify_PermissionTitle,
-                    Strings.Notify_PermissionPublicDesktop,
-                    IsWarning: true,
-                    ActionId: "restart_admin",
-                    ActionLabel: Strings.Notify_PermissionRestartAdminAction));
-            }
-        }
+        var entries = AutoRuleEngine.ScanDesktopEntries(Config.IncludePublicDesktop, Config.NativeHiddenAttributes);
         if (entries.Count == 0)
             return 0;
 
@@ -1792,7 +1915,6 @@ public sealed class FenceManager :
         var dialog = _windowFactory.CreateRulesWindow(Config, rules => OrganizeDesktopNow(rules));
         if (dialog.ShowDialog() == true)
         {
-            _doubleClickHook.Enabled = Config.DoubleClickDesktopToHide;
             _iconService.PauseInFullScreen = Config.PauseInFullScreen;
             _iconService.EnableDiskThumbnailCache = Config.EnableDiskThumbnailCache;
             _hotkeyService.ReloadBindings(Config);
@@ -1862,7 +1984,6 @@ public sealed class FenceManager :
 
         Config = ConfigService.Normalize(restored, clearRuntimeHiddenState: true);
         ClampAllFencesToVisibleMonitors();
-        _doubleClickHook.Enabled = Config.DoubleClickDesktopToHide;
         _iconService.PauseInFullScreen = Config.PauseInFullScreen;
         _iconService.EnableDiskThumbnailCache = Config.EnableDiskThumbnailCache;
         _fileLoggerProvider?.SetMinimumLevel(Config.VerboseLoggingEnabled ? LogLevel.Debug : LogLevel.Information);
@@ -1893,7 +2014,7 @@ public sealed class FenceManager :
         target.ViewModel.AddPathsAsync(paths).SafeFireAndForget(_logger, "MoveItemsToFence");
     }
 
-    private void RemoveItemsFromFence(string sourceFenceId, IReadOnlyList<string> paths)
+    private void RemoveItemsFromFence(string sourceFenceId, IReadOnlyList<string> paths, int? dropScreenX = null, int? dropScreenY = null)
     {
         var src = _windows.FirstOrDefault(w => w.ViewModel.Id.Equals(sourceFenceId, StringComparison.OrdinalIgnoreCase));
         if (src is null || src.ViewModel.Kind != FenceKind.Virtual)
@@ -1904,7 +2025,22 @@ public sealed class FenceManager :
             .Where(i => keySet.Contains(DesktopCanvasService.NormalizeKey(i.FullPath)))
             .ToList();
 
-        src.ViewModel.RemoveItems(matches, sendToRecycleBin: false);
+        if (dropScreenX is int dx && dropScreenY is int dy && matches.Count > 0)
+        {
+            _pendingDropReposition = new DesktopDropRepositionRequest(
+                dx,
+                dy,
+                matches.Select(m => m.FullPath).ToList());
+        }
+
+        try
+        {
+            src.ViewModel.RemoveItems(matches, sendToRecycleBin: false);
+        }
+        finally
+        {
+            _pendingDropReposition = null;
+        }
     }
 
     private FenceWindow CreateAndShowWindow(FenceModel model)
@@ -2525,6 +2661,13 @@ public sealed class FenceManager :
         _hotkeyService.HotkeyPressed -= OnHotkeyPressed;
         _hotkeyService.RegistrationConflictsDetected -= OnHotkeyConflictsDetected;
         _doubleClickHook.DesktopDoubleClicked -= OnDesktopDoubleClicked;
+        _shellHookClient.DesktopDoubleClicked -= OnNativeDesktopDoubleClicked;
+        _shellHookClient.RightDragUpdated -= OnNativeRightDragUpdated;
+        _shellHookClient.RightDragCompleted -= OnNativeRightDragCompleted;
+        _shellHookClient.RightDragCancelled -= OnNativeRightDragCancelled;
+
+        _rightDragOverlay?.Close();
+        _rightDragOverlay = null;
 
         foreach (var win in _windows.ToList())
             win.Close();

@@ -12,7 +12,7 @@
     <AssemblyName>FishZetaLauncher</AssemblyName>
     <RootNamespace>FishZeta.Bootstrapper</RootNamespace>
     <Version>0.0.3</Version>
-    <AppBuildVersion>1A008</AppBuildVersion>
+    <AppBuildVersion>1A009</AppBuildVersion>
     <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>FishZeta Launcher</Product>

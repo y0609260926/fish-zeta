@@ -14,6 +14,7 @@ public sealed class DiagnosticsExportService
     private readonly FileLoggerProvider _loggerProvider;
     private readonly IShellIconService _iconService;
     private readonly GlobalHotkeyService _hotkeyService;
+    private readonly NativeDesktopShellHookClient? _shellHookClient;
     private readonly ILogger<DiagnosticsExportService> _logger;
 
     public DiagnosticsExportService(
@@ -21,12 +22,14 @@ public sealed class DiagnosticsExportService
         FileLoggerProvider loggerProvider,
         IShellIconService iconService,
         GlobalHotkeyService hotkeyService,
-        ILogger<DiagnosticsExportService>? logger = null)
+        ILogger<DiagnosticsExportService>? logger = null,
+        NativeDesktopShellHookClient? shellHookClient = null)
     {
         _configService = configService;
         _loggerProvider = loggerProvider;
         _iconService = iconService;
         _hotkeyService = hotkeyService;
+        _shellHookClient = shellHookClient;
         _logger = logger ?? NullLogger<DiagnosticsExportService>.Instance;
     }
 
@@ -56,7 +59,10 @@ public sealed class DiagnosticsExportService
             DiskThumbCount = stats.DiskThumbCount,
             DiskThumbBytes = stats.DiskThumbBytes,
             MonitorWorkAreas = workAreas,
-            ActiveHotkeys = hotkeys
+            ActiveHotkeys = hotkeys,
+            ConcertanteDllAvailable = _shellHookClient?.IsHookDllAvailable ?? false,
+            ConcertanteAttached = _shellHookClient?.IsAttached ?? false,
+            ConcertanteProtocolVersion = NativeDesktopShellHookClient.ProtocolVersion
         };
     }
 
