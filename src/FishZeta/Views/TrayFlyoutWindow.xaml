@@ -811,18 +811,17 @@
                                 <Grid Grid.Row="0">
                                     <Border Width="22"
                                             Height="22"
-                                            CornerRadius="5"
-                                            Background="{DynamicResource AccentSubtleFillBrush}"
-                                            BorderBrush="{DynamicResource AccentSubtleBorderBrush}"
-                                            BorderThickness="1"
+                                            CornerRadius="11"
+                                            Background="{DynamicResource AccentBrush}"
+                                            BorderThickness="0"
                                             HorizontalAlignment="Left"
                                             VerticalAlignment="Top"
                                             Margin="-1,-1,0,0">
                                         <Path Data="{StaticResource IconGridSolid}"
-                                              Width="11.5"
-                                              Height="11.5"
+                                              Width="11"
+                                              Height="11"
                                               Stretch="Uniform"
-                                              Fill="{DynamicResource AccentTextBrush}"
+                                              Fill="{DynamicResource AccentOnColorTextBrush}"
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center" />
                                     </Border>
@@ -858,16 +857,15 @@
                             <StackPanel HorizontalAlignment="Center">
                                 <Border Width="28"
                                         Height="28"
-                                        CornerRadius="7"
-                                        Background="{DynamicResource AccentSubtleFillBrush}"
-                                        BorderBrush="{DynamicResource AccentSubtleBorderBrush}"
-                                        BorderThickness="1"
+                                        CornerRadius="14"
+                                        Background="{DynamicResource AccentBrush}"
+                                        BorderThickness="0"
                                         HorizontalAlignment="Center">
                                     <Path Data="{StaticResource IconAddCircleSolid}"
                                           Width="14"
                                           Height="14"
                                           Stretch="Uniform"
-                                          Fill="{DynamicResource AccentTextBrush}"
+                                          Fill="{DynamicResource AccentOnColorTextBrush}"
                                           HorizontalAlignment="Center"
                                           VerticalAlignment="Center" />
                                 </Border>
@@ -885,16 +883,15 @@
                             <StackPanel HorizontalAlignment="Center">
                                 <Border Width="28"
                                         Height="28"
-                                        CornerRadius="7"
-                                        Background="{DynamicResource IconWellFillBrush}"
-                                        BorderBrush="{DynamicResource IconWellBorderBrush}"
-                                        BorderThickness="1"
+                                        CornerRadius="14"
+                                        Background="{DynamicResource SolidCircleNeutralFillBrush}"
+                                        BorderThickness="0"
                                         HorizontalAlignment="Center">
                                     <Path Data="{StaticResource IconFolderSolid}"
                                           Width="14"
                                           Height="14"
                                           Stretch="Uniform"
-                                          Fill="{DynamicResource TextSecondaryBrush}"
+                                          Fill="{DynamicResource TextPrimaryBrush}"
                                           HorizontalAlignment="Center"
                                           VerticalAlignment="Center" />
                                 </Border>
@@ -912,16 +909,15 @@
                             <StackPanel HorizontalAlignment="Center">
                                 <Border Width="28"
                                         Height="28"
-                                        CornerRadius="7"
-                                        Background="{DynamicResource IconWellFillBrush}"
-                                        BorderBrush="{DynamicResource IconWellBorderBrush}"
-                                        BorderThickness="1"
+                                        CornerRadius="14"
+                                        Background="{DynamicResource SolidCircleNeutralFillBrush}"
+                                        BorderThickness="0"
                                         HorizontalAlignment="Center">
                                     <Path Data="{StaticResource IconFilterSolid}"
                                           Width="13"
                                           Height="13"
                                           Stretch="Uniform"
-                                          Fill="{DynamicResource TextSecondaryBrush}"
+                                          Fill="{DynamicResource TextPrimaryBrush}"
                                           HorizontalAlignment="Center"
                                           VerticalAlignment="Center" />
                                 </Border>

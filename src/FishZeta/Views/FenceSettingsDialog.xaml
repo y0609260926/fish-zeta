@@ -77,18 +77,17 @@
         <!-- Custom Seamless Title Bar -->
         <Grid Grid.Row="0">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,54,0">
-                <Border Width="16"
-                        Height="16"
-                        CornerRadius="4"
-                        Background="{DynamicResource AccentSubtleFillBrush}"
-                        BorderBrush="{DynamicResource AccentSubtleBorderBrush}"
-                        BorderThickness="1"
+                <Border Width="18"
+                        Height="18"
+                        CornerRadius="9"
+                        Background="{DynamicResource AccentBrush}"
+                        BorderThickness="0"
                         Margin="0,0,8,0"
                         VerticalAlignment="Center">
                     <TextBlock FontFamily="{StaticResource FluentIconFont}"
                                Text="&#xE790;"
-                               FontSize="9"
-                               Foreground="{DynamicResource AccentTextBrush}"
+                               FontSize="9.5"
+                               Foreground="{DynamicResource AccentOnColorTextBrush}"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center" />
                 </Border>
@@ -271,8 +270,8 @@
                 <Border Style="{StaticResource FluentCardStyle}" Margin="0,0,0,10">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource AccentSubtleFillBrush}" BorderBrush="{DynamicResource AccentSubtleBorderBrush}" BorderThickness="1" Margin="0,0,8,0" VerticalAlignment="Center">
-                                <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE8AC;" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Width="24" Height="24" CornerRadius="12" Background="{DynamicResource AccentBrush}" BorderThickness="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE8AC;" FontSize="11.5" Foreground="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <TextBlock Text="{x:Static res:Strings.FenceSettings_SectionBasic}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>
@@ -354,8 +353,8 @@
                 <Border Style="{StaticResource FluentCardStyle}" Margin="0,0,0,10">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource AccentSubtleFillBrush}" BorderBrush="{DynamicResource AccentSubtleBorderBrush}" BorderThickness="1" Margin="0,0,8,0" VerticalAlignment="Center">
-                                <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE7F4;" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Width="24" Height="24" CornerRadius="12" Background="{DynamicResource AccentBrush}" BorderThickness="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE7F4;" FontSize="11.5" Foreground="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <TextBlock Text="{x:Static res:Strings.FenceSettings_SectionDisplay}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>
@@ -489,8 +488,8 @@
                 <Border Style="{StaticResource FluentCardStyle}">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource AccentSubtleFillBrush}" BorderBrush="{DynamicResource AccentSubtleBorderBrush}" BorderThickness="1" Margin="0,0,8,0" VerticalAlignment="Center">
-                                <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE790;" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Width="24" Height="24" CornerRadius="12" Background="{DynamicResource AccentBrush}" BorderThickness="0" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE790;" FontSize="11.5" Foreground="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <TextBlock Text="{x:Static res:Strings.FenceSettings_SectionAppearance}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                         </StackPanel>

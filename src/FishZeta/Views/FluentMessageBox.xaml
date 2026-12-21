@@ -17,10 +17,11 @@
         TextOptions.TextRenderingMode="ClearType"
         SourceInitialized="Window_SourceInitialized"
         Loaded="Window_Loaded"
+        Closing="Window_Closing"
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="64"
+        <WindowChrome CaptionHeight="48"
                       CornerRadius="0"
                       GlassFrameThickness="-1"
                       ResizeBorderThickness="0"
@@ -28,100 +29,197 @@
     </WindowChrome.WindowChrome>
 
     <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+        <!-- Unified animated dialog root -->
+        <Grid x:Name="DialogRoot" RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="DialogScale" ScaleX="1" ScaleY="1" />
+                    <TranslateTransform x:Name="DialogTranslate" Y="0" />
+                </TransformGroup>
+            </Grid.RenderTransform>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-        <!-- Layer 0: Top Semantic Accent Stripe -->
-        <Border x:Name="TopAccentBar"
-                Grid.Row="0"
-                Height="3"
-                VerticalAlignment="Top"
-                SnapsToDevicePixels="True" />
+            <!-- Layer 0: Soft Ambient Semantic Glow -->
+            <Rectangle x:Name="AmbientGlow"
+                       Grid.Row="0"
+                       Height="135"
+                       VerticalAlignment="Top"
+                       IsHitTestVisible="False">
+                <Rectangle.OpacityMask>
+                    <RadialGradientBrush Center="0.16,0.12"
+                                         GradientOrigin="0.16,0.12"
+                                         RadiusX="0.72"
+                                         RadiusY="0.95">
+                        <GradientStop Color="#1EFFFFFF" Offset="0.0" />
+                        <GradientStop Color="#08FFFFFF" Offset="0.55" />
+                        <GradientStop Color="#00FFFFFF" Offset="1.0" />
+                    </RadialGradientBrush>
+                </Rectangle.OpacityMask>
+            </Rectangle>
 
-        <!-- Layer 1: Elevated Header Band (Draggable) -->
-        <Border Grid.Row="1"
-                Background="{DynamicResource SurfaceCardSecondaryBrush}"
-                BorderBrush="{DynamicResource DividerStrokeBrush}"
-                BorderThickness="0,0,0,1"
-                SnapsToDevicePixels="True">
-            <Grid>
-                <Button Style="{StaticResource FluentCaptionCloseButtonStyle}"
-                        Content="&#xE8BB;"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Top"
-                        Panel.ZIndex="10"
-                        ToolTip="{x:Static res:Strings.Common_Close}"
-                        Click="CloseButton_Click" />
+            <!-- Close Button (flush top-right) -->
+            <Button Grid.Row="0"
+                    Style="{StaticResource FluentCaptionCloseButtonStyle}"
+                    Width="40"
+                    Height="32"
+                    Content="&#xE8BB;"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Panel.ZIndex="10"
+                    ToolTip="{x:Static res:Strings.Common_Close}"
+                    Click="CloseButton_Click" />
 
-                <Grid Margin="22,16,52,15">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+            <!-- Layer 1: Unified Header + Message Content -->
+            <Grid Grid.Row="0" Margin="22,22,22,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
 
-                    <Border x:Name="IconBadge"
-                            Grid.Column="0"
-                            Width="42"
-                            Height="42"
-                            CornerRadius="10"
-                            BorderThickness="0"
+                <!-- Solid Circular Semantic Icon Badge + Soft Halo -->
+                <Grid x:Name="IconHost"
+                      Grid.Column="0"
+                      VerticalAlignment="Top"
+                      Margin="0,1,15,0">
+                    <Border x:Name="IconHalo"
+                            Width="38"
+                            Height="38"
+                            CornerRadius="19"
+                            Opacity="0.24"
+                            HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            Margin="0,0,14,0"
-                            SnapsToDevicePixels="True">
-                        <TextBlock x:Name="IconGlyph"
-                                   FontFamily="{StaticResource FluentIconFont}"
-                                   FontSize="20"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" />
+                            IsHitTestVisible="False">
+                        <Border.Effect>
+                            <BlurEffect Radius="14" RenderingBias="Performance" />
+                        </Border.Effect>
                     </Border>
+                    <Border x:Name="IconBadge"
+                            Width="36"
+                            Height="36"
+                            CornerRadius="18"
+                            BorderThickness="0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            RenderTransformOrigin="0.5,0.5"
+                            SnapsToDevicePixels="True">
+                        <Border.RenderTransform>
+                            <ScaleTransform x:Name="IconScale" ScaleX="1" ScaleY="1" />
+                        </Border.RenderTransform>
+                        <Viewbox Width="18" Height="18" Stretch="Uniform">
+                            <Grid Width="24" Height="24">
+                                <!-- Info (i) -->
+                                <Grid x:Name="IconVectorInfo" Visibility="Collapsed">
+                                    <Ellipse Width="3.2"
+                                             Height="3.2"
+                                             Fill="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Top"
+                                             Margin="0,4.8,0,0" />
+                                    <Rectangle Width="2.8"
+                                               Height="9.0"
+                                               RadiusX="1.4"
+                                               RadiusY="1.4"
+                                               Fill="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Top"
+                                               Margin="0,10.2,0,0" />
+                                </Grid>
 
+                                <!-- Question (?) -->
+                                <Grid x:Name="IconVectorQuestion" Visibility="Collapsed">
+                                    <Path Data="M8.6,8.7 C8.6,6.5 10.1,5.1 12.1,5.1 C14.2,5.1 15.7,6.4 15.7,8.2 C15.7,9.7 14.7,10.6 13.4,11.4 C12.4,12.0 12.0,12.7 12.0,14.1"
+                                          Stroke="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"
+                                          StrokeThickness="2.6"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round" />
+                                    <Ellipse Width="3.2"
+                                             Height="3.2"
+                                             Fill="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Top"
+                                             Margin="0,16.6,0,0" />
+                                </Grid>
+
+                                <!-- Warning (!) -->
+                                <Grid x:Name="IconVectorWarning" Visibility="Collapsed">
+                                    <Rectangle Width="2.8"
+                                               Height="9.2"
+                                               RadiusX="1.4"
+                                               RadiusY="1.4"
+                                               Fill="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Top"
+                                               Margin="0,4.8,0,0" />
+                                    <Ellipse Width="3.2"
+                                             Height="3.2"
+                                             Fill="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Top"
+                                             Margin="0,16.3,0,0" />
+                                </Grid>
+
+                                <!-- Error (x) -->
+                                <Path x:Name="IconVectorError"
+                                      Visibility="Collapsed"
+                                      Data="M7.2,7.2 L16.8,16.8 M16.8,7.2 L7.2,16.8"
+                                      Stroke="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"
+                                      StrokeThickness="2.7"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" />
+                            </Grid>
+                        </Viewbox>
+                    </Border>
+                </Grid>
+
+                <!-- Title + Message Body -->
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock x:Name="CaptionTextBlock"
-                               Grid.Column="1"
-                               FontSize="18"
+                               FontSize="16"
                                FontWeight="SemiBold"
-                               LineHeight="24"
-                               VerticalAlignment="Center"
+                               LineHeight="22"
+                               Margin="0,0,28,0"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                TextWrapping="Wrap" />
-                </Grid>
-            </Grid>
-        </Border>
 
-        <!-- Layer 2: Primary Message Body (Non-selectable) -->
-        <Grid x:Name="ContentRoot"
-              Grid.Row="2"
-              Margin="22,16,22,20">
-            <ScrollViewer MaxHeight="340"
-                          VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled"
-                          Focusable="False">
-                <ScrollViewer.Resources>
-                    <Style TargetType="ScrollBar" BasedOn="{StaticResource FenceSlimScrollBar}" />
-                </ScrollViewer.Resources>
-                <TextBlock x:Name="MessageTextBlock"
-                           FontSize="13.5"
-                           LineHeight="22"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           TextWrapping="Wrap" />
-            </ScrollViewer>
+                    <ScrollViewer Margin="0,8,0,0"
+                                  MaxHeight="340"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  Focusable="False">
+                        <ScrollViewer.Resources>
+                            <Style TargetType="ScrollBar" BasedOn="{StaticResource FenceSlimScrollBar}" />
+                        </ScrollViewer.Resources>
+                        <TextBlock x:Name="MessageTextBlock"
+                                   FontSize="13"
+                                   LineHeight="21"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" />
+                    </ScrollViewer>
+                </StackPanel>
+            </Grid>
+
+            <!-- Layer 2: Pinned Equal-Width Action Footer -->
+            <Border Grid.Row="1"
+                    Background="{DynamicResource FlyoutFooterBrush}"
+                    BorderBrush="{DynamicResource DividerStrokeBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="20,13">
+                <UniformGrid x:Name="ButtonsGrid" Rows="1" />
+            </Border>
         </Grid>
 
-        <!-- Layer 3: Pinned Equal-Width Action Footer -->
-        <Border Grid.Row="3"
-                Background="{DynamicResource FlyoutFooterBrush}"
-                BorderBrush="{DynamicResource DividerStrokeBrush}"
-                BorderThickness="0,1,0,0"
-                Padding="20,14">
-            <UniformGrid x:Name="ButtonsGrid" Rows="1" />
-        </Border>
+        <!-- Top 1px Specular Highlight -->
+        <Border Height="1"
+                Margin="1,1,1,0"
+                VerticalAlignment="Top"
+                Background="{DynamicResource OuterRimTopHighlightBrush}"
+                IsHitTestVisible="False" />
 
         <!-- 1px Outer Rim (Windows 10 compatibility & crisp Mica edge) -->
-        <Border Grid.RowSpan="4"
-                BorderBrush="{DynamicResource OuterRimBorderBrush}"
+        <Border BorderBrush="{DynamicResource OuterRimBorderBrush}"
                 BorderThickness="1"
                 Background="Transparent"
                 IsHitTestVisible="False"

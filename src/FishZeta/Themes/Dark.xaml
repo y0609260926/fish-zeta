@@ -14,8 +14,7 @@
     <SolidColorBrush x:Key="SurfaceCardSecondaryBrush" Color="#0CFFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="CardBorderBrush" Color="#20FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="CardTopHighlightBrush" Color="#18FFFFFF" po:Freeze="True" />
-    <SolidColorBrush x:Key="IconWellFillBrush" Color="#14FFFFFF" po:Freeze="True" />
-    <SolidColorBrush x:Key="IconWellBorderBrush" Color="#1EFFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="SolidCircleNeutralFillBrush" Color="#3A3A3A" po:Freeze="True" />
     <SolidColorBrush x:Key="TileHotkeyBgBrush" Color="#1AFFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="TileHotkeyCheckedBgBrush" Color="#26000000" po:Freeze="True" />
     <SolidColorBrush x:Key="DividerStrokeBrush" Color="#1CFFFFFF" po:Freeze="True" />
@@ -59,6 +58,7 @@
     <SolidColorBrush x:Key="AccentSubtleBorderBrush" Color="#9060CDFF" po:Freeze="True" />
 
     <!-- Semantic Status Brushes (WinUI 3 Dark) -->
+    <SolidColorBrush x:Key="StatusSuccessOnAccentBrush" Color="#000000" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusSuccessBgBrush" Color="#393D1B" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusSuccessBorderBrush" Color="#666CCB5F" po:Freeze="True" />
     <SolidColorBrush x:Key="StatusSuccessFgBrush" Color="#6CCB5F" po:Freeze="True" />
