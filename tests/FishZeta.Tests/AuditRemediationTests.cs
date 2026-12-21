@@ -44,12 +44,12 @@ public sealed class AuditRemediationTests
 
         var withPageChange = new AppConfig { PageCount = 3 };
         var withHotkeyChange = new AppConfig { NextPageHotkey = "Ctrl+Alt+Right" };
-        var withFocusRuleChange = new AppConfig { AutoHideOnFocusApp = true };
+        var withMonitorProfilesChange = new AppConfig { EnableMonitorProfiles = false };
 
         var baseHash = LayoutBackupService.ComputeConfigHash(a);
         Assert.NotEqual(baseHash, LayoutBackupService.ComputeConfigHash(withPageChange));
         Assert.NotEqual(baseHash, LayoutBackupService.ComputeConfigHash(withHotkeyChange));
-        Assert.NotEqual(baseHash, LayoutBackupService.ComputeConfigHash(withFocusRuleChange));
+        Assert.NotEqual(baseHash, LayoutBackupService.ComputeConfigHash(withMonitorProfilesChange));
     }
 
     [Fact]

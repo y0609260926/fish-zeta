@@ -106,15 +106,6 @@ public sealed class MonitorFenceBounds
     public int PageIndex { get; set; }
 }
 
-public sealed class AppFocusRuleModel
-{
-    public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    public string ProcessName { get; set; } = string.Empty;
-    public bool HideAllFences { get; set; } = true;
-    public string? HighlightFenceTitle { get; set; }
-    public bool Enabled { get; set; } = true;
-}
-
 public sealed class FenceModel
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -210,14 +201,12 @@ public sealed class AppConfig
     public int AutoBackupIntervalHours { get; set; }
     public bool EnableQuickLookIntegration { get; set; } = true;
     public bool EnableMonitorProfiles { get; set; } = true;
-    public bool AutoHideOnFocusApp { get; set; }
     public bool AutoCheckUpdatesEnabled { get; set; } = true;
     public DateTimeOffset? LastUpdateCheckUtc { get; set; }
     public string? CustomUpdateFeedUrl { get; set; }
 
     public List<FenceModel> Fences { get; set; } = [];
     public List<AutoRuleModel> Rules { get; set; } = [];
-    public List<AppFocusRuleModel> AppFocusRules { get; set; } = [];
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<int, string> PageNames { get; set; } = [];
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]

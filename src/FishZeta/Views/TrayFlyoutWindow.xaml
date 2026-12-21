@@ -40,7 +40,7 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="6" />
         </Style>
 
@@ -57,8 +57,22 @@
             <Setter Property="BorderBrush" Value="{DynamicResource KeycapBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="3" />
-            <Setter Property="Padding" Value="4,1" />
+            <Setter Property="Padding" Value="5,1.5" />
             <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- Quick Tile Hotkey Badge (theme-aware unchecked & checked states) -->
+        <Style x:Key="TileHotkeyBadgeStyle" TargetType="Border">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Padding" Value="4.5,1" />
+            <Setter Property="Background" Value="{DynamicResource TileHotkeyBgBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource TileHotkeyCheckedBgBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Maintenance Tool Group Header -->
@@ -71,8 +85,8 @@
 
         <!-- Quick Search Bar Button -->
         <Style x:Key="SearchPillButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeDefaultBrush}" />
+            <Setter Property="Background" Value="{DynamicResource InputBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="Cursor" Value="Hand" />
@@ -85,13 +99,24 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
-                                Padding="10,7">
-                            <ContentPresenter />
+                                ClipToBounds="True">
+                            <Grid>
+                                <ContentPresenter Margin="11,8" />
+                                <Border x:Name="BottomAccent"
+                                        Height="1"
+                                        VerticalAlignment="Bottom"
+                                        Background="{DynamicResource InputBottomBorderBrush}"
+                                        Opacity="0.55"
+                                        IsHitTestVisible="False" />
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillSecondaryBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ControlStrokeHoverBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource InputHoverBorderBrush}" />
+                                <Setter TargetName="BottomAccent" Property="Height" Value="1.5" />
+                                <Setter TargetName="BottomAccent" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="BottomAccent" Property="Opacity" Value="1" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillTertiaryBrush}" />
@@ -108,7 +133,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeDefaultBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="Height" Value="52" />
+            <Setter Property="Height" Value="56" />
             <Setter Property="Margin" Value="3" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisualStyle}" />
@@ -121,8 +146,8 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                Padding="10,7"
+                                CornerRadius="7"
+                                Padding="11,8"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
                                 <ScaleTransform x:Name="TileScale" ScaleX="1" ScaleY="1" />
@@ -134,16 +159,32 @@
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="0.97" Duration="0:0:0.07" />
-                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="0.97" Duration="0:0:0.07" />
+                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="0.97" Duration="0:0:0.08">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="0.97" Duration="0:0:0.08">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.EnterActions>
                                 <Trigger.ExitActions>
                                     <BeginStoryboard>
                                         <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.10" />
-                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.10" />
+                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.22">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <BackEase EasingMode="EaseOut" Amplitude="0.35" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="TileScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.22">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <BackEase EasingMode="EaseOut" Amplitude="0.35" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.ExitActions>
@@ -182,10 +223,19 @@
             </Style.Triggers>
         </Style>
 
-        <!-- Win11 Quick Settings Action Tile (distinct subtle tint on hover) -->
+        <!-- Win11 Quick Settings Action Tile (matches toggle elevation, accent hover border) -->
         <Style x:Key="QuickTileActionStyle" TargetType="Button" BasedOn="{StaticResource QuickTileBaseStyle}">
-            <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeDefaultBrush}" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ControlFillSecondaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentSubtleBorderBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ControlFillTertiaryBrush}" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Compact 3-Column Create Strip Tile -->
@@ -195,7 +245,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="Margin" Value="2.5,0" />
-            <Setter Property="Padding" Value="6,8" />
+            <Setter Property="Padding" Value="6,9" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisualStyle}" />
             <Setter Property="Template">
@@ -205,7 +255,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
+                                CornerRadius="7"
                                 Padding="{TemplateBinding Padding}"
                                 RenderTransformOrigin="0.5,0.5">
                             <Border.RenderTransform>
@@ -223,16 +273,32 @@
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleX" To="0.97" Duration="0:0:0.07" />
-                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleY" To="0.97" Duration="0:0:0.07" />
+                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleX" To="0.97" Duration="0:0:0.08">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleY" To="0.97" Duration="0:0:0.08">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CubicEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.EnterActions>
                                 <Trigger.ExitActions>
                                     <BeginStoryboard>
                                         <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.10" />
-                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.10" />
+                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleX" To="1.0" Duration="0:0:0.20">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <BackEase EasingMode="EaseOut" Amplitude="0.30" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetName="CreateScale" Storyboard.TargetProperty="ScaleY" To="1.0" Duration="0:0:0.20">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <BackEase EasingMode="EaseOut" Amplitude="0.30" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
                                         </Storyboard>
                                     </BeginStoryboard>
                                 </Trigger.ExitActions>
@@ -453,49 +519,141 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
+            <!-- Ambient Top Radial Accent Glow -->
+            <Rectangle Grid.Row="0"
+                       Grid.RowSpan="2"
+                       Height="110"
+                       VerticalAlignment="Top"
+                       Fill="{DynamicResource AccentBrush}"
+                       IsHitTestVisible="False">
+                <Rectangle.OpacityMask>
+                    <RadialGradientBrush Center="0.18,0.0"
+                                         GradientOrigin="0.18,0.0"
+                                         RadiusX="0.82"
+                                         RadiusY="0.98">
+                        <GradientStop Color="#16FFFFFF" Offset="0.0" />
+                        <GradientStop Color="#08FFFFFF" Offset="0.55" />
+                        <GradientStop Color="#00FFFFFF" Offset="1.0" />
+                    </RadialGradientBrush>
+                </Rectangle.OpacityMask>
+            </Rectangle>
+
             <!-- 1. Clean Win11 Header -->
             <Border Grid.Row="0"
                     BorderBrush="{DynamicResource DividerStrokeBrush}"
                     BorderThickness="0,0,0,1"
-                    Padding="12,9">
+                    Padding="12,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <!-- Compact Glass 2x2 Brand Emblem -->
+                    <Border Grid.Column="0"
+                            Width="28"
+                            Height="28"
+                            CornerRadius="7"
+                            Background="{DynamicResource SurfaceCardBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            Margin="0,0,9,0"
+                            VerticalAlignment="Center">
+                        <Grid>
+                            <Border CornerRadius="6"
+                                    BorderBrush="{DynamicResource OuterRimTopHighlightBrush}"
+                                    BorderThickness="0,1,0,0"
+                                    IsHitTestVisible="False" />
+                            <UniformGrid Columns="2" Rows="2" Margin="5.5">
+                                <Border Margin="1.2" CornerRadius="1.5" Background="{DynamicResource TextPrimaryBrush}" />
+                                <Border Margin="1.2" CornerRadius="1.5" Background="{DynamicResource TextPrimaryBrush}" />
+                                <Border Margin="1.2" CornerRadius="1.5" Background="{DynamicResource TextPrimaryBrush}" />
+                                <Border Margin="1.2" CornerRadius="1.5" Background="{DynamicResource AccentBrush}" />
+                            </UniformGrid>
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="{x:Static res:Strings.App_Name}"
                                    FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
-                                   FontSize="17"
+                                   FontSize="16.5"
                                    FontWeight="Bold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    TextOptions.TextFormattingMode="Ideal" />
                         <TextBlock Text="{Binding StatusSummary}"
                                    FontSize="11"
                                    Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="0,1,0,0" />
+                                   Margin="0,0.5,0,0" />
                     </StackPanel>
 
                     <!-- Version / Update Chip Button -->
-                    <Button Grid.Column="1"
-                            Style="{StaticResource FlyoutMiniPillButtonStyle}"
-                            Padding="8,3"
+                    <Button Grid.Column="2"
+                            Padding="8,3.5"
                             Margin="0"
                             AutomationProperties.Name="{Binding UpdateTooltip}"
                             ToolTip="{Binding UpdateTooltip}"
                             Command="{Binding CheckForUpdatesCommand}"
                             VerticalAlignment="Center">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource FlyoutMiniPillButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource AccentSubtleFillBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentSubtleBorderBrush}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                    </DataTrigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding HasAvailableUpdate}" Value="True" />
+                                            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Background" Value="{DynamicResource AccentSubtleHoverFillBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="6"
                                      Height="6"
                                      Fill="{DynamicResource AccentBrush}"
                                      Margin="0,0,5,0"
                                      VerticalAlignment="Center"
-                                     Visibility="{Binding HasAvailableUpdate, Converter={StaticResource BoolToVis}}" />
+                                     Visibility="{Binding HasAvailableUpdate, Converter={StaticResource BoolToVis}}">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Opacity" Value="1" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
+                                                <DataTrigger.EnterActions>
+                                                    <BeginStoryboard x:Name="UpdateDotPulseStoryboard">
+                                                        <Storyboard RepeatBehavior="Forever">
+                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                             From="1.0"
+                                                                             To="0.35"
+                                                                             Duration="0:0:0.9"
+                                                                             AutoReverse="True">
+                                                                <DoubleAnimation.EasingFunction>
+                                                                    <SineEase EasingMode="EaseInOut" />
+                                                                </DoubleAnimation.EasingFunction>
+                                                            </DoubleAnimation>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </DataTrigger.EnterActions>
+                                                <DataTrigger.ExitActions>
+                                                    <StopStoryboard BeginStoryboardName="UpdateDotPulseStoryboard" />
+                                                </DataTrigger.ExitActions>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
                             <TextBlock Text="{Binding AppVersion}"
-                                       FontSize="11"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                       FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                       FontSize="10.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                         </StackPanel>
                     </Button>
                 </Grid>
@@ -537,14 +695,15 @@
                                        VerticalAlignment="Center" />
                             <Border Grid.Column="2" Style="{StaticResource KeycapBadgeStyle}">
                                 <TextBlock Text="{Binding QuickSearchHotkey}"
-                                           FontSize="10"
+                                           FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                           FontSize="9.5"
                                            Foreground="{DynamicResource TextMutedBrush}" />
                             </Border>
                         </Grid>
                     </Button>
 
                     <!-- 2x2 Win11 Quick Settings Tiles -->
-                    <UniformGrid Columns="2" Margin="-3,7,-3,0">
+                    <UniformGrid Columns="2" Margin="-3,8,-3,0">
                         <!-- Tile 1: Show/Hide Fences -->
                         <views:BoundToggleButton Style="{StaticResource QuickTileToggleStyle}"
                                                  IsChecked="{Binding AreFencesVisible, Mode=OneWay}"
@@ -562,14 +721,11 @@
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
                                           HorizontalAlignment="Left"
                                           VerticalAlignment="Top" />
-                                    <Border HorizontalAlignment="Right"
-                                            VerticalAlignment="Top"
-                                            CornerRadius="3"
-                                            Padding="4,1"
-                                            Background="#1A000000">
+                                    <Border Style="{StaticResource TileHotkeyBadgeStyle}">
                                         <TextBlock Text="{Binding ToggleFencesHotkey}"
-                                                   FontSize="9.5"
-                                                   Opacity="0.82"
+                                                   FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                                   FontSize="9"
+                                                   Opacity="0.88"
                                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}" />
                                     </Border>
                                 </Grid>
@@ -597,14 +753,11 @@
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
                                           HorizontalAlignment="Left"
                                           VerticalAlignment="Top" />
-                                    <Border HorizontalAlignment="Right"
-                                            VerticalAlignment="Top"
-                                            CornerRadius="3"
-                                            Padding="4,1"
-                                            Background="#1A000000">
+                                    <Border Style="{StaticResource TileHotkeyBadgeStyle}">
                                         <TextBlock Text="{Binding ToggleRollUpAllHotkey}"
-                                                   FontSize="9.5"
-                                                   Opacity="0.82"
+                                                   FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                                   FontSize="9"
+                                                   Opacity="0.88"
                                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}" />
                                     </Border>
                                 </Grid>
@@ -632,14 +785,11 @@
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}"
                                           HorizontalAlignment="Left"
                                           VerticalAlignment="Top" />
-                                    <Border HorizontalAlignment="Right"
-                                            VerticalAlignment="Top"
-                                            CornerRadius="3"
-                                            Padding="4,1"
-                                            Background="#1A000000">
+                                    <Border Style="{StaticResource TileHotkeyBadgeStyle}">
                                         <TextBlock Text="{Binding ToggleLockHotkey}"
-                                                   FontSize="9.5"
-                                                   Opacity="0.82"
+                                                   FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                                   FontSize="9"
+                                                   Opacity="0.88"
                                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type views:BoundToggleButton}}}" />
                                     </Border>
                                 </Grid>
@@ -659,13 +809,23 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Grid Grid.Row="0">
-                                    <Path Data="{StaticResource IconGridSolid}"
-                                          Width="14"
-                                          Height="14"
-                                          Stretch="Uniform"
-                                          Fill="{DynamicResource AccentTextBrush}"
-                                          HorizontalAlignment="Left"
-                                          VerticalAlignment="Top" />
+                                    <Border Width="22"
+                                            Height="22"
+                                            CornerRadius="5"
+                                            Background="{DynamicResource AccentSubtleFillBrush}"
+                                            BorderBrush="{DynamicResource AccentSubtleBorderBrush}"
+                                            BorderThickness="1"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Top"
+                                            Margin="-1,-1,0,0">
+                                        <Path Data="{StaticResource IconGridSolid}"
+                                              Width="11.5"
+                                              Height="11.5"
+                                              Stretch="Uniform"
+                                              Fill="{DynamicResource AccentTextBrush}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                                    </Border>
                                     <StackPanel Orientation="Horizontal"
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Top">
@@ -691,20 +851,29 @@
                     </UniformGrid>
 
                     <!-- 3-Column Compact Create Action Strip -->
-                    <UniformGrid Columns="3" Margin="-2.5,7,-2.5,0">
+                    <UniformGrid Columns="3" Margin="-2.5,8,-2.5,0">
                         <Button Style="{StaticResource CreateStripButtonStyle}"
                                 ToolTip="{x:Static res:Strings.Tray_CreateVirtualFence}"
                                 Command="{Binding CreateVirtualFenceCommand}">
                             <StackPanel HorizontalAlignment="Center">
-                                <Path Data="{StaticResource IconAddCircleSolid}"
-                                      Width="15"
-                                      Height="15"
-                                      Stretch="Uniform"
-                                      Fill="{DynamicResource AccentTextBrush}"
-                                      HorizontalAlignment="Center" />
+                                <Border Width="28"
+                                        Height="28"
+                                        CornerRadius="7"
+                                        Background="{DynamicResource AccentSubtleFillBrush}"
+                                        BorderBrush="{DynamicResource AccentSubtleBorderBrush}"
+                                        BorderThickness="1"
+                                        HorizontalAlignment="Center">
+                                    <Path Data="{StaticResource IconAddCircleSolid}"
+                                          Width="14"
+                                          Height="14"
+                                          Stretch="Uniform"
+                                          Fill="{DynamicResource AccentTextBrush}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                                </Border>
                                 <TextBlock Text="{x:Static res:Strings.Tray_CreateVirtualFenceShort}"
                                            FontSize="11.5"
-                                           Margin="0,4,0,0"
+                                           Margin="0,5,0,0"
                                            TextTrimming="CharacterEllipsis"
                                            HorizontalAlignment="Center" />
                             </StackPanel>
@@ -714,15 +883,24 @@
                                 ToolTip="{x:Static res:Strings.Tray_CreateFolderPortal}"
                                 Command="{Binding CreateFolderPortalFenceCommand}">
                             <StackPanel HorizontalAlignment="Center">
-                                <Path Data="{StaticResource IconFolderSolid}"
-                                      Width="15"
-                                      Height="15"
-                                      Stretch="Uniform"
-                                      Fill="{DynamicResource TextSecondaryBrush}"
-                                      HorizontalAlignment="Center" />
+                                <Border Width="28"
+                                        Height="28"
+                                        CornerRadius="7"
+                                        Background="{DynamicResource IconWellFillBrush}"
+                                        BorderBrush="{DynamicResource IconWellBorderBrush}"
+                                        BorderThickness="1"
+                                        HorizontalAlignment="Center">
+                                    <Path Data="{StaticResource IconFolderSolid}"
+                                          Width="14"
+                                          Height="14"
+                                          Stretch="Uniform"
+                                          Fill="{DynamicResource TextSecondaryBrush}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                                </Border>
                                 <TextBlock Text="{x:Static res:Strings.Tray_CreateFolderPortalShort}"
                                            FontSize="11.5"
-                                           Margin="0,4,0,0"
+                                           Margin="0,5,0,0"
                                            TextTrimming="CharacterEllipsis"
                                            HorizontalAlignment="Center" />
                             </StackPanel>
@@ -732,15 +910,24 @@
                                 ToolTip="{x:Static res:Strings.Tray_CreateSmartFence}"
                                 Command="{Binding CreateSmartFenceCommand}">
                             <StackPanel HorizontalAlignment="Center">
-                                <Path Data="{StaticResource IconFilterSolid}"
-                                      Width="14"
-                                      Height="14"
-                                      Stretch="Uniform"
-                                      Fill="{DynamicResource TextSecondaryBrush}"
-                                      HorizontalAlignment="Center" />
+                                <Border Width="28"
+                                        Height="28"
+                                        CornerRadius="7"
+                                        Background="{DynamicResource IconWellFillBrush}"
+                                        BorderBrush="{DynamicResource IconWellBorderBrush}"
+                                        BorderThickness="1"
+                                        HorizontalAlignment="Center">
+                                    <Path Data="{StaticResource IconFilterSolid}"
+                                          Width="13"
+                                          Height="13"
+                                          Stretch="Uniform"
+                                          Fill="{DynamicResource TextSecondaryBrush}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                                </Border>
                                 <TextBlock Text="{x:Static res:Strings.Tray_CreateSmartFenceShort}"
                                            FontSize="11.5"
-                                           Margin="0,4,0,0"
+                                           Margin="0,5,0,0"
                                            TextTrimming="CharacterEllipsis"
                                            HorizontalAlignment="Center" />
                             </StackPanel>
@@ -748,7 +935,7 @@
                     </UniformGrid>
 
                     <!-- Workspace Controls Card (Desktop Pages Stepper + Layout Actions) -->
-                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,7,0,0" Padding="9,6">
+                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,8,0,0" Padding="9,6">
                         <StackPanel>
                             <!-- Desktop Pages Stepper -->
                             <Grid Margin="0,1,0,2">
@@ -877,7 +1064,7 @@
                     </Border>
 
                     <!-- Preferences Card -->
-                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,7,0,0" Padding="9,5">
+                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,8,0,0" Padding="9,5">
                         <StackPanel>
                             <Grid Margin="0,2.5">
                                 <Grid.ColumnDefinitions>
@@ -916,7 +1103,7 @@
                     </Border>
 
                     <!-- Backup & Maintenance Tools Card -->
-                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,7,0,0" Padding="4">
+                    <Border Style="{StaticResource FlyoutSectionStyle}" Margin="0,8,0,0" Padding="4">
                         <StackPanel>
                             <Button Style="{StaticResource FlyoutRowButtonStyle}"
                                     Command="{Binding OpenBackupManagerCommand}">
@@ -1024,55 +1211,98 @@
 
                                 <TextBlock Style="{StaticResource ToolGroupHeaderStyle}" Text="{x:Static res:Strings.Tray_ToolGroupIcons}" />
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
-                                        Content="{x:Static res:Strings.Tray_ToolRestoreNativeIcons}"
-                                        Command="{Binding RestoreAllParkedNativeIconsNowCommand}" />
+                                        Command="{Binding RestoreAllParkedNativeIconsNowCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE777;" FontSize="12" Width="20" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_ToolRestoreNativeIcons}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
-                                        Content="{x:Static res:Strings.Tray_ToolPruneBroken}"
-                                        Command="{Binding PruneAllBrokenItemsCommand}" />
+                                        Command="{Binding PruneAllBrokenItemsCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE74D;" FontSize="12" Width="20" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_ToolPruneBroken}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
-                                        Content="{x:Static res:Strings.Tray_ToolClearIconCache}"
-                                        Command="{Binding ClearIconCacheCommand}" />
+                                        Command="{Binding ClearIconCacheCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xEA99;" FontSize="12" Width="20" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_ToolClearIconCache}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
 
                                 <Border Style="{StaticResource FlyoutDividerStyle}" Margin="6,4" />
 
                                 <TextBlock Style="{StaticResource ToolGroupHeaderStyle}" Text="{x:Static res:Strings.Tray_ToolGroupSnapshot}" />
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
-                                        Content="{x:Static res:Strings.Tray_ToolSaveDesktopSnapshot}"
-                                        Command="{Binding SaveNativeDesktopSnapshotCommand}" />
+                                        Command="{Binding SaveNativeDesktopSnapshotCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE74E;" FontSize="12" Width="20" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_ToolSaveDesktopSnapshot}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
-                                        Content="{x:Static res:Strings.Tray_ToolRestoreDesktopSnapshot}"
-                                        Command="{Binding RestoreNativeDesktopSnapshotCommand}" />
+                                        Command="{Binding RestoreNativeDesktopSnapshotCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE81C;" FontSize="12" Width="20" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_ToolRestoreDesktopSnapshot}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
 
                                 <Border Style="{StaticResource FlyoutDividerStyle}" Margin="6,4" />
 
                                 <TextBlock Style="{StaticResource ToolGroupHeaderStyle}" Text="{x:Static res:Strings.Tray_ToolGroupDiagnostics}" />
                                 <Grid Margin="9,4">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="20" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0"
+                                               FontFamily="{StaticResource FluentIconFont}"
+                                               Text="&#xEBE8;"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1"
                                                Text="{x:Static res:Strings.Tray_ToolVerboseLogging}"
                                                FontSize="12"
                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                VerticalAlignment="Center" />
-                                    <views:BoundToggleButton Grid.Column="1"
+                                    <views:BoundToggleButton Grid.Column="2"
                                                              Style="{StaticResource FluentPillSwitchStyle}"
                                                              IsChecked="{Binding VerboseLoggingEnabled, Mode=OneWay}"
                                                              Command="{Binding ToggleVerboseLoggingCommand}" />
                                 </Grid>
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
-                                        Content="{x:Static res:Strings.Tray_ToolOpenLogDirectory}"
-                                        Command="{Binding OpenLogDirectoryCommand}" />
+                                        Command="{Binding OpenLogDirectoryCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE8DA;" FontSize="12" Width="20" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_ToolOpenLogDirectory}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
-                                        Content="{x:Static res:Strings.Tray_ToolExportDiagnostics}"
-                                        Command="{Binding ExportDiagnosticsZipCommand}" />
+                                        Command="{Binding ExportDiagnosticsZipCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xEDE1;" FontSize="12" Width="20" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_ToolExportDiagnostics}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
-                                        Content="{x:Static res:Strings.Tray_CheckUpdates}"
-                                        Command="{Binding CheckForUpdatesCommand}" />
+                                        Command="{Binding CheckForUpdatesCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE895;" FontSize="12" Width="20" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_CheckUpdates}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
-                                        Content="{x:Static res:Strings.Tray_ToolRestartAsAdmin}"
-                                        Command="{Binding RestartAsAdministratorCommand}" />
+                                        Command="{Binding RestartAsAdministratorCommand}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE7EF;" FontSize="12" Width="20" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Static res:Strings.Tray_ToolRestartAsAdmin}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                         </StackPanel>
                     </Border>

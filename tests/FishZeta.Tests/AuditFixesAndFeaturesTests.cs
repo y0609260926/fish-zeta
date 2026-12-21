@@ -302,7 +302,7 @@ public sealed class AuditFixesAndFeaturesTests
     }
 
     [Fact]
-    public void LayoutUndoService_MonitorProfileService_AppFocusMonitor_AndPageCliWork()
+    public void LayoutUndoService_MonitorProfileService_AndPageCliWork()
     {
         // Undo / Redo stack
         var undo = new LayoutUndoService();
@@ -328,18 +328,6 @@ public sealed class AuditFixesAndFeaturesTests
         Assert.True(MonitorProfileService.TryApplyTopologyLayout(cfg, "single_1080p", out var applied));
         Assert.True(applied >= 1);
         Assert.Equal(120, cfg.Fences.Single(f => f.Id == fId).X);
-
-        // App focus rules
-        var rules = new List<AppFocusRuleModel>
-        {
-            new() { ProcessName = "obs64.exe", HideAllFences = true, Enabled = true },
-            new() { ProcessName = "Code", HideAllFences = false, HighlightFenceTitle = "开发", Enabled = true }
-        };
-        var obsMatch = AppFocusMonitorService.Evaluate("obs64", rules);
-        Assert.True(obsMatch.HideAllFences);
-        var codeMatch = AppFocusMonitorService.Evaluate("code.exe", rules);
-        Assert.False(codeMatch.HideAllFences);
-        Assert.Equal("开发", codeMatch.HighlightFenceTitle);
 
         // Arrow hotkeys & new CLI commands
         Assert.True(GlobalHotkeyService.IsValidHotkey("Alt+Shift+Right"));

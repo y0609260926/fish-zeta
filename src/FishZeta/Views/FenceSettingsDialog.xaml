@@ -17,7 +17,8 @@
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType"
-        SourceInitialized="Window_SourceInitialized">
+        SourceInitialized="Window_SourceInitialized"
+        Loaded="Window_Loaded">
 
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="36"
@@ -75,12 +76,28 @@
 
         <!-- Custom Seamless Title Bar -->
         <Grid Grid.Row="0">
-            <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                       FontSize="12"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
-                       VerticalAlignment="Center"
-                       Margin="18,0,54,0"
-                       TextTrimming="CharacterEllipsis" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,54,0">
+                <Border Width="16"
+                        Height="16"
+                        CornerRadius="4"
+                        Background="{DynamicResource AccentSubtleFillBrush}"
+                        BorderBrush="{DynamicResource AccentSubtleBorderBrush}"
+                        BorderThickness="1"
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center">
+                    <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                               Text="&#xE790;"
+                               FontSize="9"
+                               Foreground="{DynamicResource AccentTextBrush}"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
             <Button Style="{StaticResource FluentCaptionCloseButtonStyle}"
                     Content="&#xE8BB;"
                     HorizontalAlignment="Right"
@@ -97,20 +114,51 @@
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource FenceSlimScrollBar}" />
             </ScrollViewer.Resources>
 
-            <StackPanel>
-                <!-- Live Preview Backdrop Card -->
+            <StackPanel x:Name="ScrollContentHost">
+                <!-- Live Preview Backdrop Card (Stylized Desktop Wallpaper) -->
                 <Border CornerRadius="8"
-                        Padding="14,12"
                         Margin="0,0,0,12"
-                        Background="{DynamicResource PreviewCanvasBgBrush}"
                         BorderBrush="{DynamicResource CardBorderBrush}"
-                        BorderThickness="1">
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid>
+                        <Border Background="{DynamicResource PreviewWallpaperStartBrush}" />
+                        <Border>
+                            <Border.OpacityMask>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#00FFFFFF" Offset="0.0" />
+                                    <GradientStop Color="#FFFFFFFF" Offset="1.0" />
+                                </LinearGradientBrush>
+                            </Border.OpacityMask>
+                            <Border Background="{DynamicResource PreviewWallpaperEndBrush}" />
+                        </Border>
+                        <Rectangle Fill="{DynamicResource AccentBrush}" IsHitTestVisible="False">
+                            <Rectangle.OpacityMask>
+                                <RadialGradientBrush Center="0.88,0.12"
+                                                     GradientOrigin="0.88,0.12"
+                                                     RadiusX="0.65"
+                                                     RadiusY="0.95">
+                                    <GradientStop Color="#2CFFFFFF" Offset="0.0" />
+                                    <GradientStop Color="#0AFFFFFF" Offset="0.55" />
+                                    <GradientStop Color="#00FFFFFF" Offset="1.0" />
+                                </RadialGradientBrush>
+                            </Rectangle.OpacityMask>
+                        </Rectangle>
 
-                    <Border CornerRadius="{Binding PreviewOuterCornerRadius}"
-                            Background="Transparent"
-                            BorderBrush="{Binding PreviewBorderBrush}"
-                            BorderThickness="1"
-                            Height="104">
+                        <Border Margin="14,12"
+                                CornerRadius="{Binding PreviewOuterCornerRadius}"
+                                Background="Transparent"
+                                BorderBrush="{Binding PreviewBorderBrush}"
+                                BorderThickness="1"
+                                Height="106">
+                            <Border.Effect>
+                                <DropShadowEffect ShadowDepth="4"
+                                                  Direction="270"
+                                                  BlurRadius="14"
+                                                  Color="#000000"
+                                                  Opacity="0.28"
+                                                  RenderingBias="Performance" />
+                            </Border.Effect>
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="28" />
@@ -216,12 +264,18 @@
                             </Border>
                         </Grid>
                     </Border>
+                    </Grid>
                 </Border>
 
                 <!-- Card 1: Basic Properties -->
                 <Border Style="{StaticResource FluentCardStyle}" Margin="0,0,0,10">
                     <StackPanel>
-                        <TextBlock Text="{x:Static res:Strings.FenceSettings_SectionBasic}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource AccentSubtleFillBrush}" BorderBrush="{DynamicResource AccentSubtleBorderBrush}" BorderThickness="1" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE8AC;" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="{x:Static res:Strings.FenceSettings_SectionBasic}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
                         <TextBlock Text="{x:Static res:Strings.FenceSettings_LabelTitle}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
                         <TextBox Style="{StaticResource FluentTextBoxStyle}"
                                  Text="{Binding Title, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
@@ -265,7 +319,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="{x:Static res:Strings.FenceSettings_SmartQueryMode}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                <ComboBox Grid.Column="1" Width="200" MinHeight="30" Padding="8,4" FontSize="12" AutomationProperties.Name="{x:Static res:Strings.FenceSettings_SmartQueryMode}" SelectedIndex="{Binding SmartQueryKindIndex, Mode=TwoWay}">
+                                <ComboBox Grid.Column="1" Width="200" Style="{StaticResource FluentComboBoxStyle}" AutomationProperties.Name="{x:Static res:Strings.FenceSettings_SmartQueryMode}" SelectedIndex="{Binding SmartQueryKindIndex, Mode=TwoWay}">
                                     <ComboBoxItem Content="{x:Static res:Strings.FenceSettings_SmartQueryRecent}" />
                                     <ComboBoxItem Content="{x:Static res:Strings.FenceSettings_SmartQueryBroken}" />
                                     <ComboBoxItem Content="{x:Static res:Strings.FenceSettings_SmartQueryByExt}" />
@@ -299,7 +353,12 @@
                 <!-- Card 2: Display & Layout -->
                 <Border Style="{StaticResource FluentCardStyle}" Margin="0,0,0,10">
                     <StackPanel>
-                        <TextBlock Text="{x:Static res:Strings.FenceSettings_SectionDisplay}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource AccentSubtleFillBrush}" BorderBrush="{DynamicResource AccentSubtleBorderBrush}" BorderThickness="1" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE7F4;" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="{x:Static res:Strings.FenceSettings_SectionDisplay}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
                         <TextBlock Text="{x:Static res:Strings.FenceSettings_LabelViewMode}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,6" />
                         <Border Background="{DynamicResource SurfaceCardSecondaryBrush}"
                                 CornerRadius="6"
@@ -356,10 +415,11 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{x:Static res:Strings.FenceSettings_LabelIconSizeHint}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                             <Border Grid.Column="1" Background="{DynamicResource SurfaceCardSecondaryBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="7,2">
-                                <TextBlock Text="{Binding IconSizeText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="{Binding IconSizeText}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" />
                             </Border>
                         </Grid>
-                        <Slider Minimum="28"
+                        <Slider Style="{StaticResource FluentSliderStyle}"
+                                Minimum="28"
                                 Maximum="64"
                                 TickFrequency="4"
                                 IsSnapToTickEnabled="True"
@@ -374,9 +434,7 @@
                             <TextBlock Grid.Column="0" Text="{x:Static res:Strings.FenceSettings_LabelCornerStyle}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <ComboBox Grid.Column="1"
                                       Width="180"
-                                      MinHeight="32"
-                                      Padding="10,4"
-                                      FontSize="12.5"
+                                      Style="{StaticResource FluentComboBoxStyle}"
                                       SelectedIndex="{Binding CornerStyleIndex, Mode=TwoWay}">
                                 <ComboBoxItem Content="{x:Static res:Strings.FenceSettings_CornerRound}" />
                                 <ComboBoxItem Content="{x:Static res:Strings.FenceSettings_CornerRoundSmall}" />
@@ -404,7 +462,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Fence_ContextEdgeDock}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <ComboBox Grid.Column="1" Width="180" MinHeight="32" Padding="10,4" FontSize="12.5" SelectedIndex="{Binding EdgeDockSideIndex, Mode=TwoWay}">
+                            <ComboBox Grid.Column="1" Width="180" Style="{StaticResource FluentComboBoxStyle}" SelectedIndex="{Binding EdgeDockSideIndex, Mode=TwoWay}">
                                 <ComboBoxItem Content="{x:Static res:Strings.Fence_ContextEdgeDockNone}" />
                                 <ComboBoxItem Content="{x:Static res:Strings.Fence_ContextEdgeDockLeft}" />
                                 <ComboBoxItem Content="{x:Static res:Strings.Fence_ContextEdgeDockRight}" />
@@ -417,7 +475,8 @@
                         <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
                                   Content="{x:Static res:Strings.FenceSettings_FadeWhenInactive}"
                                   IsChecked="{Binding FadeWhenInactive, Mode=TwoWay}" />
-                        <Slider Minimum="0.15"
+                        <Slider Style="{StaticResource FluentSliderStyle}"
+                                Minimum="0.15"
                                 Maximum="0.90"
                                 TickFrequency="0.05"
                                 Visibility="{Binding FadeWhenInactive, Converter={StaticResource BoolToVis}}"
@@ -429,7 +488,12 @@
                 <!-- Card 3: Appearance & Theme -->
                 <Border Style="{StaticResource FluentCardStyle}">
                     <StackPanel>
-                        <TextBlock Text="{x:Static res:Strings.FenceSettings_SectionAppearance}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource AccentSubtleFillBrush}" BorderBrush="{DynamicResource AccentSubtleBorderBrush}" BorderThickness="1" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE790;" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="{x:Static res:Strings.FenceSettings_SectionAppearance}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
 
                         <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
                                   Content="{x:Static res:Strings.FenceSettings_CheckFollowSystemTheme}"
@@ -516,10 +580,11 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{x:Static res:Strings.FenceSettings_LabelOpacity}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                             <Border Grid.Column="1" Background="{DynamicResource SurfaceCardSecondaryBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="7,2">
-                                <TextBlock Text="{Binding OpacityText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="{Binding OpacityText}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" />
                             </Border>
                         </Grid>
-                        <Slider Minimum="0.20"
+                        <Slider Style="{StaticResource FluentSliderStyle}"
+                                Minimum="0.20"
                                 Maximum="0.98"
                                 TickFrequency="0.02"
                                 Value="{Binding Opacity, Mode=TwoWay}"
@@ -575,6 +640,13 @@
                 </StackPanel>
             </Grid>
         </Border>
+        <!-- Top 1px Specular Highlight -->
+        <Border Grid.Row="0"
+                Height="1"
+                Margin="1,1,1,0"
+                VerticalAlignment="Top"
+                Background="{DynamicResource OuterRimTopHighlightBrush}"
+                IsHitTestVisible="False" />
         <!-- 1px Outer Rim (Windows 10 compatibility & crisp Mica edge) -->
         <Border Grid.RowSpan="3"
                 BorderBrush="{DynamicResource OuterRimBorderBrush}"

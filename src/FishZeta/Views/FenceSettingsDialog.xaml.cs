@@ -63,6 +63,9 @@ public partial class FenceSettingsDialog : Window
     private void Window_SourceInitialized(object? sender, EventArgs e)
         => DesktopHostHelper.ApplyFluentDialogBackdrop(this);
 
+    private void Window_Loaded(object sender, RoutedEventArgs e)
+        => FluentMotion.RunEntranceDeferred(ScrollContentHost, fromOpacity: 0.0, offsetX: 0.0, offsetY: 6.0, durationMs: 180);
+
     private void CloseButton_Click(object sender, RoutedEventArgs e)
         => Close();
 
@@ -99,7 +102,7 @@ public partial class FenceSettingsDialog : Window
                 Content = content,
                 Foreground = BrushHelper.CreateSolidBrush(preset.TextHex, System.Windows.Media.Colors.White),
                 Background = BrushHelper.CreateSolidBrush(preset.HeaderHex, System.Windows.Media.Color.FromRgb(39, 39, 39)),
-                BorderThickness = new Thickness(1),
+                BorderThickness = new Thickness(1.5),
                 Command = _vm.ApplyPresetCommand,
                 CommandParameter = preset
             };
@@ -116,7 +119,6 @@ public partial class FenceSettingsDialog : Window
         {
             var isSelected = _vm.IsPresetSelected(preset);
             btn.SetResourceReference(BorderBrushProperty, isSelected ? "AccentBrush" : "CardBorderBrush");
-            btn.BorderThickness = new Thickness(isSelected ? 2 : 1);
         }
     }
 

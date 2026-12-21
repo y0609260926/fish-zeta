@@ -31,7 +31,6 @@ PostMessage
 GetCurrentThreadId
 GetWindow
 GET_WINDOW_CMD
-GetForegroundWindow
 WM_NULL
 WM_QUIT
 GetDoubleClickTime
@@ -79,16 +78,8 @@ MARGINS
 // Kernel / Cross-process memory (for desktop ListView hit test & process queries)
 GetModuleHandle
 OpenProcess
-QueryFullProcessImageName
-PROCESS_NAME_FORMAT
 AttachConsole
 FreeConsole
-SetWinEventHook
-UnhookWinEvent
-WINEVENTPROC
-EVENT_SYSTEM_FOREGROUND
-WINEVENT_OUTOFCONTEXT
-WINEVENT_SKIPOWNPROCESS
 VirtualAllocEx
 VirtualFreeEx
 WriteProcessMemory

@@ -63,7 +63,6 @@ public sealed class FenceManager :
     private readonly IReadOnlyList<IRuleMatcher> _ruleMatchers;
     private readonly IMessenger _messenger;
     private readonly LayoutUndoService _undoService;
-    private readonly AppFocusMonitorService _appFocusMonitor;
     private readonly IUpdateService? _updateService;
     private readonly CancellationTokenSource _updateCheckCts = new();
     private readonly CancellationTokenSource _startupGateCts = new();
@@ -80,7 +79,6 @@ public sealed class FenceManager :
     private DesktopSelectionOverlayWindow? _rightDragOverlay;
     private DesktopDropRepositionRequest? _pendingDropReposition;
     private bool _fencesVisible = true;
-    private bool _hiddenByAppFocus;
     private bool _isPeekModeActive;
     private bool _isStartupRevealPending;
     private List<FenceWindow>? _startupCloakedWindows;
@@ -141,7 +139,6 @@ public sealed class FenceManager :
         IEnumerable<IRuleMatcher> ruleMatchers,
         IMessenger messenger,
         LayoutUndoService? undoService = null,
-        AppFocusMonitorService? appFocusMonitor = null,
         IUpdateService? updateService = null,
         FileLoggerProvider? fileLoggerProvider = null,
         ILogger<FenceManager>? logger = null,
@@ -163,7 +160,6 @@ public sealed class FenceManager :
         _ruleMatchers = ruleMatchers.ToList();
         _messenger = messenger;
         _undoService = undoService ?? new LayoutUndoService();
-        _appFocusMonitor = appFocusMonitor ?? new AppFocusMonitorService();
         _updateService = updateService;
         _fileLoggerProvider = fileLoggerProvider;
         if (_updateService is not null)
@@ -478,10 +474,6 @@ public sealed class FenceManager :
         _hotkeyService.RegistrationConflictsDetected += OnHotkeyConflictsDetected;
         _hotkeyService.Start(Config);
         _shellChangeNotifyService.Start();
-        _appFocusMonitor.Start(
-            () => Config.AutoHideOnFocusApp,
-            () => Config.AppFocusRules,
-            OnAppFocusRuleMatchChanged);
 
         ConfigureDesktopWatchers();
 
@@ -612,7 +604,7 @@ public sealed class FenceManager :
                 return;
 
             _isStartupRevealPending = false;
-            var showAny = _fencesVisible && !_hiddenByAppFocus;
+            var showAny = _fencesVisible;
             foreach (var win in cloakedWindows)
             {
                 if (!_windows.Contains(win))
@@ -1113,28 +1105,6 @@ public sealed class FenceManager :
             Strings.Notify_HotkeyConflictTitle,
             string.Format(Strings.Notify_HotkeyConflictBodyFormat, summary),
             IsWarning: true));
-    }
-
-    private void OnAppFocusRuleMatchChanged(FocusRuleMatch match)
-    {
-        _ = _dispatcher.BeginInvoke(() =>
-        {
-            if (_disposed)
-                return;
-
-            if (_hiddenByAppFocus != match.HideAllFences)
-            {
-                _hiddenByAppFocus = match.HideAllFences;
-                ApplyPageAndVisibilityToWindows();
-            }
-
-            foreach (var win in _windows)
-            {
-                var highlight = !string.IsNullOrWhiteSpace(match.HighlightFenceTitle)
-                    && win.ViewModel.Title.Equals(match.HighlightFenceTitle, StringComparison.OrdinalIgnoreCase);
-                win.ViewModel.IsFocusHighlighted = highlight;
-            }
-        });
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -1668,7 +1638,7 @@ public sealed class FenceManager :
         if (_isStartupRevealPending)
             return;
 
-        var showAny = _fencesVisible && !_hiddenByAppFocus;
+        var showAny = _fencesVisible;
         foreach (var win in _windows)
         {
             var shouldShow = showAny && win.ViewModel.PageIndex == Config.ActivePageIndex;
@@ -1920,7 +1890,6 @@ public sealed class FenceManager :
             _hotkeyService.ReloadBindings(Config);
             ThemeService.Current?.SetPreference(Config.ThemePreference);
             App.ApplyLanguagePreference(Config.Language);
-            _appFocusMonitor.SyncMonitoringState();
 
             SyncNativeIconsAndSave();
 
@@ -1989,7 +1958,6 @@ public sealed class FenceManager :
         _fileLoggerProvider?.SetMinimumLevel(Config.VerboseLoggingEnabled ? LogLevel.Debug : LogLevel.Information);
         _hotkeyService.ReloadBindings(Config);
         ThemeService.Current?.SetPreference(Config.ThemePreference);
-        _appFocusMonitor.SyncMonitoringState();
 
         EnsureNativeDesktopVisible();
         RebuildAllFenceWindows();
@@ -2054,7 +2022,7 @@ public sealed class FenceManager :
         if (model.Kind == FenceKind.FolderPortal && !string.IsNullOrWhiteSpace(model.PortalPath))
             WatchPortal(vm);
 
-        var shouldShow = _fencesVisible && !_hiddenByAppFocus && model.PageIndex == Config.ActivePageIndex;
+        var shouldShow = _fencesVisible && model.PageIndex == Config.ActivePageIndex;
         if (shouldShow)
         {
             if (_isStartupRevealPending)

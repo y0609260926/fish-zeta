@@ -107,6 +107,8 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
 
     public string RuntimeBadgeText { get; }
 
+    public string NativeRuntimeBadgeText { get; }
+
     public string ArchitectureBadgeText { get; }
 
     public string EnvironmentSummary =>
@@ -143,6 +145,7 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
 
         var runtimeVer = Environment.Version;
         RuntimeBadgeText = $".NET {runtimeVer.Major}.{runtimeVer.Minor}";
+        NativeRuntimeBadgeText = "MSVC++";
         ArchitectureBadgeText = $"Win {RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()}";
 
         if (getAutoCheckUpdates is not null)

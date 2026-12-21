@@ -990,9 +990,6 @@ The current layout will be backed up automatically first.</value>
   <data name="Rules_CheckMonitorProfiles" xml:space="preserve">
     <value>Switch layout automatically per monitor setup</value>
   </data>
-  <data name="Rules_CheckAutoHideOnFocusApp" xml:space="preserve">
-    <value>Auto-hide or highlight fences based on foreground app</value>
-  </data>
   <data name="Rules_HotkeyRecordHint" xml:space="preserve">
     <value>Click and press a key combination to record, or Backspace to clear</value>
   </data>
@@ -1357,9 +1354,6 @@ Elevation will be requested and the app will restart.</value>
   <data name="Rules_HotkeyPeekFences" xml:space="preserve">
     <value>Peek / Reveal Fences:</value>
   </data>
-  <data name="Rules_TabAppFocus" xml:space="preserve">
-    <value>App Focus Rules</value>
-  </data>
   <data name="QuickSearch_NoResults" xml:space="preserve">
     <value>No matching items found</value>
   </data>
@@ -1503,12 +1497,6 @@ Elevation will be requested and the app will restart.</value>
   </data>
   <data name="Rules_MoveRuleDown" xml:space="preserve">
     <value>Move rule priority down</value>
-  </data>
-  <data name="Rules_ColProcessName" xml:space="preserve">
-    <value>Process (.exe)</value>
-  </data>
-  <data name="Rules_ColHideAll" xml:space="preserve">
-    <value>Hide All</value>
   </data>
   <data name="FenceSettings_SmartQueryMode" xml:space="preserve">
     <value>Query Mode</value>

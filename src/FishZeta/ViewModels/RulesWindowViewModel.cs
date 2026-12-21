@@ -15,17 +15,12 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     private readonly bool _initialRunAtStartup;
 
     public BatchObservableCollection<AutoRuleModel> Rules { get; }
-    public BatchObservableCollection<AppFocusRuleModel> AppFocusRules { get; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DeleteRuleCommand))]
     [NotifyCanExecuteChangedFor(nameof(MoveRuleUpCommand))]
     [NotifyCanExecuteChangedFor(nameof(MoveRuleDownCommand))]
     private AutoRuleModel? _selectedRule;
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(DeleteFocusRuleCommand))]
-    private AppFocusRuleModel? _selectedFocusRule;
 
     [ObservableProperty]
     private bool _hideFencedNativeIcons;
@@ -53,9 +48,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
 
     [ObservableProperty]
     private bool _enableMonitorProfiles;
-
-    [ObservableProperty]
-    private bool _autoHideOnFocusApp;
 
     [ObservableProperty]
     private bool _showStartupSplash;
@@ -144,17 +136,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
                 Priority = r.Priority
             }));
 
-        AppFocusRules = [];
-        AppFocusRules.AddRange(
-            (config.AppFocusRules ?? []).Select(r => new AppFocusRuleModel
-            {
-                Id = r.Id,
-                ProcessName = r.ProcessName,
-                HideAllFences = r.HideAllFences,
-                HighlightFenceTitle = r.HighlightFenceTitle,
-                Enabled = r.Enabled
-            }));
-
         _hideFencedNativeIcons = config.HideFencedNativeIcons;
         _autoOrganizeEnabled = config.AutoOrganizeEnabled;
         _doubleClickDesktopToHide = config.DoubleClickDesktopToHide;
@@ -165,7 +146,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
         _pauseInFullScreen = config.PauseInFullScreen;
         _enableDiskThumbnailCache = config.EnableDiskThumbnailCache;
         _enableMonitorProfiles = config.EnableMonitorProfiles;
-        _autoHideOnFocusApp = config.AutoHideOnFocusApp;
         _showStartupSplash = config.ShowStartupSplash;
         _enableQuickLookIntegration = config.EnableQuickLookIntegration;
         _backupMaxRetentionText = config.BackupMaxRetention.ToString();
@@ -302,32 +282,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     }
 
     [RelayCommand]
-    public void AddFocusRule()
-    {
-        var rule = new AppFocusRuleModel
-        {
-            ProcessName = "obs64",
-            HideAllFences = true,
-            HighlightFenceTitle = null,
-            Enabled = true
-        };
-        AppFocusRules.Add(rule);
-        SelectedFocusRule = rule;
-    }
-
-    private bool CanDeleteFocusRule() => SelectedFocusRule is not null;
-
-    [RelayCommand(CanExecute = nameof(CanDeleteFocusRule))]
-    public void DeleteFocusRule()
-    {
-        if (SelectedFocusRule is not null)
-        {
-            AppFocusRules.Remove(SelectedFocusRule);
-            SelectedFocusRule = null;
-        }
-    }
-
-    [RelayCommand]
     public void ResetDefaults()
     {
         Rules.ReplaceAll(ConfigService.CreateDefaultRules());
@@ -386,9 +340,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
             return false;
 
         _config.Rules = Rules.OrderBy(r => r.Priority).ToList();
-        _config.AppFocusRules = AppFocusRules
-            .Where(r => !string.IsNullOrWhiteSpace(r.ProcessName))
-            .ToList();
         _config.CustomRulesConfigured = true;
         _config.HideFencedNativeIcons = HideFencedNativeIcons;
         _config.AutoOrganizeEnabled = AutoOrganizeEnabled;
@@ -397,7 +348,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
         _config.PauseInFullScreen = PauseInFullScreen;
         _config.EnableDiskThumbnailCache = EnableDiskThumbnailCache;
         _config.EnableMonitorProfiles = EnableMonitorProfiles;
-        _config.AutoHideOnFocusApp = AutoHideOnFocusApp;
         _config.AutoCheckUpdatesEnabled = AutoCheckUpdatesEnabled;
         _config.ShowStartupSplash = ShowStartupSplash;
         _config.EnableQuickLookIntegration = EnableQuickLookIntegration;

@@ -248,7 +248,6 @@ public partial class App : System.Windows.Application
         services.AddSingleton<ThemeService>();
         services.AddSingleton<LayoutBackupService>();
         services.AddSingleton<LayoutUndoService>();
-        services.AddSingleton<AppFocusMonitorService>();
         services.AddSingleton<ThumbnailDiskCache>();
         services.AddSingleton<PortalWatcherService>();
         services.AddSingleton<DesktopDoubleClickHook>();

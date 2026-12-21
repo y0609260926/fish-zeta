@@ -414,7 +414,7 @@ public sealed class AuditOptimizationsAndNewFeaturesTests
     }
 
     [Fact]
-    public void RulesWindowViewModel_DetectsDuplicateHotkeys_AndSupportsRuleReorderingAndAppFocusRules()
+    public void RulesWindowViewModel_DetectsDuplicateHotkeys_AndSupportsRuleReordering()
     {
         var cfg = new AppConfig
         {
@@ -441,12 +441,6 @@ public sealed class AuditOptimizationsAndNewFeaturesTests
         vm.SelectedRule = second;
         vm.MoveRuleUpCommand.Execute(null);
         Assert.Same(second, vm.Rules[0]);
-
-        // Adding and removing AppFocus rules
-        vm.AddFocusRuleCommand.Execute(null);
-        Assert.Single(vm.AppFocusRules);
-        vm.DeleteFocusRuleCommand.Execute(null);
-        Assert.Empty(vm.AppFocusRules);
     }
 
     [Fact]

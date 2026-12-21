@@ -552,6 +552,7 @@ public sealed class ConfigAndViewModelTests
 
         Assert.Equal("1.2.3", vm.AppVersion);
         Assert.StartsWith(".NET ", vm.RuntimeBadgeText);
+        Assert.Equal("MSVC++", vm.NativeRuntimeBadgeText);
         Assert.StartsWith("Win ", vm.ArchitectureBadgeText);
         Assert.Contains("42", vm.MemoryCacheEntriesText);
         Assert.Contains("512", vm.MemoryCacheWeightText);

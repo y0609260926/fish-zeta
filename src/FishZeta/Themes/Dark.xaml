@@ -5,14 +5,19 @@
                     mc:Ignorable="po">
     <!-- Windows 11 Fluent Dark Neutral Palette (High-Clarity WinUI 3 Elevation) -->
     <SolidColorBrush x:Key="SurfaceWindowBrush" Color="#202020" po:Freeze="True" />
-    <SolidColorBrush x:Key="FlyoutSurfaceBrush" Color="#D61F1F1F" po:Freeze="True" />
+    <SolidColorBrush x:Key="FlyoutSurfaceBrush" Color="#D41C1C1C" po:Freeze="True" />
     <SolidColorBrush x:Key="FlyoutFooterBrush" Color="#2C000000" po:Freeze="True" />
     <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#FA2B2B2B" po:Freeze="True" />
 
     <!-- Stepped Surface Hierarchy: Window < Card < Control -->
-    <SolidColorBrush x:Key="SurfaceCardBrush" Color="#12FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="SurfaceCardBrush" Color="#14FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="SurfaceCardSecondaryBrush" Color="#0CFFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="CardBorderBrush" Color="#20FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="CardTopHighlightBrush" Color="#18FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="IconWellFillBrush" Color="#14FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="IconWellBorderBrush" Color="#1EFFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="TileHotkeyBgBrush" Color="#1AFFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="TileHotkeyCheckedBgBrush" Color="#26000000" po:Freeze="True" />
     <SolidColorBrush x:Key="DividerStrokeBrush" Color="#1CFFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="OuterRimBorderBrush" Color="#34FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="OuterRimTopHighlightBrush" Color="#1CFFFFFF" po:Freeze="True" />
@@ -84,15 +89,17 @@
     <SolidColorBrush x:Key="StatusDangerButtonPressedBrush" Color="#822223" po:Freeze="True" />
 
     <!-- DataGrid & ScrollBar -->
-    <SolidColorBrush x:Key="DataGridBgBrush" Color="#1F1F1F" po:Freeze="True" />
-    <SolidColorBrush x:Key="DataGridAltRowBrush" Color="#262626" po:Freeze="True" />
-    <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#2B2B2B" po:Freeze="True" />
-    <SolidColorBrush x:Key="DataGridHoverRowBrush" Color="#333333" po:Freeze="True" />
+    <SolidColorBrush x:Key="DataGridBgBrush" Color="#0AFFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="DataGridAltRowBrush" Color="#10FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#16FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="DataGridHoverRowBrush" Color="#1EFFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="ScrollThumbBrush" Color="#42FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#72FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="ScrollThumbDragBrush" Color="#A0FFFFFF" po:Freeze="True" />
 
     <!-- Preview Backdrop -->
     <SolidColorBrush x:Key="PreviewCanvasBgBrush" Color="#161616" po:Freeze="True" />
+    <SolidColorBrush x:Key="PreviewWallpaperStartBrush" Color="#18202C" po:Freeze="True" />
+    <SolidColorBrush x:Key="PreviewWallpaperEndBrush" Color="#11151D" po:Freeze="True" />
     <SolidColorBrush x:Key="PreviewPlaceholderTileBrush" Color="#28FFFFFF" po:Freeze="True" />
 </ResourceDictionary>

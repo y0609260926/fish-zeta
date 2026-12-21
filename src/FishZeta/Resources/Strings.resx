@@ -507,7 +507,7 @@
     <value>更改显示名称</value>
   </data>
   <data name="RenameAlias_Prompt" xml:space="preserve">
-    <value>输入该图标在栅栏中显示的名称：</value>
+    <value>输入图标别名</value>
   </data>
   <data name="RenameAlias_ResetDefault" xml:space="preserve">
     <value>还原默认</value>
@@ -699,13 +699,13 @@
     <value>通用与快捷键</value>
   </data>
   <data name="Rules_CheckHideFencedNative" xml:space="preserve">
-    <value>隐藏已归入栅栏的桌面图标（原生桌面过滤器，不修改文件属性）</value>
+    <value>隐藏已归入栅栏的桌面图标</value>
   </data>
   <data name="Rules_CheckAutoOrganize" xml:space="preserve">
     <value>自动归类桌面新增项目</value>
   </data>
   <data name="Rules_CheckDoubleClickHide" xml:space="preserve">
-    <value>双击桌面空白处隐藏或显示栅栏</value>
+    <value>双击空白处隐藏/显示栅栏</value>
   </data>
   <data name="Rules_CheckRunAtStartup" xml:space="preserve">
     <value>登录时自动启动 FishZeta</value>
@@ -989,9 +989,6 @@
   </data>
   <data name="Rules_CheckMonitorProfiles" xml:space="preserve">
     <value>按显示器配置自动切换布局</value>
-  </data>
-  <data name="Rules_CheckAutoHideOnFocusApp" xml:space="preserve">
-    <value>根据前台应用自动隐藏或高亮栅栏</value>
   </data>
   <data name="Rules_HotkeyRecordHint" xml:space="preserve">
     <value>点按输入框并按下组合键以录制，按 Backspace 键清除</value>
@@ -1357,9 +1354,6 @@
   <data name="Rules_HotkeyPeekFences" xml:space="preserve">
     <value>快速透视/弹出栅栏</value>
   </data>
-  <data name="Rules_TabAppFocus" xml:space="preserve">
-    <value>前台应用规则</value>
-  </data>
   <data name="QuickSearch_NoResults" xml:space="preserve">
     <value>未找到匹配的项目</value>
   </data>
@@ -1503,12 +1497,6 @@
   </data>
   <data name="Rules_MoveRuleDown" xml:space="preserve">
     <value>下移规则优先级</value>
-  </data>
-  <data name="Rules_ColProcessName" xml:space="preserve">
-    <value>进程名</value>
-  </data>
-  <data name="Rules_ColHideAll" xml:space="preserve">
-    <value>隐藏全部</value>
   </data>
   <data name="FenceSettings_SmartQueryMode" xml:space="preserve">
     <value>查询模式</value>

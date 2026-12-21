@@ -174,7 +174,6 @@ public sealed class ConfigService
             config.ThemePreference = ThemePreference.System;
         config.Language ??= string.Empty;
         config.PageNames ??= [];
-        config.AppFocusRules ??= [];
 
         var normalizedProfiles = new Dictionary<string, Dictionary<string, MonitorFenceBounds>>(StringComparer.OrdinalIgnoreCase);
         if (config.MonitorProfiles is not null)
