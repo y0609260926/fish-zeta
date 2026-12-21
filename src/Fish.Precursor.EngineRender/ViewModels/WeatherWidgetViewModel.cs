@@ -25,8 +25,8 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
     private bool _isActive = true;
     private bool _disposed;
 
-    public override double MinWidth => 280;
-    public override double MinHeight => 196;
+    public override double MinWidth => 296;
+    public override double MinHeight => 224;
 
     [ObservableProperty]
     public partial string LocationText { get; set; } = string.Empty;
@@ -53,6 +53,9 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
     public partial string UpdatedText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string TodayRangeText { get; set; } = string.Empty;
+
+    [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
@@ -76,7 +79,9 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
     public string FeelsLikeLabel => IsChineseUi ? "体感" : "Feels";
     public string HumidityLabel => IsChineseUi ? "湿度" : "Humidity";
     public string WindLabel => IsChineseUi ? "风速" : "Wind";
-    public string SearchPlaceholder => IsChineseUi ? "输入城市名搜索..." : "Search city...";
+    public string SearchPlaceholder => IsChineseUi ? "输入城市名，如 北京 / 上海..." : "Search city, e.g. Tokyo...";
+    public string SearchButtonLabel => IsChineseUi ? "搜索" : "Search";
+    public string AutoLocateButtonLabel => IsChineseUi ? "自动定位当前位置" : "Detect current location";
     public string AutoLocateTooltip => IsChineseUi ? "自动定位" : "Auto-locate";
     public string SearchCityTooltip => IsChineseUi ? "切换城市" : "Change city";
     public string RefreshTooltip => IsChineseUi ? "刷新天气" : "Refresh";
@@ -317,8 +322,16 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
         Forecasts.Clear();
         var today = DateOnly.FromDateTime(DateTime.Now);
         var count = 0;
+        TodayRangeText = string.Empty;
         foreach (var day in snapshot.DailyForecast)
         {
+            if (count == 0)
+            {
+                TodayRangeText = IsChineseUi
+                    ? string.Create(CultureInfo.InvariantCulture, $"最高 {Math.Round(day.TempMaxC):0}°  最低 {Math.Round(day.TempMinC):0}°")
+                    : string.Create(CultureInfo.InvariantCulture, $"H:{Math.Round(day.TempMaxC):0}°  L:{Math.Round(day.TempMinC):0}°");
+            }
+
             if (count >= 3)
                 break;
 

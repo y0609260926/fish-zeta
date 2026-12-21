@@ -19,6 +19,7 @@
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType"
+        StateChanged="Window_StateChanged"
         SourceInitialized="Window_SourceInitialized">
 
     <WindowChrome.WindowChrome>
@@ -30,6 +31,8 @@
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
+        <views:InverseBooleanToVisibilityConverter x:Key="InvBoolToVis" />
+
         <DataTemplate DataType="{x:Type vm:SystemPerfWidgetViewModel}">
             <views:SystemPerfWidgetView />
         </DataTemplate>
@@ -38,25 +41,49 @@
         </DataTemplate>
 
         <Geometry x:Key="IconRefresh">M19,12 A7,7 0 1,1 16.9,7.1 M19,4 V8 H15</Geometry>
+        <Geometry x:Key="IconLock">M7,11 V8 A5,5 0 0,1 17,8 V11 M6,11 H18 A2,2 0 0,1 20,13 V19 A2,2 0 0,1 18,21 H6 A2,2 0 0,1 4,19 V13 A2,2 0 0,1 6,11 Z</Geometry>
+        <Geometry x:Key="IconUnlock">M7,11 V8 A5,5 0 0,1 16.5,6 M6,11 H18 A2,2 0 0,1 20,13 V19 A2,2 0 0,1 18,21 H6 A2,2 0 0,1 4,19 V13 A2,2 0 0,1 6,11 Z</Geometry>
         <Geometry x:Key="IconClose">M6,6 L18,18 M18,6 L6,18</Geometry>
 
         <Style x:Key="HeaderActionBtnStyle" TargetType="Button">
-            <Setter Property="Width" Value="22" />
-            <Setter Property="Height" Value="22" />
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#28808080" />
+                                <Setter TargetName="Bd" Property="Background" Value="#24808080" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#38808080" />
                             </Trigger>
                         </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="WidgetResizeThumbStyle" TargetType="Thumb">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Thumb">
+                        <Border Background="{TemplateBinding Background}">
+                            <Path Data="M11,13 L13,11 M7,13 L13,7"
+                                  Stroke="{Binding MutedTextBrush}"
+                                  StrokeThickness="1.2"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  Opacity="0.45" />
+                        </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -72,67 +99,127 @@
                 ClipToBounds="True">
             <Grid>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="28" />
+                    <RowDefinition Height="32" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
+                <!-- Top Specular Fluent Rim Highlight -->
+                <Border Grid.Row="0"
+                        Grid.RowSpan="2"
+                        BorderBrush="{Binding TopHighlightBrush}"
+                        BorderThickness="0,1,0,0"
+                        CornerRadius="7"
+                        IsHitTestVisible="False" />
+
                 <!-- Drag Header Bar -->
-                <Grid Grid.Row="0"
-                      Background="Transparent"
-                      MouseLeftButtonDown="Header_MouseLeftButtonDown"
-                      MouseMove="Header_MouseMove"
-                      MouseLeftButtonUp="Header_MouseLeftButtonUp">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <Border Grid.Row="0"
+                        BorderBrush="{Binding DividerBrush}"
+                        BorderThickness="0,0,0,1">
+                    <Grid x:Name="HeaderBar"
+                          Background="Transparent"
+                          MouseLeftButtonDown="Header_MouseLeftButtonDown"
+                          MouseMove="Header_MouseMove"
+                          MouseLeftButtonUp="Header_MouseLeftButtonUp"
+                          LostMouseCapture="Header_LostMouseCapture">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Cursor" Value="SizeAll" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                                        <Setter Property="Cursor" Value="Arrow" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
 
-                    <TextBlock Grid.Column="0"
-                               Text="{Binding Title}"
-                               FontSize="11.5"
-                               FontWeight="SemiBold"
-                               Foreground="{Binding SecondaryTextBrush}"
-                               VerticalAlignment="Center"
-                               Margin="12,0,6,0"
-                               TextTrimming="CharacterEllipsis" />
-
-                    <StackPanel x:Name="HeaderActions"
-                                Grid.Column="1"
-                                Orientation="Horizontal"
+                        <!-- Subtle Accent Indicator Pill -->
+                        <Border Grid.Column="0"
+                                Width="3"
+                                Height="12"
+                                CornerRadius="1.5"
+                                Background="{Binding AccentBrush}"
                                 VerticalAlignment="Center"
-                                Margin="0,0,6,0"
-                                Opacity="0.35">
-                        <Button Style="{StaticResource HeaderActionBtnStyle}"
-                                Click="RefreshButton_Click">
-                            <Path Data="{StaticResource IconRefresh}"
-                                  Width="11" Height="11" Stretch="Uniform"
-                                  Stroke="{Binding SecondaryTextBrush}"
-                                  StrokeThickness="1.7"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                        </Button>
-                        <Button Style="{StaticResource HeaderActionBtnStyle}"
-                                Click="RemoveButton_Click">
-                            <Path Data="{StaticResource IconClose}"
-                                  Width="10" Height="10" Stretch="Uniform"
-                                  Stroke="{Binding SecondaryTextBrush}"
-                                  StrokeThickness="1.8"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                        </Button>
-                    </StackPanel>
-                </Grid>
+                                Margin="11,0,7,0"
+                                Opacity="0.88" />
+
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Title}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{Binding SecondaryTextBrush}"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0"
+                                   TextTrimming="CharacterEllipsis" />
+
+                        <StackPanel x:Name="HeaderActions"
+                                    Grid.Column="2"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,6,0"
+                                    Opacity="0.45">
+                            <Button Style="{StaticResource HeaderActionBtnStyle}"
+                                    ToolTip="{Binding LockTooltip}"
+                                    Click="LockButton_Click">
+                                <Path Width="11.5" Height="11.5" Stretch="Uniform"
+                                      StrokeThickness="1.7"
+                                      StrokeLineJoin="Round"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                    <Path.Style>
+                                        <Style TargetType="Path">
+                                            <Setter Property="Data" Value="{StaticResource IconUnlock}" />
+                                            <Setter Property="Stroke" Value="{Binding SecondaryTextBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsLocked}" Value="True">
+                                                    <Setter Property="Data" Value="{StaticResource IconLock}" />
+                                                    <Setter Property="Stroke" Value="{Binding AccentBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                            </Button>
+                            <Button Style="{StaticResource HeaderActionBtnStyle}"
+                                    ToolTip="{Binding RefreshActionTooltip}"
+                                    Click="RefreshButton_Click">
+                                <Path Data="{StaticResource IconRefresh}"
+                                      Width="11.5" Height="11.5" Stretch="Uniform"
+                                      Stroke="{Binding SecondaryTextBrush}"
+                                      StrokeThickness="1.7"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Button>
+                            <Button Style="{StaticResource HeaderActionBtnStyle}"
+                                    ToolTip="{Binding RemoveActionTooltip}"
+                                    Click="RemoveButton_Click">
+                                <Path Data="{StaticResource IconClose}"
+                                      Width="10" Height="10" Stretch="Uniform"
+                                      Stroke="{Binding SecondaryTextBrush}"
+                                      StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
                 <!-- Widget Body -->
                 <ContentControl Grid.Row="1" Content="{Binding}" Focusable="False" />
 
-                <!-- Bottom-Right Resize Grip -->
+                <!-- Bottom-Right Resize Grip (hidden when locked) -->
                 <Thumb x:Name="ResizeThumb"
                        Grid.Row="1"
-                       Width="14"
-                       Height="14"
+                       Style="{StaticResource WidgetResizeThumbStyle}"
+                       Visibility="{Binding IsLocked, Converter={StaticResource InvBoolToVis}}"
+                       Width="15"
+                       Height="15"
+                       Margin="0,0,2,2"
                        HorizontalAlignment="Right"
                        VerticalAlignment="Bottom"
                        Cursor="SizeNWSE"
-                       Opacity="0.01"
+                       DragStarted="ResizeThumb_DragStarted"
                        DragDelta="ResizeThumb_DragDelta"
                        DragCompleted="ResizeThumb_DragCompleted" />
             </Grid>

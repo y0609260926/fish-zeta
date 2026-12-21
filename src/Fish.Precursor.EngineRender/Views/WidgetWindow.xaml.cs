@@ -14,9 +14,11 @@ public partial class WidgetWindow : Window
     private readonly IWidgetHostContext _host;
 
     private bool _isDragging;
+    private bool _isResizing;
     private Point _dragStartScreen;
     private double _dragStartLeft;
     private double _dragStartTop;
+    private Point _lastDragDpiScale = new(1, 1);
 
     public WidgetViewModelBase ViewModel => _vm;
 
@@ -30,7 +32,7 @@ public partial class WidgetWindow : Window
 
         _vm.BackdropChanged += OnBackdropChanged;
         MouseEnter += (_, _) => HeaderActions.Opacity = 1.0;
-        MouseLeave += (_, _) => HeaderActions.Opacity = 0.35;
+        MouseLeave += (_, _) => HeaderActions.Opacity = 0.45;
         ContextMenuOpening += OnContextMenuOpening;
         Closed += OnWindowClosed;
 
@@ -41,6 +43,12 @@ public partial class WidgetWindow : Window
     {
         _host.AttachToDesktopLayer(this);
         _host.ApplyBackdrop(this, _vm.EnableBlur);
+    }
+
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Minimized)
+            WindowState = WindowState.Normal;
     }
 
     private void OnBackdropChanged()
@@ -98,16 +106,45 @@ public partial class WidgetWindow : Window
         }
     }
 
+    private static bool IsInsideInteractiveControl(DependencyObject? source)
+    {
+        var cur = source;
+        while (cur is not null)
+        {
+            if (cur is ButtonBase or TextBoxBase)
+                return true;
+            cur = VisualTreeHelper.GetParent(cur);
+        }
+        return false;
+    }
+
+    private Point GetPhysicalCursorPoint(MouseEventArgs e)
+    {
+        if (_host.TryGetPhysicalCursorPos(out var x, out var y))
+            return new Point(x, y);
+        return PointToScreen(e.GetPosition(this));
+    }
+
+    private Point GetDpiScale()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return new Point(
+            dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0,
+            dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0);
+    }
+
     private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_vm.IsEffectiveLocked || e.ClickCount > 1)
+        if (_vm.IsLocked || e.ClickCount > 1 || IsInsideInteractiveControl(e.OriginalSource as DependencyObject))
             return;
 
         _isDragging = true;
-        _dragStartScreen = PointToScreen(e.GetPosition(this));
+        _dragStartScreen = GetPhysicalCursorPoint(e);
         _dragStartLeft = Left;
         _dragStartTop = Top;
-        ((UIElement)sender).CaptureMouse();
+        _lastDragDpiScale = GetDpiScale();
+        _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: true);
+        HeaderBar.CaptureMouse();
         e.Handled = true;
     }
 
@@ -116,19 +153,24 @@ public partial class WidgetWindow : Window
         if (!_isDragging)
             return;
 
-        if (e.LeftButton != MouseButtonState.Pressed)
+        if (_vm.IsLocked || e.LeftButton != MouseButtonState.Pressed)
         {
-            EndDrag((UIElement)sender);
+            EndDrag(commitBounds: !_vm.IsLocked);
             return;
         }
 
-        var currentScreen = PointToScreen(e.GetPosition(this));
-        var dpi = VisualTreeHelper.GetDpi(this);
-        var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
-        var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+        var currentScreen = GetPhysicalCursorPoint(e);
+        var dpiScale = GetDpiScale();
+        if (Math.Abs(dpiScale.X - _lastDragDpiScale.X) > 0.001 || Math.Abs(dpiScale.Y - _lastDragDpiScale.Y) > 0.001)
+        {
+            _dragStartLeft = Left;
+            _dragStartTop = Top;
+            _dragStartScreen = currentScreen;
+            _lastDragDpiScale = dpiScale;
+        }
 
-        var proposedX = _dragStartLeft + (currentScreen.X - _dragStartScreen.X) / scaleX;
-        var proposedY = _dragStartTop + (currentScreen.Y - _dragStartScreen.Y) / scaleY;
+        var proposedX = _dragStartLeft + (currentScreen.X - _dragStartScreen.X) / dpiScale.X;
+        var proposedY = _dragStartTop + (currentScreen.Y - _dragStartScreen.Y) / dpiScale.Y;
 
         var snapped = _host.SnapMove(_vm.Id, new WidgetRect(proposedX, proposedY, Width, Height));
         Left = snapped.X;
@@ -140,23 +182,45 @@ public partial class WidgetWindow : Window
         if (!_isDragging)
             return;
 
-        EndDrag((UIElement)sender);
+        EndDrag(commitBounds: true);
         e.Handled = true;
     }
 
-    private void EndDrag(UIElement element)
+    private void Header_LostMouseCapture(object sender, MouseEventArgs e)
     {
-        _isDragging = false;
-        if (element.IsMouseCaptured)
-            element.ReleaseMouseCapture();
+        if (_isDragging)
+            EndDrag(commitBounds: true);
+    }
 
-        _vm.UpdateBounds(new WidgetRect(Left, Top, Width, Height), persist: true);
+    private void EndDrag(bool commitBounds)
+    {
+        if (!_isDragging)
+            return;
+
+        _isDragging = false;
+        if (HeaderBar.IsMouseCaptured)
+            HeaderBar.ReleaseMouseCapture();
+
+        _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
+
+        if (commitBounds)
+            _vm.UpdateBounds(new WidgetRect(Left, Top, Width, Height), persist: true);
+
         _host.SendToDesktopLayer(this);
+    }
+
+    private void ResizeThumb_DragStarted(object sender, DragStartedEventArgs e)
+    {
+        if (_vm.IsLocked)
+            return;
+
+        _isResizing = true;
+        _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: true);
     }
 
     private void ResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
     {
-        if (_vm.IsEffectiveLocked)
+        if (_vm.IsLocked || !_isResizing)
             return;
 
         var proposedW = Math.Max(_vm.MinWidth, Width + e.HorizontalChange);
@@ -168,11 +232,17 @@ public partial class WidgetWindow : Window
 
     private void ResizeThumb_DragCompleted(object sender, DragCompletedEventArgs e)
     {
-        if (_vm.IsEffectiveLocked)
+        if (!_isResizing)
             return;
 
-        _vm.UpdateBounds(new WidgetRect(Left, Top, Width, Height), persist: true);
+        _isResizing = false;
+        _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
+
+        if (!_vm.IsLocked)
+            _vm.UpdateBounds(new WidgetRect(Left, Top, Width, Height), persist: true);
     }
+
+    private void LockButton_Click(object sender, RoutedEventArgs e) => _vm.ToggleLocalLock();
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => _vm.RefreshNow();
 
@@ -180,6 +250,14 @@ public partial class WidgetWindow : Window
 
     private void OnWindowClosed(object? sender, EventArgs e)
     {
+        if (_isDragging)
+            EndDrag(commitBounds: false);
+        if (_isResizing)
+        {
+            _isResizing = false;
+            _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
+        }
+
         _vm.BackdropChanged -= OnBackdropChanged;
         _vm.Dispose();
     }

@@ -4,6 +4,7 @@ using System.Windows.Interop;
 using Fish.Precursor.EngineRender.Contracts;
 using FishZeta.Interop;
 using FishZeta.Models;
+using Windows.Win32;
 
 namespace FishZeta.Services;
 
@@ -20,7 +21,6 @@ internal sealed class FishZetaWidgetHostContext : IWidgetHostContext
         _getSiblingBounds = getSiblingBounds;
     }
 
-    public bool IsGloballyLocked => _fenceManager.IsLocked;
     public bool IsLightTheme => ThemeService.IsCurrentLightTheme;
     public bool IsChineseUi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
     public int ActivePageIndex => _fenceManager.ActivePageIndex;
@@ -36,7 +36,26 @@ internal sealed class FishZetaWidgetHostContext : IWidgetHostContext
     }
 
     public void ApplyBackdrop(Window window, bool enableBlur)
-        => DesktopHostHelper.ApplyBackdrop(window, enableBlur, FenceCornerStyle.Round);
+    {
+        DesktopHostHelper.RefreshWindowTheme(window, IsLightTheme);
+        DesktopHostHelper.ApplyBackdrop(window, enableBlur, FenceCornerStyle.Round);
+    }
+
+    public void ApplyDragBackdrop(Window window, bool enableBlur, bool isDragging)
+        => DesktopHostHelper.ApplyDragBackdrop(window, enableBlur, isDragging);
+
+    public bool TryGetPhysicalCursorPos(out double x, out double y)
+    {
+        if (PInvoke.GetCursorPos(out var pt))
+        {
+            x = pt.X;
+            y = pt.Y;
+            return true;
+        }
+        x = 0;
+        y = 0;
+        return false;
+    }
 
     public WidgetRect SnapMove(string widgetId, WidgetRect moving)
     {

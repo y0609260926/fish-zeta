@@ -41,12 +41,8 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
     public partial bool EnableBlur { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEffectiveLocked))]
+    [NotifyPropertyChangedFor(nameof(LockTooltip))]
     public partial bool IsLocked { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEffectiveLocked))]
-    public partial bool IsGloballyLocked { get; set; }
 
     [ObservableProperty]
     public partial bool IsLightTheme { get; set; }
@@ -70,10 +66,29 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
     public partial Brush CardTileBrush { get; set; } = Brushes.Transparent;
 
     [ObservableProperty]
+    public partial Brush CardBorderBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush TopHighlightBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush DividerBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush PillSurfaceBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
     public partial Brush TrackBrush { get; set; } = Brushes.Transparent;
 
-    public bool IsEffectiveLocked => IsLocked || IsGloballyLocked;
+    [ObservableProperty]
+    public partial Brush AccentBrush { get; set; } = Brushes.DeepSkyBlue;
+
     public bool IsChineseUi => Host.IsChineseUi;
+    public string LockTooltip => IsLocked
+        ? (IsChineseUi ? "已锁定位置（点击解锁）" : "Position locked (click to unlock)")
+        : (IsChineseUi ? "锁定此小组件位置" : "Lock widget position");
+    public string RefreshActionTooltip => IsChineseUi ? "立即刷新" : "Refresh";
+    public string RemoveActionTooltip => IsChineseUi ? "移除小组件" : "Remove widget";
 
     public event Action? BackdropChanged;
 
@@ -95,7 +110,6 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
         SurfaceOpacity = Math.Clamp(config.Opacity, 0.25, 1.0);
         EnableBlur = config.EnableBlur;
         IsLocked = config.IsLocked;
-        IsGloballyLocked = host.IsGloballyLocked;
 
         ApplyTheme(host.IsLightTheme);
     }
@@ -149,26 +163,36 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
 
     protected void RebuildThemeBrushes()
     {
-        var alpha = (byte)Math.Clamp(Math.Round(SurfaceOpacity * 255.0), 40, 255);
+        var alpha = (byte)Math.Clamp(Math.Round(SurfaceOpacity * 255.0), 48, 255);
         if (IsLightTheme)
         {
-            SurfaceBrush = CreateFrozenBrush(Color.FromArgb(alpha, 245, 245, 247));
-            BorderBrush = CreateFrozenBrush(Color.FromArgb(42, 0, 0, 0));
-            PrimaryTextBrush = CreateFrozenBrush(Color.FromArgb(235, 0, 0, 0));
-            SecondaryTextBrush = CreateFrozenBrush(Color.FromArgb(175, 0, 0, 0));
-            MutedTextBrush = CreateFrozenBrush(Color.FromArgb(128, 0, 0, 0));
-            CardTileBrush = CreateFrozenBrush(Color.FromArgb(20, 0, 0, 0));
-            TrackBrush = CreateFrozenBrush(Color.FromArgb(30, 0, 0, 0));
+            SurfaceBrush = CreateFrozenBrush(Color.FromArgb(alpha, 246, 247, 250));
+            BorderBrush = CreateFrozenBrush(Color.FromArgb(44, 0, 0, 0));
+            TopHighlightBrush = CreateFrozenBrush(Color.FromArgb(165, 255, 255, 255));
+            DividerBrush = CreateFrozenBrush(Color.FromArgb(24, 0, 0, 0));
+            PrimaryTextBrush = CreateFrozenBrush(Color.FromArgb(238, 16, 18, 22));
+            SecondaryTextBrush = CreateFrozenBrush(Color.FromArgb(182, 24, 28, 36));
+            MutedTextBrush = CreateFrozenBrush(Color.FromArgb(132, 36, 42, 54));
+            CardTileBrush = CreateFrozenBrush(Color.FromArgb(176, 255, 255, 255));
+            CardBorderBrush = CreateFrozenBrush(Color.FromArgb(26, 0, 0, 0));
+            PillSurfaceBrush = CreateFrozenBrush(Color.FromArgb(18, 0, 0, 0));
+            TrackBrush = CreateFrozenBrush(Color.FromArgb(28, 15, 23, 42));
+            AccentBrush = CreateFrozenBrush(Color.FromRgb(0, 103, 192));
         }
         else
         {
-            SurfaceBrush = CreateFrozenBrush(Color.FromArgb(alpha, 28, 28, 32));
-            BorderBrush = CreateFrozenBrush(Color.FromArgb(46, 255, 255, 255));
-            PrimaryTextBrush = CreateFrozenBrush(Color.FromArgb(245, 255, 255, 255));
-            SecondaryTextBrush = CreateFrozenBrush(Color.FromArgb(204, 255, 255, 255));
-            MutedTextBrush = CreateFrozenBrush(Color.FromArgb(148, 255, 255, 255));
+            SurfaceBrush = CreateFrozenBrush(Color.FromArgb(alpha, 24, 25, 30));
+            BorderBrush = CreateFrozenBrush(Color.FromArgb(52, 255, 255, 255));
+            TopHighlightBrush = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+            DividerBrush = CreateFrozenBrush(Color.FromArgb(24, 255, 255, 255));
+            PrimaryTextBrush = CreateFrozenBrush(Color.FromArgb(248, 255, 255, 255));
+            SecondaryTextBrush = CreateFrozenBrush(Color.FromArgb(208, 240, 244, 250));
+            MutedTextBrush = CreateFrozenBrush(Color.FromArgb(146, 210, 218, 230));
             CardTileBrush = CreateFrozenBrush(Color.FromArgb(22, 255, 255, 255));
-            TrackBrush = CreateFrozenBrush(Color.FromArgb(38, 255, 255, 255));
+            CardBorderBrush = CreateFrozenBrush(Color.FromArgb(28, 255, 255, 255));
+            PillSurfaceBrush = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255));
+            TrackBrush = CreateFrozenBrush(Color.FromArgb(36, 255, 255, 255));
+            AccentBrush = CreateFrozenBrush(Color.FromRgb(96, 205, 255));
         }
     }
 

@@ -97,19 +97,22 @@ public sealed class WidgetHostManager : IDisposable
         foreach (var win in _windows)
         {
             var shouldShow = visible && win.ViewModel.PageIndex == activePage;
-            win.Visibility = shouldShow ? Visibility.Visible : Visibility.Collapsed;
-            win.ViewModel.SetActive(shouldShow);
             if (shouldShow)
+            {
+                if (!win.IsVisible)
+                    win.Show();
+                else
+                    win.Visibility = Visibility.Visible;
                 _host.SendToDesktopLayer(win);
+            }
+            else if (win.IsVisible)
+            {
+                win.Visibility = Visibility.Collapsed;
+            }
+            win.ViewModel.SetActive(shouldShow);
         }
 
         UpdateEnginePauseState();
-    }
-
-    public void OnGlobalLockChanged(bool isLocked)
-    {
-        foreach (var win in _windows)
-            win.ViewModel.IsGloballyLocked = isLocked;
     }
 
     public void OnThemeChanged(bool isLightTheme)
@@ -171,7 +174,16 @@ public sealed class WidgetHostManager : IDisposable
 
         var win = new WidgetWindow(vm, _host);
         _windows.Add(win);
-        win.Show();
+        var shouldShow = _host.AreWidgetsVisible && cfg.PageIndex == _host.ActivePageIndex;
+        if (shouldShow)
+        {
+            win.Show();
+        }
+        else
+        {
+            win.Visibility = Visibility.Collapsed;
+            vm.SetActive(false);
+        }
     }
 
     private void UpdateEnginePauseState()

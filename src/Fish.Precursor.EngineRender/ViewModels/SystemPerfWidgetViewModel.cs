@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Fish.Precursor.EngineRender.Contracts;
@@ -11,6 +12,19 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
 {
     private const int HistoryCapacity = 32;
 
+    private static readonly SolidColorBrush CpuNormalBrush = Freeze(Color.FromRgb(56, 189, 248));
+    private static readonly SolidColorBrush RamNormalBrush = Freeze(Color.FromRgb(74, 222, 128));
+    private static readonly SolidColorBrush GpuNormalBrush = Freeze(Color.FromRgb(192, 132, 252));
+    private static readonly SolidColorBrush LoadWarnBrush = Freeze(Color.FromRgb(251, 191, 36));
+    private static readonly SolidColorBrush LoadHighBrush = Freeze(Color.FromRgb(248, 113, 113));
+
+    private static SolidColorBrush Freeze(Color c)
+    {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+
     private readonly ISystemPerfEngine _engine;
     private readonly DispatcherTimer _pollTimer;
     private readonly List<double> _cpuHistoryBuffer = new(HistoryCapacity);
@@ -18,8 +32,8 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
     private bool _isActive = true;
     private bool _disposed;
 
-    public override double MinWidth => 300;
-    public override double MinHeight => 192;
+    public override double MinWidth => 316;
+    public override double MinHeight => 216;
 
     [ObservableProperty]
     public partial bool IsEngineAvailable { get; set; }
@@ -62,6 +76,18 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
 
     [ObservableProperty]
     public partial string GpuVramDetailText { get; set; } = "-- / -- GB";
+
+    [ObservableProperty]
+    public partial string GpuVramPercentText { get; set; } = "--%";
+
+    [ObservableProperty]
+    public partial Brush CpuGaugeBrush { get; set; } = CpuNormalBrush;
+
+    [ObservableProperty]
+    public partial Brush MemoryGaugeBrush { get; set; } = RamNormalBrush;
+
+    [ObservableProperty]
+    public partial Brush GpuGaugeBrush { get; set; } = GpuNormalBrush;
 
     [ObservableProperty]
     public partial IReadOnlyList<double> CpuHistory { get; set; } = [];
@@ -149,6 +175,7 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
         if (snap.HasCpuData)
         {
             CpuPercent = snap.CpuTotalPercent;
+            CpuGaugeBrush = ResolveLoadBrush(snap.CpuTotalPercent, CpuNormalBrush, warnAt: 75, highAt: 90);
             CpuPercentText = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(snap.CpuTotalPercent):0}%");
 
             var freqText = snap.CpuFrequencyMhz >= 1000
@@ -156,7 +183,7 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
                 : snap.CpuFrequencyMhz > 0 ? $"{snap.CpuFrequencyMhz} MHz" : "--";
 
             CpuDetailText = snap.CpuLogicalCores > 0
-                ? (IsChineseUi ? $"{freqText} · {snap.CpuLogicalCores} 线程" : $"{freqText} · {snap.CpuLogicalCores}T")
+                ? (IsChineseUi ? $"{freqText} · {snap.CpuLogicalCores}T" : $"{freqText} · {snap.CpuLogicalCores}T")
                 : freqText;
 
             AppendHistory(_cpuHistoryBuffer, snap.CpuTotalPercent);
@@ -166,6 +193,7 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
         if (snap.HasMemoryData)
         {
             MemoryPercent = snap.MemoryUsedPercent;
+            MemoryGaugeBrush = ResolveLoadBrush(snap.MemoryUsedPercent, RamNormalBrush, warnAt: 80, highAt: 92);
             MemoryPercentText = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(snap.MemoryUsedPercent):0}%");
             MemoryDetailText = string.Create(
                 CultureInfo.InvariantCulture,
@@ -178,6 +206,7 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
         if (snap.HasGpuUtilData)
         {
             GpuPercent = snap.GpuUtilizationPercent;
+            GpuGaugeBrush = ResolveLoadBrush(snap.GpuUtilizationPercent, GpuNormalBrush, warnAt: 80, highAt: 92);
             GpuPercentText = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(snap.GpuUtilizationPercent):0}%");
             AppendHistory(_gpuHistoryBuffer, snap.GpuUtilizationPercent);
             GpuHistory = _gpuHistoryBuffer.ToArray();
@@ -185,12 +214,14 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
         else
         {
             GpuPercent = 0;
+            GpuGaugeBrush = GpuNormalBrush;
             GpuPercentText = "--%";
         }
 
         if (snap.HasGpuVramData && snap.GpuVramTotalBytes > 0)
         {
             GpuVramPercent = snap.GpuVramUsedPercent;
+            GpuVramPercentText = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(snap.GpuVramUsedPercent):0}%");
             GpuVramDetailText = string.Create(
                 CultureInfo.InvariantCulture,
                 $"{snap.GpuVramUsedGiB:F1} / {snap.GpuVramTotalGiB:F1} GB");
@@ -198,8 +229,16 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
         else
         {
             GpuVramPercent = 0;
+            GpuVramPercentText = "--%";
             GpuVramDetailText = IsChineseUi ? "不可用" : "N/A";
         }
+    }
+
+    private static Brush ResolveLoadBrush(double pct, Brush normal, double warnAt, double highAt)
+    {
+        if (pct >= highAt) return LoadHighBrush;
+        if (pct >= warnAt) return LoadWarnBrush;
+        return normal;
     }
 
     private static void AppendHistory(List<double> buffer, double value)

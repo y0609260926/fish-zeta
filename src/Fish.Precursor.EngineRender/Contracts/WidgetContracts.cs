@@ -74,9 +74,9 @@ public sealed class WidgetInstanceConfig
                 PageIndex = pageIndex,
                 X = x,
                 Y = y,
-                Width = 310,
-                Height = 220,
-                Opacity = 0.80,
+                Width = 330,
+                Height = 256,
+                Opacity = 0.82,
                 EnableBlur = true,
                 WeatherAutoDetect = true,
                 WeatherRefreshMinutes = 20
@@ -88,9 +88,9 @@ public sealed class WidgetInstanceConfig
                 PageIndex = pageIndex,
                 X = x,
                 Y = y,
-                Width = 340,
-                Height = 216,
-                Opacity = 0.80,
+                Width = 360,
+                Height = 250,
+                Opacity = 0.82,
                 EnableBlur = true,
                 SamplingIntervalMs = 1000
             }
@@ -100,7 +100,6 @@ public sealed class WidgetInstanceConfig
 
 public interface IWidgetHostContext
 {
-    bool IsGloballyLocked { get; }
     bool IsLightTheme { get; }
     bool IsChineseUi { get; }
     int ActivePageIndex { get; }
@@ -109,6 +108,8 @@ public interface IWidgetHostContext
     void AttachToDesktopLayer(Window window);
     void SendToDesktopLayer(Window window);
     void ApplyBackdrop(Window window, bool enableBlur);
+    void ApplyDragBackdrop(Window window, bool enableBlur, bool isDragging);
+    bool TryGetPhysicalCursorPos(out double x, out double y);
     WidgetRect SnapMove(string widgetId, WidgetRect moving);
     WidgetRect SnapResize(string widgetId, WidgetRect resized, double minWidth, double minHeight);
     WidgetRect ClampToVisibleMonitors(WidgetRect box);

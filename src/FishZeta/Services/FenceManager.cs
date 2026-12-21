@@ -1559,6 +1559,14 @@ public sealed class FenceManager :
                 fence.PageIndex--;
         }
 
+        foreach (var widget in Config.Widgets)
+        {
+            if (widget.PageIndex == removedIdx)
+                widget.PageIndex = fallbackPage;
+            else if (widget.PageIndex > removedIdx)
+                widget.PageIndex--;
+        }
+
         // Shift PageNames
         var updatedNames = new Dictionary<int, string>();
         foreach (var (idx, title) in Config.PageNames)
@@ -1574,6 +1582,7 @@ public sealed class FenceManager :
 
         foreach (var win in _windows)
             win.ViewModel.SyncFromModelLayout();
+        _widgetHostManager?.SyncAllFromConfigLayout();
 
         ApplyPageAndVisibilityToWindows();
         ScheduleSave();
@@ -1719,7 +1728,6 @@ public sealed class FenceManager :
         Config.IsLocked = !Config.IsLocked;
         foreach (var win in _windows)
             win.ViewModel.IsLocked = Config.IsLocked;
-        _widgetHostManager?.OnGlobalLockChanged(Config.IsLocked);
 
         SyncNativeIconsAndSave();
         ScheduleSave();
@@ -1736,8 +1744,8 @@ public sealed class FenceManager :
         var wa = SystemParameters.WorkArea;
         var offset = (Config.Widgets.Count % 6) * 28;
         var isZh = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
-        var defaultW = kind == PrecursorWidgetKind.Weather ? 310 : 340;
-        var defaultH = kind == PrecursorWidgetKind.Weather ? 220 : 216;
+        var defaultW = kind == PrecursorWidgetKind.Weather ? 330 : 360;
+        var defaultH = kind == PrecursorWidgetKind.Weather ? 256 : 250;
         var x = Math.Max(wa.Left + 24, wa.Right - defaultW - 36 - offset);
         var y = Math.Min(wa.Top + 48 + offset, Math.Max(wa.Top + 24, wa.Bottom - defaultH - 24));
 

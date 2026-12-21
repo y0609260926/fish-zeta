@@ -274,6 +274,15 @@ public sealed class PrecursorWidgetsTests
         Assert.Equal("22%", perfVm.GpuPercentText);
         Assert.Equal("3.0 / 12.0 GB", perfVm.GpuVramDetailText);
         Assert.Equal(25.0, perfVm.GpuVramPercent, 1);
+
+        // Widget lock is independent of fence global lock and toggles cleanly
+        Assert.False(perfVm.IsLocked);
+        perfVm.ToggleLocalLock();
+        Assert.True(perfVm.IsLocked);
+        Assert.True(perfCfg.IsLocked);
+        perfVm.ToggleLocalLock();
+        Assert.False(perfVm.IsLocked);
+        Assert.False(perfCfg.IsLocked);
     }
 
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
@@ -302,7 +311,6 @@ public sealed class PrecursorWidgetsTests
 
     private sealed class StubWidgetHostContext : IWidgetHostContext
     {
-        public bool IsGloballyLocked => false;
         public bool IsLightTheme => false;
         public bool IsChineseUi => false;
         public int ActivePageIndex => 0;
@@ -310,6 +318,8 @@ public sealed class PrecursorWidgetsTests
         public void AttachToDesktopLayer(Window window) { }
         public void SendToDesktopLayer(Window window) { }
         public void ApplyBackdrop(Window window, bool enableBlur) { }
+        public void ApplyDragBackdrop(Window window, bool enableBlur, bool isDragging) { }
+        public bool TryGetPhysicalCursorPos(out double x, out double y) { x = 0; y = 0; return false; }
         public WidgetRect SnapMove(string widgetId, WidgetRect moving) => moving;
         public WidgetRect SnapResize(string widgetId, WidgetRect resized, double minWidth, double minHeight) => resized;
         public WidgetRect ClampToVisibleMonitors(WidgetRect box) => box;

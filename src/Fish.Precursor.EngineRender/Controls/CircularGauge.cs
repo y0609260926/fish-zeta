@@ -27,7 +27,7 @@ public sealed class CircularGauge : FrameworkElement
         nameof(IndicatorBrush),
         typeof(Brush),
         typeof(CircularGauge),
-        new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromRgb(96, 205, 255)), FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromRgb(56, 189, 248)), FrameworkPropertyMetadataOptions.AffectsRender));
 
     public double Percentage
     {
@@ -58,39 +58,55 @@ public sealed class CircularGauge : FrameworkElement
         base.OnRender(dc);
 
         var size = Math.Min(ActualWidth, ActualHeight);
-        if (size <= 4)
+        if (size <= 6)
             return;
 
         var thickness = Math.Clamp(StrokeThickness, 2.0, size / 3.0);
-        var radius = (size - thickness) / 2.0;
+        var radius = (size - thickness - 2.0) / 2.0;
         var center = new Point(ActualWidth / 2.0, ActualHeight / 2.0);
 
-        // Background track ring (270-degree open sweep from 135 deg to 405 deg)
         const double startDeg = 135.0;
         const double maxSweepDeg = 270.0;
 
+        // Background track ring
         var trackPen = new Pen(TrackBrush, thickness)
         {
             StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round
         };
         trackPen.Freeze();
-
         dc.DrawGeometry(null, trackPen, BuildArcGeometry(center, radius, startDeg, maxSweepDeg));
 
         var pct = Math.Clamp(double.IsFinite(Percentage) ? Percentage : 0.0, 0.0, 100.0);
-        if (pct <= 0.2)
+        if (pct <= 0.3)
             return;
 
         var sweep = maxSweepDeg * (pct / 100.0);
+        var arcGeom = BuildArcGeometry(center, radius, startDeg, sweep);
+
+        // Soft ambient halo beneath the active arc
+        if (IndicatorBrush is SolidColorBrush scb)
+        {
+            var haloColor = Color.FromArgb(46, scb.Color.R, scb.Color.G, scb.Color.B);
+            var haloBrush = new SolidColorBrush(haloColor);
+            haloBrush.Freeze();
+            var haloPen = new Pen(haloBrush, thickness + 4.0)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round
+            };
+            haloPen.Freeze();
+            dc.DrawGeometry(null, haloPen, arcGeom);
+        }
+
+        // Crisp main value arc
         var indicatorPen = new Pen(IndicatorBrush, thickness)
         {
             StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round
         };
         indicatorPen.Freeze();
-
-        dc.DrawGeometry(null, indicatorPen, BuildArcGeometry(center, radius, startDeg, sweep));
+        dc.DrawGeometry(null, indicatorPen, arcGeom);
     }
 
     private static StreamGeometry BuildArcGeometry(Point center, double radius, double startAngleDeg, double sweepAngleDeg)
