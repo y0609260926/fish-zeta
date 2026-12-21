@@ -29,6 +29,10 @@ namespace FishZeta::Concertante
     inline constexpr wchar_t kMsgRightDragCompleteName[] = L"FishZeta.Concertante.RightDragComplete";
     inline constexpr wchar_t kMsgRightDragCancelName[] = L"FishZeta.Concertante.RightDragCancel";
 
+    // OLE drag-and-drop clipboard formats produced by FishZeta FenceWindow
+    inline constexpr wchar_t kClipFormatSourceFence[] = L"FishZeta.SourceFenceId";
+    inline constexpr wchar_t kClipFormatItemPaths[] = L"FishZeta.ItemPaths";
+
 #pragma pack(push, 4)
     struct DesktopFilterSharedHeader
     {

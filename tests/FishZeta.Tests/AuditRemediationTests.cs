@@ -174,11 +174,10 @@ public sealed class AuditRemediationTests
         var publicDesktopFiles = new[] { @"C:\Users\Public\Desktop\App.lnk" };
         var portalFiles = new[] { @"D:\Projects\Spec.md" };
 
-        // Virtual fence drops onto desktop must be intercepted before Explorer runs IDropTarget::Drop
+        // Virtual fence drops onto desktop must be intercepted on mouse-button release
         Assert.True(FenceWindow.ShouldInterceptDesktopDrop(
             FenceKind.Virtual,
             escapePressed: false,
-            System.Windows.DragAction.Drop,
             System.Windows.DragDropKeyStates.None,
             isPointOnDesktop: true,
             desktopFiles,
@@ -187,7 +186,6 @@ public sealed class AuditRemediationTests
         Assert.True(FenceWindow.ShouldInterceptDesktopDrop(
             FenceKind.Virtual,
             escapePressed: false,
-            System.Windows.DragAction.Drop,
             System.Windows.DragDropKeyStates.ControlKey,
             isPointOnDesktop: true,
             publicDesktopFiles,
@@ -197,17 +195,15 @@ public sealed class AuditRemediationTests
         Assert.True(FenceWindow.ShouldInterceptDesktopDrop(
             FenceKind.Virtual,
             escapePressed: false,
-            System.Windows.DragAction.Drop,
             System.Windows.DragDropKeyStates.None,
             isPointOnDesktop: true,
             [],
             desktopDirs));
 
-        // Escape cancellation or ongoing drag or non-desktop targets must never be intercepted
+        // Escape cancellation, ongoing drag (mouse button still held), or non-desktop targets must never be intercepted
         Assert.False(FenceWindow.ShouldInterceptDesktopDrop(
             FenceKind.Virtual,
             escapePressed: true,
-            System.Windows.DragAction.Cancel,
             System.Windows.DragDropKeyStates.None,
             isPointOnDesktop: true,
             desktopFiles,
@@ -216,7 +212,6 @@ public sealed class AuditRemediationTests
         Assert.False(FenceWindow.ShouldInterceptDesktopDrop(
             FenceKind.Virtual,
             escapePressed: false,
-            System.Windows.DragAction.Continue,
             System.Windows.DragDropKeyStates.LeftMouseButton,
             isPointOnDesktop: true,
             desktopFiles,
@@ -225,7 +220,6 @@ public sealed class AuditRemediationTests
         Assert.False(FenceWindow.ShouldInterceptDesktopDrop(
             FenceKind.Virtual,
             escapePressed: false,
-            System.Windows.DragAction.Drop,
             System.Windows.DragDropKeyStates.None,
             isPointOnDesktop: false,
             desktopFiles,
@@ -235,7 +229,6 @@ public sealed class AuditRemediationTests
         Assert.False(FenceWindow.ShouldInterceptDesktopDrop(
             FenceKind.FolderPortal,
             escapePressed: false,
-            System.Windows.DragAction.Drop,
             System.Windows.DragDropKeyStates.None,
             isPointOnDesktop: true,
             portalFiles,
@@ -246,7 +239,6 @@ public sealed class AuditRemediationTests
         Assert.True(FenceWindow.ShouldInterceptDesktopDrop(
             FenceKind.SmartQuery,
             escapePressed: false,
-            System.Windows.DragAction.Drop,
             System.Windows.DragDropKeyStates.None,
             isPointOnDesktop: true,
             desktopFiles,
@@ -255,7 +247,6 @@ public sealed class AuditRemediationTests
         Assert.False(FenceWindow.ShouldInterceptDesktopDrop(
             FenceKind.SmartQuery,
             escapePressed: false,
-            System.Windows.DragAction.Drop,
             System.Windows.DragDropKeyStates.ControlKey,
             isPointOnDesktop: true,
             desktopFiles,

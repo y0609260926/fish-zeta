@@ -6,6 +6,7 @@
 #include <OleAuto.h>
 #include <CommCtrl.h>
 #include <ExDisp.h>
+#include <shellapi.h>
 #include <ShlObj.h>
 #include <Shlwapi.h>
 #include <algorithm>
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <new>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -72,9 +74,18 @@ namespace FishZeta::Concertante
         UINT g_wmRightDragComplete = 0;
         UINT g_wmRightDragCancel = 0;
 
+        // OLE drag-and-drop clipboard formats produced by FishZeta
+        UINT g_cfSourceFence = 0;
+        UINT g_cfItemPaths = 0;
+
+        class DesktopDropTargetProxy;
+
         HWND g_defViewHwnd = nullptr;
         HWND g_listViewHwnd = nullptr;
         HWND g_callbackHwnd = nullptr;
+        HWND g_dropTargetHwnd = nullptr;
+        DesktopDropTargetProxy* g_dropTargetProxy = nullptr;
+        bool g_dropTargetInstalled = false;
         bool g_defViewSubclassed = false;
         bool g_listViewSubclassed = false;
         std::atomic<bool> g_attached{ false };
@@ -840,6 +851,391 @@ namespace FishZeta::Concertante
                 PostMessageW(g_callbackHwnd, g_wmRightDragCancel, 0, 0);
         }
 
+        bool HasClipboardFormat(IDataObject* pDataObj, UINT cf) noexcept
+        {
+            if (pDataObj == nullptr || cf == 0)
+                return false;
+
+            FORMATETC fe{};
+            fe.cfFormat = static_cast<CLIPFORMAT>(cf);
+            fe.ptd = nullptr;
+            fe.dwAspect = DVASPECT_CONTENT;
+            fe.lindex = -1;
+            fe.tymed = TYMED_HGLOBAL;
+            return pDataObj->QueryGetData(&fe) == S_OK;
+        }
+
+        std::wstring GetKnownDesktopDir(REFKNOWNFOLDERID folderId) noexcept
+        {
+            PWSTR rawPath = nullptr;
+            if (FAILED(SHGetKnownFolderPath(folderId, 0, nullptr, &rawPath)) || rawPath == nullptr)
+                return {};
+
+            std::wstring dir;
+            try
+            {
+                dir.assign(rawPath);
+                while (!dir.empty() && (dir.back() == L'\\' || dir.back() == L'/'))
+                    dir.pop_back();
+            }
+            catch (...)
+            {
+                dir.clear();
+            }
+            CoTaskMemFree(rawPath);
+            return dir;
+        }
+
+        bool IsDirectChildOfDir(const std::wstring& path, const std::wstring& dir) noexcept
+        {
+            if (path.empty() || dir.empty())
+                return false;
+
+            size_t end = path.size();
+            while (end > 0 && (path[end - 1] == L'\\' || path[end - 1] == L'/'))
+                --end;
+
+            const size_t sep = path.find_last_of(L"\\/", end > 0 ? end - 1 : 0);
+            if (sep == std::wstring::npos || sep == 0)
+                return false;
+
+            if (sep != dir.size())
+                return false;
+
+            return _wcsnicmp(path.c_str(), dir.c_str(), sep) == 0;
+        }
+
+        bool AreAllHdropFilesInDesktopFolders(IDataObject* pDataObj) noexcept
+        {
+            if (pDataObj == nullptr)
+                return false;
+
+            FORMATETC fe{};
+            fe.cfFormat = CF_HDROP;
+            fe.ptd = nullptr;
+            fe.dwAspect = DVASPECT_CONTENT;
+            fe.lindex = -1;
+            fe.tymed = TYMED_HGLOBAL;
+
+            STGMEDIUM stg{};
+            if (FAILED(pDataObj->GetData(&fe, &stg)))
+                return false;
+
+            bool allOnDesktop = false;
+            if (stg.tymed == TYMED_HGLOBAL && stg.hGlobal != nullptr)
+            {
+                const auto hDrop = static_cast<HDROP>(GlobalLock(stg.hGlobal));
+                if (hDrop != nullptr)
+                {
+                    const UINT count = DragQueryFileW(hDrop, 0xFFFFFFFFu, nullptr, 0);
+                    if (count > 0)
+                    {
+                        const std::wstring userDesktop = GetKnownDesktopDir(FOLDERID_Desktop);
+                        const std::wstring publicDesktop = GetKnownDesktopDir(FOLDERID_PublicDesktop);
+                        if (!userDesktop.empty() || !publicDesktop.empty())
+                        {
+                            allOnDesktop = true;
+                            std::wstring filePath;
+                            for (UINT i = 0; i < count; ++i)
+                            {
+                                const UINT chars = DragQueryFileW(hDrop, i, nullptr, 0);
+                                if (chars == 0)
+                                {
+                                    allOnDesktop = false;
+                                    break;
+                                }
+
+                                try
+                                {
+                                    filePath.assign(chars, L'\0');
+                                    DragQueryFileW(hDrop, i, filePath.data(), chars + 1);
+                                }
+                                catch (...)
+                                {
+                                    allOnDesktop = false;
+                                    break;
+                                }
+
+                                if (!IsDirectChildOfDir(filePath, userDesktop)
+                                    && !IsDirectChildOfDir(filePath, publicDesktop))
+                                {
+                                    allOnDesktop = false;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    GlobalUnlock(stg.hGlobal);
+                }
+            }
+
+            ReleaseStgMedium(&stg);
+            return allOnDesktop;
+        }
+
+        class DesktopDropTargetProxy final : public IDropTarget
+        {
+        public:
+            explicit DesktopDropTargetProxy(IDropTarget* inner) noexcept
+                : m_inner(inner)
+            {
+                if (m_inner != nullptr)
+                    m_inner->AddRef();
+            }
+
+            void DetachInner() noexcept
+            {
+                if (m_inner != nullptr)
+                {
+                    m_inner->Release();
+                    m_inner = nullptr;
+                }
+                m_interceptFenceDrag = false;
+                m_blockSameFolderDrop = false;
+                m_forwardedToInner = false;
+            }
+
+            IFACEMETHODIMP QueryInterface(REFIID riid, void** ppvObject) override
+            {
+                if (ppvObject == nullptr)
+                    return E_POINTER;
+
+                if (riid == IID_IUnknown || riid == IID_IDropTarget)
+                {
+                    *ppvObject = static_cast<IDropTarget*>(this);
+                    AddRef();
+                    return S_OK;
+                }
+
+                *ppvObject = nullptr;
+                return E_NOINTERFACE;
+            }
+
+            IFACEMETHODIMP_(ULONG) AddRef() override
+            {
+                return m_refCount.fetch_add(1, std::memory_order_relaxed) + 1;
+            }
+
+            IFACEMETHODIMP_(ULONG) Release() override
+            {
+                const ULONG remaining = m_refCount.fetch_sub(1, std::memory_order_acq_rel) - 1;
+                if (remaining == 0)
+                    delete this;
+                return remaining;
+            }
+
+            IFACEMETHODIMP DragEnter(IDataObject* pDataObj, DWORD grfKeyState, POINTL pt, DWORD* pdwEffect) override
+            {
+                CallbackScopeGuard guard;
+                if (pdwEffect == nullptr)
+                    return E_INVALIDARG;
+
+                m_interceptFenceDrag = false;
+                m_blockSameFolderDrop = false;
+                m_forwardedToInner = false;
+
+                // Virtual fence drag: intercept directly in Explorer so dropping back onto the native
+                // desktop never invokes Shell's file move/copy (which causes "same destination folder").
+                if (HasClipboardFormat(pDataObj, g_cfSourceFence))
+                {
+                    m_interceptFenceDrag = true;
+                    *pdwEffect = (*pdwEffect & DROPEFFECT_MOVE) ? DROPEFFECT_MOVE : DROPEFFECT_NONE;
+                    return S_OK;
+                }
+
+                // FolderPortal / SmartQuery drag whose files already live directly on the Desktop:
+                // block non-copy moves onto the Desktop to prevent Explorer's same-folder error dialog.
+                if (HasClipboardFormat(pDataObj, g_cfItemPaths) && AreAllHdropFilesInDesktopFolders(pDataObj))
+                {
+                    m_blockSameFolderDrop = true;
+                    if ((grfKeyState & MK_CONTROL) == 0)
+                    {
+                        *pdwEffect = DROPEFFECT_NONE;
+                        return S_OK;
+                    }
+                }
+
+                if (m_inner != nullptr)
+                {
+                    m_forwardedToInner = true;
+                    return m_inner->DragEnter(pDataObj, grfKeyState, pt, pdwEffect);
+                }
+
+                *pdwEffect = DROPEFFECT_NONE;
+                return S_OK;
+            }
+
+            IFACEMETHODIMP DragOver(DWORD grfKeyState, POINTL pt, DWORD* pdwEffect) override
+            {
+                CallbackScopeGuard guard;
+                if (pdwEffect == nullptr)
+                    return E_INVALIDARG;
+
+                if (m_interceptFenceDrag)
+                {
+                    *pdwEffect = (*pdwEffect & DROPEFFECT_MOVE) ? DROPEFFECT_MOVE : DROPEFFECT_NONE;
+                    return S_OK;
+                }
+
+                if (m_blockSameFolderDrop && (grfKeyState & MK_CONTROL) == 0)
+                {
+                    if (m_forwardedToInner && m_inner != nullptr)
+                    {
+                        m_inner->DragLeave();
+                        m_forwardedToInner = false;
+                    }
+                    *pdwEffect = DROPEFFECT_NONE;
+                    return S_OK;
+                }
+
+                if (m_forwardedToInner && m_inner != nullptr)
+                    return m_inner->DragOver(grfKeyState, pt, pdwEffect);
+
+                *pdwEffect = DROPEFFECT_NONE;
+                return S_OK;
+            }
+
+            IFACEMETHODIMP DragLeave() override
+            {
+                CallbackScopeGuard guard;
+                const bool wasForwarded = m_forwardedToInner;
+                m_interceptFenceDrag = false;
+                m_blockSameFolderDrop = false;
+                m_forwardedToInner = false;
+
+                if (wasForwarded && m_inner != nullptr)
+                    return m_inner->DragLeave();
+
+                return S_OK;
+            }
+
+            IFACEMETHODIMP Drop(IDataObject* pDataObj, DWORD grfKeyState, POINTL pt, DWORD* pdwEffect) override
+            {
+                CallbackScopeGuard guard;
+                if (pdwEffect == nullptr)
+                    return E_INVALIDARG;
+
+                const bool wasFence = m_interceptFenceDrag || HasClipboardFormat(pDataObj, g_cfSourceFence);
+                const bool wasBlockedSameFolder = m_blockSameFolderDrop && ((grfKeyState & MK_CONTROL) == 0);
+                const bool wasForwarded = m_forwardedToInner;
+                m_interceptFenceDrag = false;
+                m_blockSameFolderDrop = false;
+                m_forwardedToInner = false;
+
+                if (wasFence || wasBlockedSameFolder)
+                {
+                    if (wasForwarded && m_inner != nullptr)
+                        m_inner->DragLeave();
+                    *pdwEffect = DROPEFFECT_NONE;
+                    return S_OK;
+                }
+
+                if (m_inner != nullptr)
+                    return m_inner->Drop(pDataObj, grfKeyState, pt, pdwEffect);
+
+                *pdwEffect = DROPEFFECT_NONE;
+                return S_OK;
+            }
+
+        private:
+            ~DesktopDropTargetProxy() noexcept
+            {
+                DetachInner();
+            }
+
+            std::atomic<ULONG> m_refCount{ 1 };
+            IDropTarget* m_inner = nullptr;
+            bool m_interceptFenceDrag = false;
+            bool m_blockSameFolderDrop = false;
+            bool m_forwardedToInner = false;
+        };
+
+        IDropTarget* FindOriginalDesktopDropTarget(HWND defViewHwnd, HWND listViewHwnd) noexcept
+        {
+            auto tryGet = [](HWND hwnd) noexcept -> IDropTarget*
+            {
+                if (hwnd == nullptr || !IsWindow(hwnd))
+                    return nullptr;
+                return reinterpret_cast<IDropTarget*>(GetPropW(hwnd, L"OleDropTargetInterface"));
+            };
+
+            if (IDropTarget* dt = tryGet(listViewHwnd))
+                return dt;
+            if (IDropTarget* dt = tryGet(defViewHwnd))
+                return dt;
+
+            HWND parent = GetParent(defViewHwnd);
+            if (IDropTarget* dt = tryGet(parent))
+                return dt;
+
+            HWND root = GetAncestor(defViewHwnd, GA_ROOT);
+            if (root != parent)
+            {
+                if (IDropTarget* dt = tryGet(root))
+                    return dt;
+            }
+
+            HWND progman = FindWindowW(L"Progman", nullptr);
+            if (progman != parent && progman != root)
+            {
+                if (IDropTarget* dt = tryGet(progman))
+                    return dt;
+            }
+
+            return nullptr;
+        }
+
+        void InstallDesktopDropTargetProxy(HWND defViewHwnd, HWND listViewHwnd) noexcept
+        {
+            if (g_dropTargetInstalled)
+                return;
+
+            HWND targetHwnd = nullptr;
+            if (defViewHwnd != nullptr && IsWindow(defViewHwnd) && GetPropW(defViewHwnd, L"OleDropTargetInterface") == nullptr)
+                targetHwnd = defViewHwnd;
+            else if (listViewHwnd != nullptr && IsWindow(listViewHwnd) && GetPropW(listViewHwnd, L"OleDropTargetInterface") == nullptr)
+                targetHwnd = listViewHwnd;
+
+            if (targetHwnd == nullptr)
+                return;
+
+            IDropTarget* origTarget = FindOriginalDesktopDropTarget(defViewHwnd, listViewHwnd);
+            if (origTarget == nullptr)
+                return;
+
+            auto* proxy = new (std::nothrow) DesktopDropTargetProxy(origTarget);
+            if (proxy == nullptr)
+                return;
+
+            if (SUCCEEDED(RegisterDragDrop(targetHwnd, proxy)))
+            {
+                g_dropTargetHwnd = targetHwnd;
+                g_dropTargetProxy = proxy;
+                g_dropTargetInstalled = true;
+            }
+            else
+            {
+                proxy->DetachInner();
+                proxy->Release();
+            }
+        }
+
+        void UninstallDesktopDropTargetProxy() noexcept
+        {
+            if (g_dropTargetInstalled && g_dropTargetHwnd != nullptr && IsWindow(g_dropTargetHwnd))
+                RevokeDragDrop(g_dropTargetHwnd);
+
+            g_dropTargetInstalled = false;
+            g_dropTargetHwnd = nullptr;
+
+            if (g_dropTargetProxy != nullptr)
+            {
+                g_dropTargetProxy->DetachInner();
+                g_dropTargetProxy->Release();
+                g_dropTargetProxy = nullptr;
+            }
+        }
+
         DWORD WINAPI DeferredUnloadProc(LPVOID param) noexcept
         {
             auto* mod = static_cast<HMODULE>(param);
@@ -1326,6 +1722,8 @@ namespace FishZeta::Concertante
         g_wmRightDragUpdate = RegisterWindowMessageW(kMsgRightDragUpdateName);
         g_wmRightDragComplete = RegisterWindowMessageW(kMsgRightDragCompleteName);
         g_wmRightDragCancel = RegisterWindowMessageW(kMsgRightDragCancelName);
+        g_cfSourceFence = RegisterClipboardFormatW(kClipFormatSourceFence);
+        g_cfItemPaths = RegisterClipboardFormatW(kClipFormatItemPaths);
     }
 
     UINT GetAttachMessage() noexcept { return g_wmAttach; }
@@ -1376,6 +1774,8 @@ namespace FishZeta::Concertante
 
         g_attached.store(true, std::memory_order_release);
 
+        InstallDesktopDropTargetProxy(defViewHwnd, listViewHwnd);
+
         RebuildHiddenIndexCacheIfDirty();
         ApplyPendingReposition();
         ClearHiddenSelectionAndFocus();
@@ -1415,6 +1815,7 @@ namespace FishZeta::Concertante
             return;
 
         CancelRightDrag(false);
+        UninstallDesktopDropTargetProxy();
 
         g_filterEnabled = false;
         g_doubleClickNotify = false;

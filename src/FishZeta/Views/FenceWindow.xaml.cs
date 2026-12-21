@@ -1430,20 +1430,29 @@ public partial class FenceWindow : Window
         }
 
         // Intercept drops onto the native Windows desktop before OLE invokes Explorer's IDropTarget::Drop.
-        // Without this, dropping a desktop-resident file back onto the Desktop triggers Explorer's
-        // "source and destination folder are the same" error dialog (or UAC/duplication for Public Desktop items).
+        // Concertante's native IDropTarget proxy in explorer.exe also intercepts FishZeta.SourceFenceId
+        // drops directly; this QueryContinueDrag guard additionally protects non-hooked fallback sessions
+        // and distinguishes Escape cancellation from an actual desktop drop.
         var droppedOnDesktop = false;
+        var cancelledByEscape = false;
         System.Drawing.Point desktopDropPoint = default;
         void OnQueryContinueDrag(object _, System.Windows.QueryContinueDragEventArgs args)
         {
-            if (args.EscapePressed || args.Action != System.Windows.DragAction.Drop)
+            if (args.EscapePressed)
+            {
+                cancelledByEscape = true;
+                return;
+            }
+
+            // WPF initializes QueryContinueDragEventArgs.Action to Continue and only promotes it to Drop
+            // in its default handler AFTER custom handlers run; inspect KeyStates to detect button release.
+            if (!IsDragDropRelease(args.EscapePressed, args.KeyStates))
                 return;
 
             if (PInvoke.GetCursorPos(out var pt)
                 && ShouldInterceptDesktopDrop(
                     sourceKind,
                     args.EscapePressed,
-                    args.Action,
                     args.KeyStates,
                     DesktopHostHelper.IsPointOnDesktopWindow(pt.X, pt.Y),
                     filePaths))
@@ -1468,14 +1477,28 @@ public partial class FenceWindow : Window
 
         // If dragged out onto native Windows desktop surface, remove from this fence
         // and let Concertante restore the icon onto the native desktop at cursor drop position.
-        if (droppedOnDesktop && isVirtualFence)
+        if (isVirtualFence && !cancelledByEscape)
         {
-            var pathSet = new HashSet<string>(allPaths, StringComparer.OrdinalIgnoreCase);
-            if (_vm.Items.Any(i => pathSet.Contains(i.FullPath)))
+            var shouldRemove = droppedOnDesktop;
+            var dropPt = desktopDropPoint;
+            if (!shouldRemove
+                && result == System.Windows.DragDropEffects.None
+                && PInvoke.GetCursorPos(out var currentPt)
+                && DesktopHostHelper.IsPointOnDesktopWindow(currentPt.X, currentPt.Y))
             {
-                _messenger.Send(new RemoveItemsFromFenceMessage(_vm.Id, allPaths, desktopDropPoint.X, desktopDropPoint.Y));
+                shouldRemove = true;
+                dropPt = currentPt;
             }
-            return;
+
+            if (shouldRemove)
+            {
+                var pathSet = new HashSet<string>(allPaths, StringComparer.OrdinalIgnoreCase);
+                if (_vm.Items.Any(i => pathSet.Contains(i.FullPath)))
+                {
+                    _messenger.Send(new RemoveItemsFromFenceMessage(_vm.Id, allPaths, dropPt.X, dropPt.Y));
+                }
+                return;
+            }
         }
 
         // If Explorer moved a physical file away from Desktop during external drag, prune vanished items from this fence.
@@ -1487,16 +1510,27 @@ public partial class FenceWindow : Window
         }
     }
 
+    internal static bool IsDragDropRelease(bool escapePressed, System.Windows.DragDropKeyStates keyStates)
+    {
+        if (escapePressed)
+            return false;
+
+        const System.Windows.DragDropKeyStates mouseButtons =
+            System.Windows.DragDropKeyStates.LeftMouseButton
+            | System.Windows.DragDropKeyStates.RightMouseButton
+            | System.Windows.DragDropKeyStates.MiddleMouseButton;
+        return (keyStates & mouseButtons) == 0;
+    }
+
     internal static bool ShouldInterceptDesktopDrop(
         FenceKind sourceKind,
         bool escapePressed,
-        System.Windows.DragAction action,
         System.Windows.DragDropKeyStates keyStates,
         bool isPointOnDesktop,
         IReadOnlyList<string> filePaths,
         IReadOnlyList<string>? desktopDirs = null)
     {
-        if (escapePressed || action != System.Windows.DragAction.Drop || !isPointOnDesktop)
+        if (!IsDragDropRelease(escapePressed, keyStates) || !isPointOnDesktop)
             return false;
 
         if (sourceKind == FenceKind.Virtual)
