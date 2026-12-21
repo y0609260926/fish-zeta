@@ -11,173 +11,184 @@
             </ResourceDictionary.MergedDictionaries>
 
             <BooleanToVisibilityConverter x:Key="BoolToVis" />
-        <views:InverseBooleanToVisibilityConverter x:Key="InvBoolToVis" />
-        <views:NonEmptyStringToVisibilityConverter x:Key="NonEmptyToVis" />
-        <views:EmptyStringToVisibilityConverter x:Key="EmptyToVis" />
-        <views:WeatherAmbientBrushConverter x:Key="WeatherAmbient" />
+            <views:InverseBooleanToVisibilityConverter x:Key="InvBoolToVis" />
+            <views:NonEmptyStringToVisibilityConverter x:Key="NonEmptyToVis" />
+            <views:EmptyStringToVisibilityConverter x:Key="EmptyToVis" />
+            <views:WeatherSkyBackgroundConverter x:Key="WeatherSkyBg" />
+            <views:WeatherAmbientBrushConverter x:Key="WeatherAmbient" />
 
-        <Geometry x:Key="IconPin">M12,3 A6,6 0 0,0 6,9 C6,13.5 12,21 12,21 C12,21 18,13.5 18,9 A6,6 0 0,0 12,3 Z M12,11.2 A2.2,2.2 0 1,1 12,6.8 A2.2,2.2 0 1,1 12,11.2 Z</Geometry>
-        <Geometry x:Key="IconLocate">M12,2 V5 M12,19 V22 M2,12 H5 M19,12 H22 M12,7 A5,5 0 1,0 12,17 A5,5 0 1,0 12,7 Z</Geometry>
-        <Geometry x:Key="IconChevronDown">M6,9 L12,15 L18,9</Geometry>
+            <!-- Crisp White-on-Atmospheric-Sky Palette -->
+            <SolidColorBrush x:Key="SkyTextPrimary" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="SkyTextSecondary" Color="#DBFFFFFF" />
+            <SolidColorBrush x:Key="SkyTextMuted" Color="#9EFFFFFF" />
+            <SolidColorBrush x:Key="SkyGlassTray" Color="#18FFFFFF" />
+            <SolidColorBrush x:Key="SkyGlassPill" Color="#22FFFFFF" />
+            <SolidColorBrush x:Key="SkyHairline" Color="#24FFFFFF" />
+            <SolidColorBrush x:Key="SkyRangeTrack" Color="#2E000000" />
 
-        <Style x:Key="GhostIconButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="24" />
-            <Setter Property="Height" Value="24" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#22808080" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#36808080" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+            <Geometry x:Key="IconPin">M12,3 A6,6 0 0,0 6,9 C6,13.5 12,21 12,21 C12,21 18,13.5 18,9 A6,6 0 0,0 12,3 Z M12,11.2 A2.2,2.2 0 1,1 12,6.8 A2.2,2.2 0 1,1 12,11.2 Z</Geometry>
+            <Geometry x:Key="IconLocate">M12,2 V5 M12,19 V22 M2,12 H5 M19,12 H22 M12,7 A5,5 0 1,0 12,17 A5,5 0 1,0 12,7 Z</Geometry>
+            <Geometry x:Key="IconChevronDown">M6,9 L12,15 L18,9</Geometry>
 
-        <Style x:Key="CityPickerButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="4,2,6,2" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1E808080" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#30808080" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+            <Style x:Key="SkyCityButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="5,2,7,2" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#38FFFFFF" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
 
-        <Style x:Key="PillActionButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{Binding CardTileBrush}" />
-            <Setter Property="BorderBrush" Value="{Binding CardBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{Binding PrimaryTextBrush}" />
-            <Setter Property="Padding" Value="10,5" />
-            <Setter Property="FontSize" Value="11.5" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.86" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+            <Style x:Key="SkyGhostIconButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="24" />
+                <Setter Property="Height" Value="24" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#28FFFFFF" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#3EFFFFFF" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="SkyPillButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="#24FFFFFF" />
+                <Setter Property="BorderBrush" Value="#28FFFFFF" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Foreground" Value="#FFFFFF" />
+                <Setter Property="Padding" Value="11,5" />
+                <Setter Property="FontSize" Value="11.5" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="7"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#34FFFFFF" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#48FFFFFF" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid>
-        <!-- Soft Condition-Adaptive Atmospheric Sky Glow -->
+    <!-- Full-Bleed Atmospheric Sky Canvas -->
+    <Grid Background="{Binding IconKind, Converter={StaticResource WeatherSkyBg}}">
+        <!-- Soft Sun / Moon Ambient Light Bloom -->
         <Rectangle Fill="{Binding IconKind, Converter={StaticResource WeatherAmbient}}" IsHitTestVisible="False" />
 
-        <!-- Main Weather View (scrollable so content is never brutally clipped) -->
+        <!-- Subtle Bottom Vignette for Forecast Contrast -->
+        <Rectangle IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0.4" EndPoint="0,1">
+                    <GradientStop Color="#00000000" Offset="0" />
+                    <GradientStop Color="#34000000" Offset="1" />
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <!-- Main Weather Content -->
         <ScrollViewer Visibility="{Binding IsSearchOpen, Converter={StaticResource InvBoolToVis}}"
                       VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       CanContentScroll="False"
                       Focusable="False"
-                      Padding="13,2,13,12">
+                      Padding="16,13,16,14">
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource WidgetSlimScrollBarStyle}" />
             </ScrollViewer.Resources>
 
             <StackPanel>
-                <!-- 1. Clean Single-Line Location Selector + Inline Timestamp + Auto-Locate -->
-                <Grid Margin="-4,0,0,2">
+                <!-- 1. City Selector + Subtle Updated Time -->
+                <Grid Margin="-5,0,0,0">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
                     <Button Grid.Column="0"
-                            Style="{StaticResource CityPickerButtonStyle}"
-                            HorizontalAlignment="Left"
+                            Style="{StaticResource SkyCityButtonStyle}"
                             ToolTip="{Binding SearchCityTooltip}"
                             Command="{Binding ToggleSearchCommand}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Path Data="{StaticResource IconPin}"
                                   Width="11" Height="11" Stretch="Uniform"
-                                  Fill="{Binding AccentBrush}"
+                                  Fill="{StaticResource SkyTextSecondary}"
                                   VerticalAlignment="Center"
                                   Margin="0,0,5,0" />
                             <TextBlock Text="{Binding LocationText}"
-                                       FontSize="13.5"
+                                       FontSize="15"
                                        FontWeight="SemiBold"
-                                       Foreground="{Binding PrimaryTextBrush}"
+                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                       Foreground="{StaticResource SkyTextPrimary}"
                                        TextTrimming="CharacterEllipsis"
-                                       MaxWidth="175"
+                                       MaxWidth="180"
                                        VerticalAlignment="Center" />
                             <Path Data="{StaticResource IconChevronDown}"
                                   Width="9" Height="9" Stretch="Uniform"
-                                  Stroke="{Binding MutedTextBrush}"
+                                  Stroke="{StaticResource SkyTextMuted}"
                                   StrokeThickness="1.8"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   VerticalAlignment="Center"
-                                  Margin="5,1,0,0" />
+                                  Margin="5,2,0,0" />
                         </StackPanel>
                     </Button>
 
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding UpdatedText}"
-                                   FontSize="10"
-                                   Foreground="{Binding MutedTextBrush}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,4,0"
-                                   Visibility="{Binding UpdatedText, Converter={StaticResource NonEmptyToVis}}" />
-                        <Button Style="{StaticResource GhostIconButtonStyle}"
-                                ToolTip="{Binding AutoLocateTooltip}"
-                                Command="{Binding DetectLocationCommand}">
-                            <Path Data="{StaticResource IconLocate}"
-                                  Width="12.5" Height="12.5" Stretch="Uniform"
-                                  Stroke="{Binding SecondaryTextBrush}"
-                                  StrokeThickness="1.7"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                        </Button>
-                    </StackPanel>
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding UpdatedText}"
+                               FontSize="10.5"
+                               Foreground="{StaticResource SkyTextMuted}"
+                               VerticalAlignment="Center"
+                               Margin="4,1,0,0"
+                               Visibility="{Binding UpdatedText, Converter={StaticResource NonEmptyToVis}}" />
                 </Grid>
 
-                <!-- 2. Airy Hero Temperature & Layered Weather Glyph -->
-                <Grid Margin="1,0,2,10">
+                <!-- 2. Hero: Large Light Temperature + Condition + Layered Weather Glyph -->
+                <Grid Margin="0,2,0,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -185,102 +196,91 @@
 
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding TemperatureText}"
-                                   FontSize="44"
+                                   FontSize="52"
                                    FontWeight="Light"
                                    FontFamily="Segoe UI Variable Display, Segoe UI Light, Segoe UI"
-                                   Foreground="{Binding PrimaryTextBrush}"
-                                   Margin="-2,-6,0,-4" />
+                                   Foreground="{StaticResource SkyTextPrimary}"
+                                   Margin="-3,-8,0,-6" />
                         <TextBlock Text="{Binding ConditionSummaryText}"
-                                   FontSize="12.5"
+                                   FontSize="13"
                                    FontWeight="Medium"
-                                   Foreground="{Binding SecondaryTextBrush}"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                   Foreground="{StaticResource SkyTextSecondary}"
                                    TextTrimming="CharacterEllipsis"
-                                   Margin="1,2,0,0" />
+                                   Margin="1,3,0,0" />
                     </StackPanel>
 
                     <controls:WeatherGlyph Grid.Column="1"
                                            IconKind="{Binding IconKind}"
-                                           Width="60"
-                                           Height="60"
+                                           Width="72"
+                                           Height="72"
                                            VerticalAlignment="Center"
-                                           Margin="8,0,0,0" />
+                                           Margin="4,-6,0,0" />
                 </Grid>
 
-                <!-- 3. Single Unified Translucent Metrics Strip (no boxy clutter) -->
-                <Border Background="{Binding CardTileBrush}"
-                        BorderBrush="{Binding CardBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="8,7"
-                        Margin="0,0,0,8">
+                <!-- 3. Clean Hairline + Inline Metrics (Feels / Humidity / Wind, Zero Clutter Boxes) -->
+                <Border BorderBrush="{StaticResource SkyHairline}"
+                        BorderThickness="0,1,0,0"
+                        Padding="0,8,0,9">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding FeelsLikeLabel}" FontSize="10" Foreground="{Binding MutedTextBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding ApparentTempText}" FontSize="12.5" FontWeight="SemiBold" FontFamily="Cascadia Mono, Segoe UI" Foreground="{Binding PrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,1,0,0" />
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left">
+                            <TextBlock Text="{Binding FeelsLikeLabel}" FontSize="11" Foreground="{StaticResource SkyTextMuted}" Margin="0,0,4,0" />
+                            <TextBlock Text="{Binding ApparentTempText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SkyTextPrimary}" />
                         </StackPanel>
 
-                        <Border Grid.Column="1" Width="1" Margin="0,3" Background="{Binding DividerBrush}" />
-
-                        <StackPanel Grid.Column="2" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding HumidityLabel}" FontSize="10" Foreground="{Binding MutedTextBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding HumidityText}" FontSize="12.5" FontWeight="SemiBold" FontFamily="Cascadia Mono, Segoe UI" Foreground="{Binding PrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,1,0,0" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center">
+                            <TextBlock Text="{Binding HumidityLabel}" FontSize="11" Foreground="{StaticResource SkyTextMuted}" Margin="0,0,4,0" />
+                            <TextBlock Text="{Binding HumidityText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SkyTextPrimary}" />
                         </StackPanel>
 
-                        <Border Grid.Column="3" Width="1" Margin="0,3" Background="{Binding DividerBrush}" />
-
-                        <StackPanel Grid.Column="4" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding WindLabel}" FontSize="10" Foreground="{Binding MutedTextBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding WindText}" FontSize="11.5" FontWeight="SemiBold" FontFamily="Cascadia Mono, Segoe UI" Foreground="{Binding PrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,1.5,0,0" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <TextBlock Text="{Binding WindLabel}" FontSize="11" Foreground="{StaticResource SkyTextMuted}" Margin="0,0,4,0" />
+                            <TextBlock Text="{Binding WindText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SkyTextPrimary}" />
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- 4. Clean Horizontal 3-Day Forecast Panel with Temperature Range Bars -->
-                <Border Background="{Binding CardTileBrush}"
-                        BorderBrush="{Binding CardBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="10,6"
+                <!-- 4. Translucent Frosted 3-Day Forecast Tray -->
+                <Border Background="{StaticResource SkyGlassTray}"
+                        CornerRadius="10"
+                        Padding="11,7"
                         Visibility="{Binding HasWeatherData, Converter={StaticResource BoolToVis}}">
                     <ItemsControl ItemsSource="{Binding Forecasts}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Margin="0,3">
+                                <Grid Height="25">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="38" />
-                                        <ColumnDefinition Width="28" />
-                                        <ColumnDefinition Width="32" />
+                                        <ColumnDefinition Width="40" />
+                                        <ColumnDefinition Width="30" />
+                                        <ColumnDefinition Width="30" />
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="32" />
+                                        <ColumnDefinition Width="30" />
                                     </Grid.ColumnDefinitions>
 
                                     <TextBlock Grid.Column="0"
                                                Text="{Binding DayLabel}"
-                                               FontSize="11.5"
+                                               FontSize="12"
                                                FontWeight="Medium"
-                                               Foreground="{Binding DataContext.SecondaryTextBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               Foreground="{StaticResource SkyTextSecondary}"
                                                VerticalAlignment="Center" />
 
                                     <controls:WeatherGlyph Grid.Column="1"
                                                            IconKind="{Binding IconKind}"
-                                                           Width="20"
-                                                           Height="20"
+                                                           Width="22"
+                                                           Height="22"
                                                            HorizontalAlignment="Center"
                                                            VerticalAlignment="Center" />
 
                                     <TextBlock Grid.Column="2"
                                                Text="{Binding MinTempText}"
-                                               FontSize="11"
-                                               FontFamily="Cascadia Mono, Segoe UI"
-                                               Foreground="{Binding DataContext.MutedTextBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource SkyTextMuted}"
                                                HorizontalAlignment="Right"
                                                VerticalAlignment="Center"
                                                Margin="0,0,7,0" />
@@ -290,14 +290,13 @@
                                                            VerticalAlignment="Center"
                                                            OffsetRatio="{Binding BarOffsetRatio}"
                                                            WidthRatio="{Binding BarWidthRatio}"
-                                                           TrackBrush="{Binding DataContext.TrackBrush, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                                           TrackBrush="{StaticResource SkyRangeTrack}" />
 
                                     <TextBlock Grid.Column="4"
                                                Text="{Binding MaxTempText}"
-                                               FontSize="11"
+                                               FontSize="11.5"
                                                FontWeight="SemiBold"
-                                               FontFamily="Cascadia Mono, Segoe UI"
-                                               Foreground="{Binding DataContext.PrimaryTextBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               Foreground="{StaticResource SkyTextPrimary}"
                                                HorizontalAlignment="Left"
                                                VerticalAlignment="Center"
                                                Margin="7,0,0,0" />
@@ -309,16 +308,19 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- Inline City Search Panel -->
-        <Grid Visibility="{Binding IsSearchOpen, Converter={StaticResource BoolToVis}}" Margin="12,4,12,12">
+        <!-- Frosted City Search Overlay -->
+        <Border Visibility="{Binding IsSearchOpen, Converter={StaticResource BoolToVis}}"
+                Background="#C8101828"
+                Padding="14">
+            <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Search Input Bar -->
-            <Grid Grid.Row="0" Margin="0,0,0,7">
+            <!-- Search Input Row -->
+            <Grid Grid.Row="0" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -326,71 +328,66 @@
                 </Grid.ColumnDefinitions>
 
                 <Border Grid.Column="0"
-                        Background="{Binding CardTileBrush}"
-                        BorderBrush="{Binding CardBorderBrush}"
+                        Background="#22FFFFFF"
+                        BorderBrush="#36FFFFFF"
                         BorderThickness="1"
-                        CornerRadius="6"
+                        CornerRadius="7"
                         ClipToBounds="True">
                     <Grid>
                         <TextBlock Text="{Binding SearchPlaceholder}"
                                    FontSize="12"
-                                   Foreground="{Binding MutedTextBrush}"
+                                   Foreground="{StaticResource SkyTextMuted}"
                                    VerticalAlignment="Center"
                                    Margin="9,0,8,0"
                                    IsHitTestVisible="False"
                                    Visibility="{Binding SearchQuery, Converter={StaticResource EmptyToVis}}" />
                         <TextBox x:Name="CitySearchBox"
                                  Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                 Foreground="{Binding PrimaryTextBrush}"
+                                 Foreground="#FFFFFF"
                                  Background="Transparent"
                                  BorderThickness="0"
-                                 Padding="8,5"
+                                 Padding="9,6"
                                  FontSize="12"
-                                 CaretBrush="{Binding PrimaryTextBrush}"
+                                 CaretBrush="#FFFFFF"
                                  KeyDown="CitySearchBox_KeyDown" />
-                        <Border Height="1.5"
-                                VerticalAlignment="Bottom"
-                                Background="{Binding AccentBrush}"
-                                Opacity="0.7"
-                                IsHitTestVisible="False" />
                     </Grid>
                 </Border>
 
                 <Button Grid.Column="1"
-                        Style="{StaticResource PillActionButtonStyle}"
-                        Margin="5,0,0,0"
+                        Style="{StaticResource SkyPillButtonStyle}"
+                        Margin="6,0,0,0"
                         Content="{Binding SearchButtonLabel}"
                         Command="{Binding SearchCitiesCommand}" />
 
                 <Button Grid.Column="2"
-                        Style="{StaticResource GhostIconButtonStyle}"
+                        Style="{StaticResource SkyGhostIconButtonStyle}"
                         Margin="3,0,0,0"
                         Command="{Binding ToggleSearchCommand}">
-                    <TextBlock Text="×" FontSize="15" Foreground="{Binding SecondaryTextBrush}" Margin="0,-2,0,0" />
+                    <TextBlock Text="×" FontSize="16" Foreground="#E6FFFFFF" Margin="0,-2,0,0" />
                 </Button>
             </Grid>
 
-            <!-- Quick Auto-Locate Row -->
+            <!-- Quick Auto-Locate Button -->
             <Button Grid.Row="1"
-                    Style="{StaticResource PillActionButtonStyle}"
+                    Style="{StaticResource SkyPillButtonStyle}"
                     HorizontalContentAlignment="Left"
-                    Margin="0,0,0,6"
+                    Margin="0,0,0,8"
                     Command="{Binding DetectLocationCommand}">
                 <StackPanel Orientation="Horizontal">
                     <Path Data="{StaticResource IconLocate}"
                           Width="12" Height="12" Stretch="Uniform"
-                          Stroke="{Binding AccentBrush}"
+                          Stroke="#7DD3FC"
                           StrokeThickness="1.7"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                           VerticalAlignment="Center"
                           Margin="0,0,7,0" />
                     <TextBlock Text="{Binding AutoLocateButtonLabel}"
                                FontSize="11.5"
-                               Foreground="{Binding SecondaryTextBrush}" />
+                               Foreground="{StaticResource SkyTextSecondary}" />
                 </StackPanel>
             </Button>
 
-            <!-- Search Results -->
+            <!-- Search Results List -->
             <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <ScrollViewer.Resources>
                     <Style TargetType="ScrollBar" BasedOn="{StaticResource WidgetSlimScrollBarStyle}" />
@@ -408,16 +405,14 @@
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
                                         <Border x:Name="RowBd"
-                                                Background="{Binding DataContext.CardTileBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                BorderBrush="{Binding DataContext.CardBorderBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                BorderThickness="1"
-                                                CornerRadius="6"
-                                                Padding="9,6">
+                                                Background="#18FFFFFF"
+                                                CornerRadius="7"
+                                                Padding="10,7">
                                             <ContentPresenter />
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="RowBd" Property="Opacity" Value="0.86" />
+                                                <Setter TargetName="RowBd" Property="Background" Value="#2CFFFFFF" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -430,23 +425,24 @@
                                     <Path Grid.Column="0"
                                           Data="{StaticResource IconPin}"
                                           Width="11" Height="11" Stretch="Uniform"
-                                          Fill="{Binding DataContext.AccentBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                          Fill="#7DD3FC"
                                           VerticalAlignment="Center"
                                           Margin="0,0,7,0" />
                                     <TextBlock Grid.Column="1"
                                                Text="{Binding DisplayName}"
                                                FontSize="12"
-                                               Foreground="{Binding DataContext.PrimaryTextBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                               Foreground="#FFFFFF"
                                                TextTrimming="CharacterEllipsis" />
                                 </Grid>
                             </Button>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
-        </Grid>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
 
-        <!-- Non-intrusive Floating Auto-Dismiss Status Toast (never pushes or clips content) -->
+        <!-- Non-intrusive Auto-Dismiss Floating Toast Pill (never squeezes layout) -->
         <Button Visibility="{Binding StatusMessage, Converter={StaticResource NonEmptyToVis}}"
                 Command="{Binding DismissStatusCommand}"
                 VerticalAlignment="Bottom"
@@ -458,18 +454,18 @@
                 BorderThickness="0">
             <Button.Template>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="#E61E222A"
-                            BorderBrush="#44FFFFFF"
+                    <Border Background="#DC0F172A"
+                            BorderBrush="#3CFFFFFF"
                             BorderThickness="1"
                             CornerRadius="12"
-                            Padding="11,5">
+                            Padding="12,5">
                         <ContentPresenter />
                     </Border>
                 </ControlTemplate>
             </Button.Template>
             <TextBlock Text="{Binding StatusMessage}"
                        FontSize="11"
-                       Foreground="#F5F7FA"
+                       Foreground="#FFFFFF"
                        TextTrimming="CharacterEllipsis"
                        MaxWidth="260" />
         </Button>

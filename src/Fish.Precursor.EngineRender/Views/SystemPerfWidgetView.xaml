@@ -42,7 +42,7 @@
                       HorizontalScrollBarVisibility="Disabled"
                       CanContentScroll="False"
                       Focusable="False"
-                      Padding="11,4,11,11">
+                      Padding="12,10,12,11">
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource WidgetSlimScrollBarStyle}" />
             </ScrollViewer.Resources>
@@ -62,6 +62,16 @@
 
                 <!-- Main Telemetry Dashboard -->
                 <StackPanel Visibility="{Binding IsEngineAvailable, Converter={StaticResource BoolToVis}}">
+                    <!-- Minimal Inline Title -->
+                    <StackPanel Orientation="Horizontal" Margin="1,0,0,8">
+                        <Ellipse Width="6" Height="6" Fill="{Binding AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <TextBlock Text="{Binding Title}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{Binding SecondaryTextBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+
                     <!-- Row 0: 3 Elevated Circular Metric Cards (CPU / RAM / GPU) -->
                     <UniformGrid Columns="3" Margin="-3.5,0,-3.5,8">
                         <!-- CPU -->

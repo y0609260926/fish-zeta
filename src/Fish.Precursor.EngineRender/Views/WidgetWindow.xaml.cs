@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Fish.Precursor.EngineRender.Contracts;
 using Fish.Precursor.EngineRender.ViewModels;
 
@@ -31,12 +32,23 @@ public partial class WidgetWindow : Window
         DataContext = _vm;
 
         _vm.BackdropChanged += OnBackdropChanged;
-        MouseEnter += (_, _) => HeaderActions.Opacity = 1.0;
-        MouseLeave += (_, _) => HeaderActions.Opacity = 0.45;
+        MouseEnter += (_, _) => SetChromeHovered(true);
+        MouseLeave += (_, _) => SetChromeHovered(false);
         ContextMenuOpening += OnContextMenuOpening;
         Closed += OnWindowClosed;
 
         BuildContextMenu();
+    }
+
+    private void SetChromeHovered(bool hovered)
+    {
+        HeaderActions.IsHitTestVisible = hovered;
+        var anim = new DoubleAnimation(hovered ? 1.0 : 0.0, TimeSpan.FromMilliseconds(150))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        HeaderActions.BeginAnimation(OpacityProperty, anim);
+        ResizeThumb.BeginAnimation(OpacityProperty, anim);
     }
 
     private void Window_SourceInitialized(object? sender, EventArgs e)
@@ -111,7 +123,7 @@ public partial class WidgetWindow : Window
         var cur = source;
         while (cur is not null)
         {
-            if (cur is ButtonBase or TextBoxBase)
+            if (cur is ButtonBase or TextBoxBase or Thumb or ScrollBar)
                 return true;
             cur = VisualTreeHelper.GetParent(cur);
         }
@@ -133,7 +145,7 @@ public partial class WidgetWindow : Window
             dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0);
     }
 
-    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void Surface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (_vm.IsLocked || e.ClickCount > 1 || IsInsideInteractiveControl(e.OriginalSource as DependencyObject))
             return;
@@ -144,11 +156,11 @@ public partial class WidgetWindow : Window
         _dragStartTop = Top;
         _lastDragDpiScale = GetDpiScale();
         _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: true);
-        HeaderBar.CaptureMouse();
+        SurfaceBorder.CaptureMouse();
         e.Handled = true;
     }
 
-    private void Header_MouseMove(object sender, MouseEventArgs e)
+    private void Surface_MouseMove(object sender, MouseEventArgs e)
     {
         if (!_isDragging)
             return;
@@ -177,7 +189,7 @@ public partial class WidgetWindow : Window
         Top = snapped.Y;
     }
 
-    private void Header_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private void Surface_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (!_isDragging)
             return;
@@ -186,7 +198,7 @@ public partial class WidgetWindow : Window
         e.Handled = true;
     }
 
-    private void Header_LostMouseCapture(object sender, MouseEventArgs e)
+    private void Surface_LostMouseCapture(object sender, MouseEventArgs e)
     {
         if (_isDragging)
             EndDrag(commitBounds: true);
@@ -198,8 +210,8 @@ public partial class WidgetWindow : Window
             return;
 
         _isDragging = false;
-        if (HeaderBar.IsMouseCaptured)
-            HeaderBar.ReleaseMouseCapture();
+        if (SurfaceBorder.IsMouseCaptured)
+            SurfaceBorder.ReleaseMouseCapture();
 
         _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
 
