@@ -1415,41 +1415,101 @@ public partial class FenceWindow : Window
 
         var allPaths = selected.Select(i => i.FullPath).ToArray();
         var filePaths = allPaths.Where(p => !SystemShellIcons.IsShellVirtualPath(p)).ToArray();
+        var sourceKind = _vm.Kind;
+        var isVirtualFence = sourceKind == FenceKind.Virtual;
 
         var data = new System.Windows.DataObject();
         data.SetData(DragSourceItemPathsFormat, allPaths);
         if (filePaths.Length > 0)
             data.SetData(System.Windows.DataFormats.FileDrop, filePaths);
 
-        if (!_vm.IsPortal)
+        if (isVirtualFence)
         {
             data.SetData(DragSourceFenceFormat, _vm.Id);
             data.SetData(DragSourceItemPathFormat, draggedPrimary.FullPath);
         }
 
-        var result = DragDrop.DoDragDrop(this, data, System.Windows.DragDropEffects.Move | System.Windows.DragDropEffects.Copy);
+        // Intercept drops onto the native Windows desktop before OLE invokes Explorer's IDropTarget::Drop.
+        // Without this, dropping a desktop-resident file back onto the Desktop triggers Explorer's
+        // "source and destination folder are the same" error dialog (or UAC/duplication for Public Desktop items).
+        var droppedOnDesktop = false;
+        System.Drawing.Point desktopDropPoint = default;
+        void OnQueryContinueDrag(object _, System.Windows.QueryContinueDragEventArgs args)
+        {
+            if (args.EscapePressed || args.Action != System.Windows.DragAction.Drop)
+                return;
+
+            if (PInvoke.GetCursorPos(out var pt)
+                && ShouldInterceptDesktopDrop(
+                    sourceKind,
+                    args.EscapePressed,
+                    args.Action,
+                    args.KeyStates,
+                    DesktopHostHelper.IsPointOnDesktopWindow(pt.X, pt.Y),
+                    filePaths))
+            {
+                droppedOnDesktop = true;
+                desktopDropPoint = pt;
+                args.Action = System.Windows.DragAction.Cancel;
+                args.Handled = true;
+            }
+        }
+
+        DragDrop.AddQueryContinueDragHandler(this, OnQueryContinueDrag);
+        System.Windows.DragDropEffects result;
+        try
+        {
+            result = DragDrop.DoDragDrop(this, data, System.Windows.DragDropEffects.Move | System.Windows.DragDropEffects.Copy);
+        }
+        finally
+        {
+            DragDrop.RemoveQueryContinueDragHandler(this, OnQueryContinueDrag);
+        }
+
+        // If dragged out onto native Windows desktop surface, remove from this fence
+        // and let Concertante restore the icon onto the native desktop at cursor drop position.
+        if (droppedOnDesktop && isVirtualFence)
+        {
+            var pathSet = new HashSet<string>(allPaths, StringComparer.OrdinalIgnoreCase);
+            if (_vm.Items.Any(i => pathSet.Contains(i.FullPath)))
+            {
+                _messenger.Send(new RemoveItemsFromFenceMessage(_vm.Id, allPaths, desktopDropPoint.X, desktopDropPoint.Y));
+            }
+            return;
+        }
 
         // If Explorer moved a physical file away from Desktop during external drag, prune vanished items from this fence.
-        if (result == System.Windows.DragDropEffects.Move && !_vm.IsPortal && filePaths.Length > 0)
+        if (result == System.Windows.DragDropEffects.Move && isVirtualFence && filePaths.Length > 0)
         {
             var vanished = filePaths.Where(p => !File.Exists(p) && !Directory.Exists(p)).ToArray();
             if (vanished.Length > 0)
                 _messenger.Send(new RemoveItemsFromFenceMessage(_vm.Id, vanished));
         }
+    }
 
-        // If dragged out onto native Windows desktop surface, remove from this fence
-        // and let Concertante restore the icon onto the native desktop at cursor drop position.
-        if (result == System.Windows.DragDropEffects.None && !_vm.IsPortal)
+    internal static bool ShouldInterceptDesktopDrop(
+        FenceKind sourceKind,
+        bool escapePressed,
+        System.Windows.DragAction action,
+        System.Windows.DragDropKeyStates keyStates,
+        bool isPointOnDesktop,
+        IReadOnlyList<string> filePaths,
+        IReadOnlyList<string>? desktopDirs = null)
+    {
+        if (escapePressed || action != System.Windows.DragAction.Drop || !isPointOnDesktop)
+            return false;
+
+        if (sourceKind == FenceKind.Virtual)
+            return true;
+
+        if ((keyStates & System.Windows.DragDropKeyStates.ControlKey) == 0 && filePaths.Count > 0)
         {
-            var pathSet = new HashSet<string>(allPaths, StringComparer.OrdinalIgnoreCase);
-            if (_vm.Items.Any(i => pathSet.Contains(i.FullPath)))
-            {
-                if (PInvoke.GetCursorPos(out var pt) && DesktopHostHelper.IsPointOnDesktopWindow(pt.X, pt.Y))
-                {
-                    _messenger.Send(new RemoveItemsFromFenceMessage(_vm.Id, allPaths, pt.X, pt.Y));
-                }
-            }
+            var dirs = DesktopPathHelper.GetDesktopDirectories(desktopDirs);
+            if (dirs.Count > 0 && filePaths.All(p => DesktopPathHelper.IsDirectChildOfAny(p, dirs)))
+                return true;
         }
+
+        return false;
     }
 
     private void ItemTile_Drop(object sender, System.Windows.DragEventArgs e)

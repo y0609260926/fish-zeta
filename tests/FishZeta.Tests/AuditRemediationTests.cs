@@ -4,6 +4,7 @@ using System.Text.Json;
 using FishZeta.Models;
 using FishZeta.Services;
 using FishZeta.ViewModels;
+using FishZeta.Views;
 using Xunit;
 
 namespace FishZeta.Tests;
@@ -163,5 +164,101 @@ public sealed class AuditRemediationTests
         {
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
+    }
+
+    [Fact]
+    public void FenceWindow_ShouldInterceptDesktopDrop_PreventsExplorerSameFolderErrorOnVirtualFenceDrop()
+    {
+        var desktopDirs = new[] { @"C:\Users\Test\Desktop", @"C:\Users\Public\Desktop" };
+        var desktopFiles = new[] { @"C:\Users\Test\Desktop\Notes.txt" };
+        var publicDesktopFiles = new[] { @"C:\Users\Public\Desktop\App.lnk" };
+        var portalFiles = new[] { @"D:\Projects\Spec.md" };
+
+        // Virtual fence drops onto desktop must be intercepted before Explorer runs IDropTarget::Drop
+        Assert.True(FenceWindow.ShouldInterceptDesktopDrop(
+            FenceKind.Virtual,
+            escapePressed: false,
+            System.Windows.DragAction.Drop,
+            System.Windows.DragDropKeyStates.None,
+            isPointOnDesktop: true,
+            desktopFiles,
+            desktopDirs));
+
+        Assert.True(FenceWindow.ShouldInterceptDesktopDrop(
+            FenceKind.Virtual,
+            escapePressed: false,
+            System.Windows.DragAction.Drop,
+            System.Windows.DragDropKeyStates.ControlKey,
+            isPointOnDesktop: true,
+            publicDesktopFiles,
+            desktopDirs));
+
+        // Virtual shell icons (no physical FileDrop entries) dropped onto desktop are also intercepted
+        Assert.True(FenceWindow.ShouldInterceptDesktopDrop(
+            FenceKind.Virtual,
+            escapePressed: false,
+            System.Windows.DragAction.Drop,
+            System.Windows.DragDropKeyStates.None,
+            isPointOnDesktop: true,
+            [],
+            desktopDirs));
+
+        // Escape cancellation or ongoing drag or non-desktop targets must never be intercepted
+        Assert.False(FenceWindow.ShouldInterceptDesktopDrop(
+            FenceKind.Virtual,
+            escapePressed: true,
+            System.Windows.DragAction.Cancel,
+            System.Windows.DragDropKeyStates.None,
+            isPointOnDesktop: true,
+            desktopFiles,
+            desktopDirs));
+
+        Assert.False(FenceWindow.ShouldInterceptDesktopDrop(
+            FenceKind.Virtual,
+            escapePressed: false,
+            System.Windows.DragAction.Continue,
+            System.Windows.DragDropKeyStates.LeftMouseButton,
+            isPointOnDesktop: true,
+            desktopFiles,
+            desktopDirs));
+
+        Assert.False(FenceWindow.ShouldInterceptDesktopDrop(
+            FenceKind.Virtual,
+            escapePressed: false,
+            System.Windows.DragAction.Drop,
+            System.Windows.DragDropKeyStates.None,
+            isPointOnDesktop: false,
+            desktopFiles,
+            desktopDirs));
+
+        // FolderPortal with non-desktop files dropped onto desktop must still be handled by Explorer
+        Assert.False(FenceWindow.ShouldInterceptDesktopDrop(
+            FenceKind.FolderPortal,
+            escapePressed: false,
+            System.Windows.DragAction.Drop,
+            System.Windows.DragDropKeyStates.None,
+            isPointOnDesktop: true,
+            portalFiles,
+            desktopDirs));
+
+        // Portal / SmartQuery dragging Desktop-resident files onto desktop without Ctrl is intercepted,
+        // while Ctrl+drag (explicit copy) is allowed through to Explorer
+        Assert.True(FenceWindow.ShouldInterceptDesktopDrop(
+            FenceKind.SmartQuery,
+            escapePressed: false,
+            System.Windows.DragAction.Drop,
+            System.Windows.DragDropKeyStates.None,
+            isPointOnDesktop: true,
+            desktopFiles,
+            desktopDirs));
+
+        Assert.False(FenceWindow.ShouldInterceptDesktopDrop(
+            FenceKind.SmartQuery,
+            escapePressed: false,
+            System.Windows.DragAction.Drop,
+            System.Windows.DragDropKeyStates.ControlKey,
+            isPointOnDesktop: true,
+            desktopFiles,
+            desktopDirs));
     }
 }
