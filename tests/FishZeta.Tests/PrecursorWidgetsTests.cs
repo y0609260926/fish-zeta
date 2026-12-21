@@ -285,6 +285,26 @@ public sealed class PrecursorWidgetsTests
         Assert.False(perfCfg.IsLocked);
     }
 
+    [Fact]
+    public void FindFreeSpotInWorkArea_AvoidsExistingTopRightFence()
+    {
+        var workArea = new RectBox(0, 0, 1920, 1040);
+        // Existing fence occupying the top-right corner
+        var existingTopRightFence = new RectBox(1500, 20, 400, 320);
+
+        var (x, y) = FenceManager.FindFreeSpotInWorkArea(
+            workArea,
+            width: 320,
+            height: 268,
+            occupied: [existingTopRightFence],
+            existingWidgetCount: 0);
+
+        var placed = new RectBox(x, y, 320, 268);
+        var overlapX = Math.Min(placed.Right, existingTopRightFence.Right) - Math.Max(placed.X, existingTopRightFence.X);
+        var overlapY = Math.Min(placed.Bottom, existingTopRightFence.Bottom) - Math.Max(placed.Y, existingTopRightFence.Y);
+        Assert.True(overlapX <= 0 || overlapY <= 0, $"Placed widget ({x},{y}) overlapped existing top-right fence.");
+    }
+
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

@@ -13,20 +13,24 @@ namespace Fish.Precursor.EngineRender.ViewModels;
 public sealed record ForecastDisplayItem(
     string DayLabel,
     WeatherIconKind IconKind,
-    string TempRangeText);
+    string MinTempText,
+    string MaxTempText,
+    double BarOffsetRatio,
+    double BarWidthRatio);
 
 public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
 {
     private readonly IWeatherService _weatherService;
     private readonly ILocationService _locationService;
     private readonly DispatcherTimer _refreshTimer;
+    private readonly DispatcherTimer _statusDismissTimer;
     private CancellationTokenSource _cts = new();
     private GeoLocation? _activeLocation;
     private bool _isActive = true;
     private bool _disposed;
 
-    public override double MinWidth => 296;
-    public override double MinHeight => 224;
+    public override double MinWidth => 286;
+    public override double MinHeight => 210;
 
     [ObservableProperty]
     public partial string LocationText { get; set; } = string.Empty;
@@ -56,6 +60,9 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
     public partial string TodayRangeText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string ConditionSummaryText { get; set; } = string.Empty;
+
+    [ObservableProperty]
     public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
@@ -83,7 +90,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
     public string SearchButtonLabel => IsChineseUi ? "搜索" : "Search";
     public string AutoLocateButtonLabel => IsChineseUi ? "自动定位当前位置" : "Detect current location";
     public string AutoLocateTooltip => IsChineseUi ? "自动定位" : "Auto-locate";
-    public string SearchCityTooltip => IsChineseUi ? "切换城市" : "Change city";
+    public string SearchCityTooltip => IsChineseUi ? "点击切换城市" : "Click to change city";
     public string RefreshTooltip => IsChineseUi ? "刷新天气" : "Refresh";
 
     public WeatherWidgetViewModel(
@@ -97,20 +104,50 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
         _weatherService = weatherService;
         _locationService = locationService;
 
+        var uiDispatcher = dispatcher ?? Dispatcher.CurrentDispatcher;
+
         _activeLocation = config.TryGetSavedLocation();
-        LocationText = _activeLocation?.DisplayName ?? (IsChineseUi ? "未选择城市" : "No city selected");
-        ConditionText = IsChineseUi ? "正在加载..." : "Loading...";
+        LocationText = _activeLocation?.DisplayName ?? (IsChineseUi ? "选择城市" : "Select City");
+        ConditionText = IsChineseUi ? "加载中..." : "Loading...";
+        ConditionSummaryText = ConditionText;
+
+        _statusDismissTimer = new DispatcherTimer(
+            TimeSpan.FromSeconds(4),
+            DispatcherPriority.Background,
+            (s, _) =>
+            {
+                (s as DispatcherTimer)?.Stop();
+                StatusMessage = string.Empty;
+            },
+            uiDispatcher);
 
         var refreshMinutes = Math.Clamp(config.WeatherRefreshMinutes, 5, 180);
         _refreshTimer = new DispatcherTimer(
             TimeSpan.FromMinutes(refreshMinutes),
             DispatcherPriority.Background,
             (_, _) => _ = RefreshInternalAsync(forceRefresh: false),
-            dispatcher ?? Dispatcher.CurrentDispatcher);
+            uiDispatcher);
 
         _refreshTimer.Start();
         _ = InitializeWeatherAsync();
     }
+
+    private void ShowTransientStatus(string message, bool autoDismiss = true)
+    {
+        _statusDismissTimer.Stop();
+        StatusMessage = message;
+        if (autoDismiss && !string.IsNullOrWhiteSpace(message))
+            _statusDismissTimer.Start();
+    }
+
+    private void ClearStatus()
+    {
+        _statusDismissTimer.Stop();
+        StatusMessage = string.Empty;
+    }
+
+    [RelayCommand]
+    private void DismissStatus() => ClearStatus();
 
     private async Task InitializeWeatherAsync()
     {
@@ -129,8 +166,8 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
         }
         else
         {
-            StatusMessage = IsChineseUi ? "点击搜索图标选择城市" : "Click search to choose a city";
-            ConditionText = string.Empty;
+            ConditionText = IsChineseUi ? "点击上方城市名搜索" : "Click city name to search";
+            ConditionSummaryText = ConditionText;
         }
     }
 
@@ -160,6 +197,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
     private void ToggleSearch()
     {
         IsSearchOpen = !IsSearchOpen;
+        ClearStatus();
         if (!IsSearchOpen)
         {
             SearchResults.Clear();
@@ -175,7 +213,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
             return;
 
         IsSearching = true;
-        StatusMessage = string.Empty;
+        ClearStatus();
         try
         {
             var lang = IsChineseUi ? "zh" : "en";
@@ -185,7 +223,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
                 SearchResults.Add(loc);
 
             if (results.Count == 0)
-                StatusMessage = IsChineseUi ? "未找到匹配城市" : "No matching cities found";
+                ShowTransientStatus(IsChineseUi ? "未找到匹配城市" : "No matching cities found");
         }
         catch (OperationCanceledException)
         {
@@ -211,6 +249,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
         IsSearchOpen = false;
         SearchResults.Clear();
         SearchQuery = string.Empty;
+        ClearStatus();
 
         await RefreshInternalAsync(forceRefresh: true);
     }
@@ -222,7 +261,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
             return;
 
         IsLoading = true;
-        StatusMessage = IsChineseUi ? "正在定位..." : "Locating...";
+        ShowTransientStatus(IsChineseUi ? "正在定位..." : "Locating...", autoDismiss: false);
         try
         {
             var lang = IsChineseUi ? "zh" : "en";
@@ -236,25 +275,27 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
 
                 LocationText = result.Location.DisplayName;
                 IsSearchOpen = false;
+                ClearStatus();
                 await RefreshInternalAsync(forceRefresh: true);
             }
             else if (result.Status == LocationDetectionStatus.PermissionDenied)
             {
-                StatusMessage = IsChineseUi
-                    ? "位置权限被关闭，请手动搜索城市"
-                    : "Location denied. Search a city manually.";
+                ShowTransientStatus(IsChineseUi
+                    ? "系统定位未开启，请搜索城市"
+                    : "Location denied. Search a city.");
                 IsSearchOpen = true;
             }
             else
             {
-                StatusMessage = IsChineseUi
-                    ? "定位失败，请手动搜索城市"
-                    : "Location unavailable. Search a city.";
+                ShowTransientStatus(IsChineseUi
+                    ? "自动定位失败，请搜索城市"
+                    : "Location unavailable. Search a city.");
                 IsSearchOpen = true;
             }
         }
         catch (OperationCanceledException)
         {
+            ClearStatus();
         }
         finally
         {
@@ -278,7 +319,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
         }
 
         IsLoading = true;
-        StatusMessage = string.Empty;
+        ClearStatus();
         try
         {
             var snapshot = await _weatherService.GetWeatherAsync(_activeLocation, forceRefresh, _cts.Token);
@@ -288,7 +329,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
             }
             else
             {
-                StatusMessage = IsChineseUi ? "无法获取天气数据，请稍后重试" : "Weather unavailable. Retry later.";
+                ShowTransientStatus(IsChineseUi ? "天气刷新失败，稍后重试" : "Weather unavailable. Retry later.");
             }
         }
         catch (OperationCanceledException)
@@ -303,7 +344,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
     internal void ApplyWeather(WeatherSnapshot snapshot)
     {
         HasWeatherData = true;
-        StatusMessage = string.Empty;
+        ClearStatus();
         LocationText = snapshot.Location.DisplayName;
         TemperatureText = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(snapshot.TemperatureC):0}°");
         IconKind = WeatherCodeCatalog.GetIconKind(snapshot.WeatherCode, snapshot.IsDay);
@@ -317,34 +358,45 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
         var localTime = snapshot.FetchedUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
         UpdatedText = snapshot.FromCache
             ? (IsChineseUi ? $"缓存 {localTime}" : $"Cached {localTime}")
-            : (IsChineseUi ? $"更新 {localTime}" : $"Updated {localTime}");
+            : localTime;
 
         Forecasts.Clear();
         var today = DateOnly.FromDateTime(DateTime.Now);
-        var count = 0;
         TodayRangeText = string.Empty;
-        foreach (var day in snapshot.DailyForecast)
+
+        var slice = snapshot.DailyForecast.Take(3).ToList();
+        if (slice.Count > 0)
         {
-            if (count == 0)
-            {
-                TodayRangeText = IsChineseUi
-                    ? string.Create(CultureInfo.InvariantCulture, $"最高 {Math.Round(day.TempMaxC):0}°  最低 {Math.Round(day.TempMinC):0}°")
-                    : string.Create(CultureInfo.InvariantCulture, $"H:{Math.Round(day.TempMaxC):0}°  L:{Math.Round(day.TempMinC):0}°");
-            }
-
-            if (count >= 3)
-                break;
-
-            var label = FormatDayLabel(day.Date, today, culture);
-            var range = string.Create(
+            var first = slice[0];
+            TodayRangeText = string.Create(
                 CultureInfo.InvariantCulture,
-                $"{Math.Round(day.TempMinC):0}° / {Math.Round(day.TempMaxC):0}°");
-            Forecasts.Add(new ForecastDisplayItem(
-                label,
-                WeatherCodeCatalog.GetIconKind(day.WeatherCode, isDay: true),
-                range));
-            count++;
+                $"{Math.Round(first.TempMinC):0}° / {Math.Round(first.TempMaxC):0}°");
+
+            var globalMin = slice.Min(d => d.TempMinC);
+            var globalMax = slice.Max(d => d.TempMaxC);
+            var span = Math.Max(1.0, globalMax - globalMin);
+
+            foreach (var day in slice)
+            {
+                var label = FormatDayLabel(day.Date, today, culture);
+                var minStr = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(day.TempMinC):0}°");
+                var maxStr = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(day.TempMaxC):0}°");
+                var startRatio = Math.Clamp((day.TempMinC - globalMin) / span, 0.0, 0.85);
+                var widthRatio = Math.Clamp((day.TempMaxC - day.TempMinC) / span, 0.15, 1.0 - startRatio);
+
+                Forecasts.Add(new ForecastDisplayItem(
+                    label,
+                    WeatherCodeCatalog.GetIconKind(day.WeatherCode, isDay: true),
+                    minStr,
+                    maxStr,
+                    startRatio,
+                    widthRatio));
+            }
         }
+
+        ConditionSummaryText = string.IsNullOrEmpty(TodayRangeText)
+            ? ConditionText
+            : $"{ConditionText} · {TodayRangeText}";
     }
 
     private string FormatDayLabel(DateOnly date, DateOnly today, CultureInfo culture)
@@ -362,6 +414,7 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
             return;
         _disposed = true;
         _refreshTimer.Stop();
+        _statusDismissTimer.Stop();
         _cts.Cancel();
         _cts.Dispose();
         base.Dispose();

@@ -1741,15 +1741,14 @@ public sealed class FenceManager :
 
         _widgetHostContext ??= new FishZetaWidgetHostContext(this, GetSiblingBounds);
 
-        var wa = SystemParameters.WorkArea;
-        var offset = (Config.Widgets.Count % 6) * 28;
         var isZh = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
-        var defaultW = kind == PrecursorWidgetKind.Weather ? 330 : 360;
-        var defaultH = kind == PrecursorWidgetKind.Weather ? 256 : 250;
-        var x = Math.Max(wa.Left + 24, wa.Right - defaultW - 36 - offset);
-        var y = Math.Min(wa.Top + 48 + offset, Math.Max(wa.Top + 24, wa.Bottom - defaultH - 24));
+        var defaultW = kind == PrecursorWidgetKind.Weather ? 320 : 360;
+        var defaultH = kind == PrecursorWidgetKind.Weather ? 268 : 254;
+        var (x, y) = FindFreeDesktopSpot(defaultW, defaultH);
 
         var widgetConfig = WidgetInstanceConfig.CreateDefault(kind, Config.ActivePageIndex, x, y, isZh);
+        widgetConfig.Width = defaultW;
+        widgetConfig.Height = defaultH;
         Config.Widgets.Add(widgetConfig);
         _widgetHostManager.AddWidget(widgetConfig);
         if (!_fencesVisible)
@@ -1758,6 +1757,86 @@ public sealed class FenceManager :
         ScheduleSave();
         StateUpdated?.Invoke();
         return widgetConfig;
+    }
+
+    internal (double X, double Y) FindFreeDesktopSpot(double width, double height)
+    {
+        var workAreas = MonitorHelper.GetAllMonitorWorkAreasInDips();
+        var wa = workAreas.Count > 0
+            ? workAreas[0]
+            : new RectBox(SystemParameters.WorkArea.Left, SystemParameters.WorkArea.Top, SystemParameters.WorkArea.Width, SystemParameters.WorkArea.Height);
+
+        var occupied = GetSiblingBounds(string.Empty);
+        return FindFreeSpotInWorkArea(wa, width, height, occupied, Config.Widgets.Count);
+    }
+
+    internal static (double X, double Y) FindFreeSpotInWorkArea(
+        RectBox workArea,
+        double width,
+        double height,
+        IReadOnlyList<RectBox> occupied,
+        int existingWidgetCount)
+    {
+        const double margin = 20;
+        const double step = 24;
+
+        var minX = workArea.X + margin;
+        var maxX = Math.Max(minX, workArea.Right - width - margin);
+        var minY = workArea.Y + margin;
+        var maxY = Math.Max(minY, workArea.Bottom - height - margin);
+
+        var bestX = maxX;
+        var bestY = minY;
+        var bestOverlapArea = double.MaxValue;
+
+        // Prefer right-to-left columns, top-to-bottom rows so widgets sit neatly on open desktop space.
+        for (var x = maxX; x >= minX - 0.5; x -= step)
+        {
+            var cx = Math.Clamp(x, minX, maxX);
+            for (var y = minY; y <= maxY + 0.5; y += step)
+            {
+                var cy = Math.Clamp(y, minY, maxY);
+                var candidate = new RectBox(cx, cy, width, height);
+                var overlap = ComputeTotalOverlapArea(candidate, occupied, padding: 10);
+                if (overlap <= 0.01)
+                    return (cx, cy);
+
+                if (overlap < bestOverlapArea)
+                {
+                    bestOverlapArea = overlap;
+                    bestX = cx;
+                    bestY = cy;
+                }
+            }
+        }
+
+        // If desktop is completely packed, cascade slightly from the least-overlapping spot.
+        var cascade = (existingWidgetCount % 5) * 24;
+        return (
+            Math.Clamp(bestX - cascade, minX, maxX),
+            Math.Clamp(bestY + cascade, minY, maxY));
+    }
+
+    private static double ComputeTotalOverlapArea(RectBox candidate, IReadOnlyList<RectBox> occupied, double padding)
+    {
+        double total = 0;
+        var cLeft = candidate.X - padding;
+        var cTop = candidate.Y - padding;
+        var cRight = candidate.Right + padding;
+        var cBottom = candidate.Bottom + padding;
+
+        for (var i = 0; i < occupied.Count; i++)
+        {
+            var o = occupied[i];
+            var dx = Math.Min(cRight, o.Right) - Math.Max(cLeft, o.X);
+            if (dx <= 0)
+                continue;
+            var dy = Math.Min(cBottom, o.Bottom) - Math.Max(cTop, o.Y);
+            if (dy <= 0)
+                continue;
+            total += dx * dy;
+        }
+        return total;
     }
 
     public bool RemoveWidget(string widgetId)
