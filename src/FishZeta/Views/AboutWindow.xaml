@@ -773,86 +773,175 @@
                                     <Border.Style>
                                         <Style TargetType="Border">
                                             <Setter Property="Background" Value="{DynamicResource SolidCircleNeutralFillBrush}" />
+                                            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
                                                     <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentOnColorTextBrush}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
                                                     <Setter Property="Background" Value="{DynamicResource StatusSuccessFgBrush}" />
+                                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource StatusSuccessOnAccentBrush}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
                                                     <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentOnColorTextBrush}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
                                                     <Setter Property="Background" Value="{DynamicResource StatusSuccessFgBrush}" />
+                                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource StatusSuccessOnAccentBrush}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
                                                     <Setter Property="Background" Value="{DynamicResource StatusDangerAccentBrush}" />
+                                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource StatusDangerOnAccentBrush}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                               FontSize="15.5"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center"
-                                               RenderTransformOrigin="0.5,0.5">
-                                        <TextBlock.RenderTransform>
-                                            <RotateTransform Angle="0" />
-                                        </TextBlock.RenderTransform>
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="&#xE895;" />
-                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
-                                                        <Setter Property="Text" Value="&#xE895;" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource AccentOnColorTextBrush}" />
-                                                        <DataTrigger.EnterActions>
-                                                            <BeginStoryboard x:Name="SyncSpinStoryboard">
-                                                                <Storyboard RepeatBehavior="Forever">
-                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
-                                                                                     From="0"
-                                                                                     To="360"
-                                                                                     Duration="0:0:1.0" />
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </DataTrigger.EnterActions>
-                                                        <DataTrigger.ExitActions>
-                                                            <BeginStoryboard>
-                                                                <Storyboard>
-                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
-                                                                                     To="360"
-                                                                                     Duration="0:0:0.28"
-                                                                                     FillBehavior="Stop">
-                                                                        <DoubleAnimation.EasingFunction>
-                                                                            <CubicEase EasingMode="EaseOut" />
-                                                                        </DoubleAnimation.EasingFunction>
-                                                                    </DoubleAnimation>
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </DataTrigger.ExitActions>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
-                                                        <Setter Property="Text" Value="&#xE73E;" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource StatusSuccessOnAccentBrush}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
-                                                        <Setter Property="Text" Value="&#xE896;" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource AccentOnColorTextBrush}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
-                                                        <Setter Property="Text" Value="&#xE73E;" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource StatusSuccessOnAccentBrush}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
-                                                        <Setter Property="Text" Value="&#xE783;" />
-                                                        <Setter Property="Foreground" Value="{DynamicResource StatusDangerOnAccentBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                                    <Viewbox Width="20" Height="20" Stretch="Uniform" SnapsToDevicePixels="False">
+                                        <Canvas Width="24" Height="24">
+                                            <!-- Sync (Idle / Checking, point-symmetric about 12,12 for zero-wobble spin) -->
+                                            <Canvas Width="24" Height="24" RenderTransformOrigin="0.5,0.5">
+                                                <Canvas.RenderTransform>
+                                                    <RotateTransform Angle="0" />
+                                                </Canvas.RenderTransform>
+                                                <Canvas.Style>
+                                                    <Style TargetType="Canvas">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                <DataTrigger.EnterActions>
+                                                                    <BeginStoryboard x:Name="SyncSpinStoryboard">
+                                                                        <Storyboard RepeatBehavior="Forever">
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                                             From="0"
+                                                                                             To="360"
+                                                                                             Duration="0:0:1.0" />
+                                                                        </Storyboard>
+                                                                    </BeginStoryboard>
+                                                                </DataTrigger.EnterActions>
+                                                                <DataTrigger.ExitActions>
+                                                                    <BeginStoryboard>
+                                                                        <Storyboard>
+                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                                             To="360"
+                                                                                             Duration="0:0:0.28"
+                                                                                             FillBehavior="Stop">
+                                                                                <DoubleAnimation.EasingFunction>
+                                                                                    <CubicEase EasingMode="EaseOut" />
+                                                                                </DoubleAnimation.EasingFunction>
+                                                                            </DoubleAnimation>
+                                                                        </Storyboard>
+                                                                    </BeginStoryboard>
+                                                                </DataTrigger.ExitActions>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Canvas.Style>
+                                                <Path Data="M6.4,8.8 A6.5,6.5 0 0,1 17.6,8.8 M17.8,5.4 L17.9,9.3 L14.0,9.0 M17.6,15.2 A6.5,6.5 0 0,1 6.4,15.2 M6.2,18.6 L6.1,14.7 L10.0,15.0"
+                                                      Stroke="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"
+                                                      StrokeThickness="2.8"
+                                                      StrokeStartLineCap="Round"
+                                                      StrokeEndLineCap="Round"
+                                                      StrokeLineJoin="Round" />
+                                            </Canvas>
+
+                                            <!-- Bold Checkmark (UpToDate / ReadyToInstall) -->
+                                            <Path Data="M5.2,12.6 L9.8,17.2 L18.8,7.2"
+                                                  Stroke="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"
+                                                  StrokeThickness="3.4"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round">
+                                                <Path.Style>
+                                                    <Style TargetType="Path">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Path.Style>
+                                            </Path>
+
+                                            <!-- Bold Download Arrow (UpdateAvailable / Downloading / Verifying) -->
+                                            <Path Data="M12,4.8 V15.0 M7.4,10.8 L12,15.4 L16.6,10.8 M6.0,19.2 H18.0"
+                                                  Stroke="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}"
+                                                  StrokeThickness="3.0"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round">
+                                                <Path.Style>
+                                                    <Style TargetType="Path">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasAvailableUpdate}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsReadyToInstall}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Path.Style>
+                                            </Path>
+
+                                            <!-- Bold Error Exclamation (!) -->
+                                            <Canvas Width="24" Height="24">
+                                                <Canvas.Style>
+                                                    <Style TargetType="Canvas">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsUpdateError}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Canvas.Style>
+                                                <Rectangle Width="3.6"
+                                                           Height="9.8"
+                                                           RadiusX="1.8"
+                                                           RadiusY="1.8"
+                                                           Canvas.Left="10.2"
+                                                           Canvas.Top="4.2"
+                                                           Fill="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}" />
+                                                <Ellipse Width="4.0"
+                                                         Height="4.0"
+                                                         Canvas.Left="10.0"
+                                                         Canvas.Top="16.2"
+                                                         Fill="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource AncestorType=Border}}" />
+                                            </Canvas>
+                                        </Canvas>
+                                    </Viewbox>
                                 </Border>
 
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
@@ -1096,12 +1185,14 @@
                                             BorderThickness="0"
                                             Margin="0,0,9,0"
                                             VerticalAlignment="Center">
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                                   Text="&#xEDA2;"
-                                                   FontSize="12.5"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center" />
+                                        <Path Data="{StaticResource SharedIconStorageSolid}"
+                                              Width="14"
+                                              Height="14"
+                                              Stretch="Uniform"
+                                              Fill="{DynamicResource TextPrimaryBrush}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              SnapsToDevicePixels="False" />
                                     </Border>
                                     <TextBlock Grid.Column="1"
                                                Text="{x:Static res:Strings.About_CacheShortTitle}"

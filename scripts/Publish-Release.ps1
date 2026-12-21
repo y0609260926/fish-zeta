@@ -24,6 +24,12 @@ param(
 
     [switch]$ContinuousIntegrationBuild,
 
+    [switch]$NoRestore,
+
+    [switch]$SkipAnalyzers,
+
+    [switch]$SkipConcertanteBuild,
+
     [string]$DownloadBaseUrl = ""
 )
 
@@ -161,14 +167,22 @@ New-Item -ItemType Directory -Force -Path $outputRoot | Out-Null
 # Clean stale patch archives from previous local runs.
 Get-ChildItem -Path $outputRoot -Filter "FishZeta-patch-*.zip" -ErrorAction SilentlyContinue | Remove-Item -Force
 
-$buildConcertanteScript = Join-Path $PSScriptRoot "Build-Concertante.ps1"
-if (-not (Test-Path -LiteralPath $buildConcertanteScript)) {
-    throw "Required native build script not found: $buildConcertanteScript"
-}
-Write-Host "Building native desktop filter DLL (FishZeta.Concertante.dll, Release x64)..."
-& $buildConcertanteScript -Configuration Release
-if ($LASTEXITCODE -ne 0) {
-    throw "Build-Concertante.ps1 failed with exit code $LASTEXITCODE."
+$builtConcertanteDll = Join-Path $repoRoot "src\FishZeta.Concertante\bin\Release\x64\FishZeta.Concertante.dll"
+if ($SkipConcertanteBuild) {
+    if (-not (Test-Path -LiteralPath $builtConcertanteDll) -or (Get-Item -LiteralPath $builtConcertanteDll).Length -le 0) {
+        throw "Prebuilt native desktop filter DLL not found or empty: $builtConcertanteDll"
+    }
+    Write-Host "Reusing prebuilt native desktop filter DLL: $builtConcertanteDll"
+} else {
+    $buildConcertanteScript = Join-Path $PSScriptRoot "Build-Concertante.ps1"
+    if (-not (Test-Path -LiteralPath $buildConcertanteScript)) {
+        throw "Required native build script not found: $buildConcertanteScript"
+    }
+    Write-Host "Building native desktop filter DLL (FishZeta.Concertante.dll, Release x64)..."
+    & $buildConcertanteScript -Configuration Release
+    if ($LASTEXITCODE -ne 0) {
+        throw "Build-Concertante.ps1 failed with exit code $LASTEXITCODE."
+    }
 }
 
 $isSelfContained = $SelfContained.IsPresent -and -not $FrameworkDependent.IsPresent
@@ -188,6 +202,12 @@ $publishArgs = @(
     "-p:DebugSymbols=false",
     "-o", $publishDir
 )
+if ($NoRestore) {
+    $publishArgs += "--no-restore"
+}
+if ($SkipAnalyzers) {
+    $publishArgs += "-p:RunAnalyzers=false"
+}
 if ($isCiBuild) {
     $publishArgs += "-p:ContinuousIntegrationBuild=true"
 }
@@ -447,6 +467,12 @@ if (-not $SkipBootstrapper -and (Test-Path -LiteralPath $bootstrapperProjectPath
         "-p:DebugSymbols=false",
         "-o", $bootstrapperBuildDir
     )
+    if ($NoRestore) {
+        $bootstrapperBuildArgs += "--no-restore"
+    }
+    if ($SkipAnalyzers) {
+        $bootstrapperBuildArgs += "-p:RunAnalyzers=false"
+    }
     if ($isCiBuild) {
         $bootstrapperBuildArgs += "-p:ContinuousIntegrationBuild=true"
     }

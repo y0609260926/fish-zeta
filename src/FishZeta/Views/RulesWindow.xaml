@@ -84,12 +84,14 @@
                             BorderThickness="0"
                             Margin="0,0,8,0"
                             VerticalAlignment="Center">
-                        <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                   Text="&#xE713;"
-                                   FontSize="9.5"
-                                   Foreground="{DynamicResource AccentOnColorTextBrush}"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" />
+                        <Path Data="{StaticResource SharedIconSettingsSolid}"
+                              Width="10"
+                              Height="10"
+                              Stretch="Uniform"
+                              Fill="{DynamicResource AccentOnColorTextBrush}"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              SnapsToDevicePixels="False" />
                     </Border>
                     <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
                                FontSize="12"
@@ -284,7 +286,7 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                                     <Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource AccentBrush}" BorderThickness="0" Margin="0,0,9,0" VerticalAlignment="Center">
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE7F4;" FontSize="12" Foreground="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <Path Data="{StaticResource SharedIconDesktopSolid}" Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="False" />
                                     </Border>
                                     <TextBlock Text="{x:Static res:Strings.Rules_SectionDesktop}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
@@ -326,7 +328,7 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                                     <Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource AccentBrush}" BorderThickness="0" Margin="0,0,9,0" VerticalAlignment="Center">
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE765;" FontSize="12" Foreground="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <Path Data="{StaticResource SharedIconKeyboardSolid}" Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="False" />
                                     </Border>
                                     <TextBlock Text="{x:Static res:Strings.Rules_SectionHotkeys}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                                 </StackPanel>
@@ -417,7 +419,7 @@
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                                     <Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource AccentBrush}" BorderThickness="0" Margin="0,0,9,0" VerticalAlignment="Center">
-                                        <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE713;" FontSize="12" Foreground="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <Path Data="{StaticResource SharedIconSettingsSolid}" Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="False" />
                                     </Border>
                                     <TextBlock Text="{x:Static res:Strings.Rules_SectionSystem}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                                 </StackPanel>

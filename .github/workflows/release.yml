@@ -27,16 +27,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-test:
+  build-and-release:
     runs-on: windows-latest
     timeout-minutes: 25
     permissions:
-      contents: read
-    outputs:
-      version: ${{ steps.meta.outputs.version }}
-      build_version: ${{ steps.meta.outputs.build_version }}
-      tag: ${{ steps.meta.outputs.tag }}
-      mark_as_latest: ${{ steps.meta.outputs.mark_as_latest }}
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +39,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Validate and determine release metadata, notes, and NuGet cache key
+      - name: Validate and determine release metadata, notes, and cache keys
         id: meta
         env:
           INPUT_VERSION: ${{ inputs.version }}
@@ -147,44 +142,8 @@ jobs:
             $global:LASTEXITCODE = 0
           }
 
-          # Compute deterministic NuGet cache key by XML-parsing all .csproj files and optional props files.
-          $depEntries = [System.Collections.Generic.List[string]]::new()
-          $csprojFiles = Get-ChildItem -Path "src", "tests" -Filter "*.csproj" -Recurse -File | Sort-Object FullName
-          foreach ($projFile in $csprojFiles) {
-            [xml]$projXml = Get-Content -LiteralPath $projFile.FullName -Raw -Encoding UTF8
-            $relProj = [System.IO.Path]::GetRelativePath((Get-Location).Path, $projFile.FullName).Replace('\', '/')
-            foreach ($pg in $projXml.Project.PropertyGroup) {
-              foreach ($tfName in @("TargetFramework", "TargetFrameworks")) {
-                $tfProp = $pg.PSObject.Properties[$tfName]
-                if ($null -ne $tfProp -and -not [string]::IsNullOrWhiteSpace([string]$tfProp.Value)) {
-                  $depEntries.Add("${relProj}:${tfName}=$([string]$tfProp.Value)")
-                }
-              }
-            }
-            foreach ($ig in $projXml.Project.ItemGroup) {
-              $prProp = $ig.PSObject.Properties["PackageReference"]
-              if ($null -eq $prProp -or $null -eq $prProp.Value) { continue }
-              foreach ($pr in @($prProp.Value)) {
-                $incProp = $pr.PSObject.Properties["Include"]
-                $inc = if ($null -ne $incProp) { [string]$incProp.Value } else { "" }
-                $verProp = $pr.PSObject.Properties["Version"]
-                $prVer = if ($null -ne $verProp) { [string]$verProp.Value } else { "" }
-                $voProp = $pr.PSObject.Properties["VersionOverride"]
-                $prVo = if ($null -ne $voProp) { [string]$voProp.Value } else { "" }
-                $depEntries.Add("${relProj}:PackageReference=${inc}@${prVer}|override=${prVo}")
-              }
-            }
-          }
-          foreach ($propsFile in @("Directory.Build.props", "Directory.Packages.props")) {
-            if (Test-Path -LiteralPath $propsFile) {
-              $propsBytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $propsFile).Path)
-              $propsHash = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($propsBytes)).ToLowerInvariant()
-              $depEntries.Add("${propsFile}:sha256=${propsHash}")
-            }
-          }
-          $depEntries.Sort([System.StringComparer]::Ordinal)
-          $depBytes = [System.Text.Encoding]::UTF8.GetBytes(($depEntries -join "`n"))
-          $nugetKey = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($depBytes)).ToLowerInvariant().Substring(0, 16)
+          $cacheKeys = & .\scripts\Get-CacheKeys.ps1 -GitHubOutput
+          Write-Host "Cache keys: nuget=$($cacheKeys.NuGetKey), concertante=$($cacheKeys.ConcertanteKey)"
 
           $prevTag = ""
           if ($env:GITHUB_EVENT -eq "workflow_dispatch") {
@@ -224,7 +183,6 @@ jobs:
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "mark_as_latest=$markAsLatest" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "notes_file=$notesFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "nuget_key=$nugetKey" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           $global:LASTEXITCODE = 0
 
       - name: Setup .NET 10 SDK
@@ -232,7 +190,9 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Cache NuGet packages
+      - name: Cache NuGet packages (read-write on main)
+        id: nuget_cache_rw
+        if: github.ref == 'refs/heads/main'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
@@ -240,13 +200,39 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nuget-
 
+      - name: Restore NuGet packages cache (read-only on tags/branches)
+        id: nuget_cache_ro
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ steps.meta.outputs.nuget_key }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Cache Concertante DLL (read-write on main)
+        id: concertante_cache_rw
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/FishZeta.Concertante/bin/Release/x64/FishZeta.Concertante.dll
+          key: ${{ runner.os }}-concertante-${{ steps.meta.outputs.concertante_key }}
+
+      - name: Restore Concertante DLL cache (read-only on tags/branches)
+        id: concertante_cache_ro
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/FishZeta.Concertante/bin/Release/x64/FishZeta.Concertante.dll
+          key: ${{ runner.os }}-concertante-${{ steps.meta.outputs.concertante_key }}
+
       - name: Restore and run unit tests
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           dotnet restore FishZeta.sln
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet test FishZeta.sln -c Release --no-restore --verbosity normal -- xunit.parallelizeTestCollections=false
+          dotnet test FishZeta.sln -c Release --no-restore --verbosity minimal -- xunit.parallelizeTestCollections=false
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Fetch files-manifest.json from recent releases
@@ -264,26 +250,76 @@ jobs:
           $prevDir = Join-Path $env:RUNNER_TEMP "prev-manifests"
           New-Item -ItemType Directory -Force -Path $prevDir | Out-Null
 
-          $releasesJson = (gh release list --repo $env:REPO --limit 20 --json tagName,isDraft,isPrerelease 2>&1 | Out-String)
+          $releasesJson = (gh api "repos/$($env:REPO)/releases?per_page=20" 2>&1 | Out-String)
           if ($LASTEXITCODE -ne 0) {
             Write-Host "::warning::Failed to list previous releases; proceeding without delta patches. Detail: $($releasesJson.Trim())"
           } elseif (-not [string]::IsNullOrWhiteSpace($releasesJson)) {
             $releases = $releasesJson | ConvertFrom-Json
-            $downloadedCount = 0
+            $targets = [System.Collections.Generic.List[object]]::new()
             foreach ($rel in $releases) {
-              if ($downloadedCount -ge 6) { break }
-              if ($rel.isDraft -or $rel.isPrerelease -or $rel.tagName -eq $env:CURRENT_TAG) { continue }
-
-              $outFile = Join-Path $prevDir ("prev-{0:D2}.json" -f $downloadedCount)
-              $dlOut = (gh release download $rel.tagName --repo $env:REPO --pattern "files-manifest.json" --output $outFile 2>&1 | Out-String)
-              if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $outFile) -and (Get-Item -LiteralPath $outFile).Length -gt 0) {
-                Write-Host "Fetched previous files-manifest from $($rel.tagName) -> $(Split-Path -Leaf $outFile)"
-                $downloadedCount++
-              } else {
-                if (Test-Path -LiteralPath $outFile) {
-                  Remove-Item -Force -LiteralPath $outFile
+              if ($targets.Count -ge 6) { break }
+              if ($rel.draft -or $rel.prerelease -or $rel.tag_name -eq $env:CURRENT_TAG) { continue }
+              $manifestAsset = $null
+              foreach ($asset in $rel.assets) {
+                if ($asset.name -eq "files-manifest.json") {
+                  $manifestAsset = $asset
+                  break
                 }
-                Write-Host "Skipping release $($rel.tagName) (files-manifest.json unavailable): $($dlOut.Trim())"
+              }
+              if ($null -eq $manifestAsset) {
+                Write-Host "Skipping release $($rel.tag_name) (files-manifest.json unavailable)"
+                continue
+              }
+              $targets.Add([pscustomobject]@{
+                TagName  = [string]$rel.tag_name
+                AssetUrl = [string]$manifestAsset.url
+              })
+            }
+
+            if ($targets.Count -gt 0) {
+              $httpClient = [System.Net.Http.HttpClient]::new()
+              $httpClient.Timeout = [TimeSpan]::FromSeconds(30)
+              try {
+                $pending = [System.Collections.Generic.List[object]]::new()
+                foreach ($target in $targets) {
+                  $request = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get, $target.AssetUrl)
+                  $request.Headers.Accept.Add([System.Net.Http.Headers.MediaTypeWithQualityHeaderValue]::new("application/octet-stream"))
+                  $request.Headers.UserAgent.ParseAdd("FishZeta-Release-CI")
+                  $request.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new("Bearer", $env:GH_TOKEN)
+                  $pending.Add([pscustomobject]@{
+                    TagName = $target.TagName
+                    Request = $request
+                    Task    = $httpClient.SendAsync($request)
+                  })
+                }
+
+                $downloadedCount = 0
+                foreach ($item in $pending) {
+                  $response = $null
+                  try {
+                    $response = $item.Task.GetAwaiter().GetResult()
+                    if (-not $response.IsSuccessStatusCode) {
+                      Write-Host "Skipping release $($item.TagName) (HTTP $([int]$response.StatusCode) $($response.ReasonPhrase))"
+                      continue
+                    }
+                    $bytes = $response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+                    if ($bytes.Length -le 0) {
+                      Write-Host "Skipping release $($item.TagName) (empty files-manifest.json)"
+                      continue
+                    }
+                    $outFile = Join-Path $prevDir ("prev-{0:D2}.json" -f $downloadedCount)
+                    [System.IO.File]::WriteAllBytes($outFile, $bytes)
+                    Write-Host "Fetched previous files-manifest from $($item.TagName) -> $(Split-Path -Leaf $outFile)"
+                    $downloadedCount++
+                  } catch {
+                    Write-Host "::warning::Failed downloading files-manifest.json from $($item.TagName): $($_.Exception.Message)"
+                  } finally {
+                    if ($null -ne $response) { $response.Dispose() }
+                    $item.Request.Dispose()
+                  }
+                }
+              } finally {
+                $httpClient.Dispose()
               }
             }
           }
@@ -299,19 +335,28 @@ jobs:
           RELEASE_REPO: ${{ github.repository }}
           RELEASE_NOTES_FILE: ${{ steps.meta.outputs.notes_file }}
           PREV_MANIFESTS_DIR: ${{ steps.prev_manifests.outputs.dir }}
+          CONCERTANTE_CACHE_HIT: ${{ steps.concertante_cache_rw.outputs.cache-hit == 'true' || steps.concertante_cache_ro.outputs.cache-hit == 'true' }}
         shell: pwsh
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = "Stop"
 
-          & .\scripts\Publish-Release.ps1 `
-            -Version $env:RELEASE_VERSION `
-            -BuildVersion $env:RELEASE_BUILD_VERSION `
-            -TagName $env:RELEASE_TAG `
-            -Repo $env:RELEASE_REPO `
-            -ReleaseNotesFile $env:RELEASE_NOTES_FILE `
-            -PreviousManifestsDir $env:PREV_MANIFESTS_DIR `
-            -ContinuousIntegrationBuild
+          $publishParams = @{
+            Version                    = $env:RELEASE_VERSION
+            BuildVersion               = $env:RELEASE_BUILD_VERSION
+            TagName                    = $env:RELEASE_TAG
+            Repo                       = $env:RELEASE_REPO
+            ReleaseNotesFile           = $env:RELEASE_NOTES_FILE
+            PreviousManifestsDir       = $env:PREV_MANIFESTS_DIR
+            NoRestore                  = $true
+            SkipAnalyzers              = $true
+            ContinuousIntegrationBuild = $true
+          }
+          if ($env:CONCERTANTE_CACHE_HIT -eq "true") {
+            $publishParams["SkipConcertanteBuild"] = $true
+          }
+
+          & .\scripts\Publish-Release.ps1 @publishParams
 
           $requiredFiles = @(
             "artifacts/release/FishZeta-$($env:RELEASE_TAG)-win-x64.zip",
@@ -332,116 +377,110 @@ jobs:
             throw "Expected native desktop filter DLL 'FishZeta.Concertante.dll' is missing from artifacts/release/files-manifest.json."
           }
 
-      - name: Upload release artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fishzeta-release-${{ steps.meta.outputs.tag }}
-          path: artifacts/release/
-          if-no-files-found: error
-          retention-days: 14
-
-  release:
-    needs: build-and-test
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: Download release artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: fishzeta-release-${{ needs.build-and-test.outputs.tag }}
-          path: release-assets
-
       - name: Publish GitHub Release atomically
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: ${{ needs.build-and-test.outputs.tag }}
-          BUILD_VER: ${{ needs.build-and-test.outputs.build_version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          BUILD_VER: ${{ steps.meta.outputs.build_version }}
           TARGET_SHA: ${{ github.sha }}
-          MARK_AS_LATEST: ${{ needs.build-and-test.outputs.mark_as_latest }}
+          MARK_AS_LATEST: ${{ steps.meta.outputs.mark_as_latest }}
           GITHUB_EVENT: ${{ github.event_name }}
-        shell: bash
+        shell: pwsh
         run: |
-          set -euo pipefail
-          shopt -s nullglob
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
 
-          required=(
-            "release-assets/FishZeta-${TAG}-win-x64.zip"
-            "release-assets/FishZetaLauncher.exe"
-            "release-assets/files-manifest.json"
-            "release-assets/update-manifest.json"
-            "release-assets/release-notes.md"
-            "release-assets/SHA256SUMS.txt"
+          $releaseDir = "artifacts/release"
+          $required = @(
+            "$releaseDir/FishZeta-$($env:TAG)-win-x64.zip",
+            "$releaseDir/FishZetaLauncher.exe",
+            "$releaseDir/files-manifest.json",
+            "$releaseDir/update-manifest.json",
+            "$releaseDir/release-notes.md",
+            "$releaseDir/SHA256SUMS.txt"
           )
-          for f in "${required[@]}"; do
-            if [[ ! -f "$f" ]]; then
-              echo "Missing required release artifact: $f" >&2
-              exit 1
-            fi
-          done
+          foreach ($f in $required) {
+            if (-not (Test-Path -LiteralPath $f -PathType Leaf)) {
+              throw "Missing required release artifact: $f"
+            }
+          }
 
-          patch_assets=(release-assets/FishZeta-patch-*.zip)
-          primary_assets=(
-            "release-assets/FishZeta-${TAG}-win-x64.zip"
-            "release-assets/FishZetaLauncher.exe"
-            "release-assets/files-manifest.json"
-            "release-assets/SHA256SUMS.txt"
-            "${patch_assets[@]}"
-          )
-          manifest_asset="release-assets/update-manifest.json"
+          $patchFiles = @(Get-ChildItem -LiteralPath $releaseDir -Filter "FishZeta-patch-*.zip" -File | Sort-Object Name)
+          $patchPaths = @($patchFiles | ForEach-Object { $_.FullName })
+          $localPatchNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+          foreach ($pf in $patchFiles) {
+            [void]$localPatchNames.Add($pf.Name)
+          }
 
-          declare -A local_patch_names=()
-          for p in "${patch_assets[@]}"; do
-            local_patch_names["$(basename "$p")"]=1
-          done
+          $primaryAssets = @(
+            "$releaseDir/FishZeta-$($env:TAG)-win-x64.zip",
+            "$releaseDir/FishZetaLauncher.exe",
+            "$releaseDir/files-manifest.json",
+            "$releaseDir/SHA256SUMS.txt"
+          ) + $patchPaths
+          $manifestAsset = "$releaseDir/update-manifest.json"
+          $notesFile = "$releaseDir/release-notes.md"
+          $title = "FishZeta $($env:TAG) ($($env:BUILD_VER))"
+          $latestFlag = "--latest=$($env:MARK_AS_LATEST)"
 
-          if view_output="$(gh release view "$TAG" --repo "$REPO" --json assets 2>&1)"; then
-            view_status=0
-          else
-            view_status=$?
-          fi
+          $viewOutput = (gh release view $env:TAG --repo $env:REPO --json assets 2>&1 | Out-String)
+          $viewStatus = $LASTEXITCODE
 
-          if [[ "$view_status" -eq 0 ]]; then
-            echo "Release $TAG already exists; updating assets and uploading update-manifest.json last."
-            gh release upload "$TAG" "${primary_assets[@]}" --repo "$REPO" --clobber
-            gh release upload "$TAG" "$manifest_asset" --repo "$REPO" --clobber
+          if ($viewStatus -eq 0) {
+            Write-Host "Release $($env:TAG) already exists; updating assets and uploading update-manifest.json last."
+            gh release upload $env:TAG @primaryAssets --repo $env:REPO --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-            while IFS= read -r asset_name; do
-              if [[ "$asset_name" == FishZeta-patch-*.zip && -z "${local_patch_names[$asset_name]+x}" ]]; then
-                echo "Deleting stale patch asset: $asset_name"
-                gh release delete-asset "$TAG" "$asset_name" --repo "$REPO" --yes
-              fi
-            done < <(jq -r '.assets[].name' <<< "$view_output")
+            gh release upload $env:TAG $manifestAsset --repo $env:REPO --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-            gh release edit "$TAG" \
-              --repo "$REPO" \
-              --draft=false \
-              --latest="$MARK_AS_LATEST" \
-              --title "FishZeta $TAG ($BUILD_VER)" \
-              --notes-file "release-assets/release-notes.md"
-          elif [[ "${view_output,,}" == *"release not found"* ]]; then
-            echo "Creating draft release $TAG..."
-            create_args=(
-              --repo "$REPO"
-              --draft
-              --title "FishZeta $TAG ($BUILD_VER)"
-              --notes-file "release-assets/release-notes.md"
+            $existingRelease = $viewOutput | ConvertFrom-Json
+            foreach ($asset in $existingRelease.assets) {
+              $assetName = [string]$asset.name
+              if ($assetName -like "FishZeta-patch-*.zip" -and -not $localPatchNames.Contains($assetName)) {
+                Write-Host "Deleting stale patch asset: $assetName"
+                gh release delete-asset $env:TAG $assetName --repo $env:REPO --yes
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              }
+            }
+
+            gh release edit $env:TAG `
+              --repo $env:REPO `
+              --draft=false `
+              $latestFlag `
+              --title $title `
+              --notes-file $notesFile
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } elseif ($viewOutput -match '(?i)release not found') {
+            Write-Host "Creating draft release $($env:TAG)..."
+            $createArgs = @(
+              $env:TAG
+            ) + $primaryAssets + @(
+              "--repo", $env:REPO,
+              "--draft",
+              "--title", $title,
+              "--notes-file", $notesFile
             )
-            if [[ "$GITHUB_EVENT" == "push" ]]; then
-              create_args+=(--verify-tag)
-            else
-              create_args+=(--target "$TARGET_SHA")
-            fi
+            if ($env:GITHUB_EVENT -eq "push") {
+              $createArgs += "--verify-tag"
+            } else {
+              $createArgs += @("--target", $env:TARGET_SHA)
+            }
 
-            gh release create "$TAG" "${primary_assets[@]}" "${create_args[@]}"
-            gh release upload "$TAG" "$manifest_asset" --repo "$REPO" --clobber
-            gh release edit "$TAG" \
-              --repo "$REPO" \
-              --draft=false \
-              --latest="$MARK_AS_LATEST"
-          else
-            echo "Failed to query release $TAG: $view_output" >&2
-            exit "$view_status"
-          fi
+            gh release create @createArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            gh release upload $env:TAG $manifestAsset --repo $env:REPO --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            gh release edit $env:TAG `
+              --repo $env:REPO `
+              --draft=false `
+              $latestFlag
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Error "Failed to query release $($env:TAG): $($viewOutput.Trim())"
+            exit $viewStatus
+          }

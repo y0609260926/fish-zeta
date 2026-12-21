@@ -1,3 +1,4 @@
+using System.Media;
 using CommunityToolkit.Mvvm.Messaging;
 using FishZeta.Messages;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,7 +67,16 @@ public sealed class ToastNotificationService : IToastNotificationService
                 builder.AddButton(button);
             }
 
+            if (message.IsError)
+                builder.AddAudio(new ToastAudio { Silent = true });
+
             builder.Show();
+
+            if (message.IsError)
+            {
+                try { SystemSounds.Hand.Play(); } catch { }
+            }
+
             return true;
         }
         catch (Exception ex)

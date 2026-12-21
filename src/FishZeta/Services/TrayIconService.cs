@@ -130,7 +130,7 @@ public sealed class TrayIconService : IDisposable, IRecipient<TrayNotificationMe
                 2500,
                 msg.Title,
                 msg.Message,
-                msg.IsWarning ? ToolTipIcon.Warning : ToolTipIcon.Info);
+                msg.IsError ? ToolTipIcon.Error : (msg.IsWarning ? ToolTipIcon.Warning : ToolTipIcon.Info));
         }
 
         var dispatcher = System.Windows.Application.Current?.Dispatcher;

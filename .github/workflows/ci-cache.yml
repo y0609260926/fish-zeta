@@ -1,0 +1,82 @@
+name: Warm CI Cache
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/**/*.csproj'
+      - 'tests/**/*.csproj'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'src/FishZeta.Concertante/**'
+      - 'scripts/Build-Concertante.ps1'
+      - 'scripts/Get-CacheKeys.ps1'
+      - '.github/workflows/ci-cache.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: warm-ci-cache
+  cancel-in-progress: true
+
+jobs:
+  warm-cache:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Compute cache keys
+        id: keys
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          & .\scripts\Get-CacheKeys.ps1 -GitHubOutput | Out-Null
+
+      - name: Cache NuGet packages
+        id: nuget_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ steps.keys.outputs.nuget_key }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Cache Concertante DLL
+        id: concertante_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/FishZeta.Concertante/bin/Release/x64/FishZeta.Concertante.dll
+          key: ${{ runner.os }}-concertante-${{ steps.keys.outputs.concertante_key }}
+
+      - name: Setup .NET 10 SDK
+        if: steps.nuget_cache.outputs.cache-hit != 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore NuGet packages
+        if: steps.nuget_cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          dotnet restore FishZeta.sln
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Concertante DLL
+        if: steps.concertante_cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          & .\scripts\Build-Concertante.ps1 -Configuration Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

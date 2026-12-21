@@ -400,7 +400,7 @@ public partial class App : System.Windows.Application
                     var selected = FluentMessageBox.ShowActions(
                         message,
                         Strings.Crash_WarningTitle,
-                        MessageBoxImage.Warning,
+                        MessageBoxImage.Error,
                         [
                             new FluentDialogAction("close", Strings.Crash_ActionClose, IsCancel: true),
                             new FluentDialogAction("open_logs", Strings.Crash_ActionOpenLogs, CloseOnClick: false, OnClick: () => CrashWarningService.OpenLogDirectory()),
@@ -445,7 +445,7 @@ public partial class App : System.Windows.Application
             var selected = FluentMessageBox.ShowActions(
                 message,
                 Strings.Crash_WarningTitle,
-                MessageBoxImage.Warning,
+                MessageBoxImage.Error,
                 [
                     new FluentDialogAction("close", Strings.Crash_ActionClose, IsCancel: true),
                     new FluentDialogAction("open_logs", Strings.Crash_ActionOpenLogs, CloseOnClick: false, OnClick: () => CrashWarningService.OpenLogDirectory()),
@@ -483,9 +483,10 @@ public partial class App : System.Windows.Application
             messenger?.Send(new TrayNotificationMessage(
                 Strings.Crash_WarningTitle,
                 Strings.Crash_ToastBody,
-                IsWarning: true,
+                IsWarning: false,
                 ActionId: "open_logs",
-                ActionLabel: Strings.Crash_ActionOpenLogs));
+                ActionLabel: Strings.Crash_ActionOpenLogs,
+                IsError: true));
             return;
         }
 
@@ -495,7 +496,7 @@ public partial class App : System.Windows.Application
             () => FluentMessageBox.ShowActions(
                 message,
                 Strings.Crash_WarningTitle,
-                MessageBoxImage.Warning,
+                MessageBoxImage.Error,
                 [
                     new FluentDialogAction("open_logs", Strings.Crash_ActionOpenLogs, CloseOnClick: false, OnClick: () => CrashWarningService.OpenLogDirectory()),
                     new FluentDialogAction("ok", Strings.Common_Ok, IsPrimary: true, IsDefault: true, IsCancel: true)

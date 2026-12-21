@@ -25,7 +25,8 @@ public sealed record TrayNotificationMessage(
     bool IsWarning = false,
     string? ActionId = null,
     string? ActionLabel = null,
-    string? ActionArg = null);
+    string? ActionArg = null,
+    bool IsError = false);
 public sealed record ToastActionActivatedMessage(string ActionId, string? ActionArg);
 
 public sealed class GetConfigRequestMessage : RequestMessage<AppConfig>;
