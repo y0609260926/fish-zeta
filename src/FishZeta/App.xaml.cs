@@ -1,6 +1,11 @@
 using System.Globalization;
 using System.Windows;
 using CommunityToolkit.Mvvm.Messaging;
+using Fish.Precursor.EngineRender;
+using Fish.Precursor.Kernel.Engine;
+using Fish.Precursor.Kernel.Location;
+using Fish.Precursor.Kernel.Network;
+using Fish.Precursor.Kernel.Weather;
 using FishZeta.Interop;
 using FishZeta.Messages;
 using FishZeta.Models;
@@ -270,6 +275,22 @@ public partial class App : System.Windows.Application
         services.AddSingleton<IRuleMatcher, ShortcutTargetRuleMatcher>();
         services.AddSingleton<IRuleMatcher, FileMetadataRuleMatcher>();
         services.AddSingleton<IRuleMatcher, FallbackRuleMatcher>();
+
+        services.AddSingleton<IPrecursorHttpClientProvider>(_ =>
+            new PrecursorHttpClientProvider(userAgent: $"FishZeta/{AppVersionInfo.FromAssembly().DisplayText}"));
+        services.AddSingleton<ISystemPerfEngine>(sp =>
+            new NativeSystemPerfEngine(logger: sp.GetRequiredService<ILogger<NativeSystemPerfEngine>>()));
+        services.AddSingleton<ILocationService>(sp =>
+            new PrecursorLocationService(
+                sp.GetRequiredService<IPrecursorHttpClientProvider>(),
+                sp.GetRequiredService<ILogger<PrecursorLocationService>>()));
+        services.AddSingleton<IWeatherProvider, OpenMeteoWeatherProvider>();
+        services.AddSingleton<IWeatherService>(sp =>
+            new PrecursorWeatherService(
+                sp.GetRequiredService<IWeatherProvider>(),
+                AppPaths.WidgetCacheDirectory,
+                logger: sp.GetRequiredService<ILogger<PrecursorWeatherService>>()));
+        services.AddSingleton<WidgetHostManager>();
 
         services.AddSingleton<FenceManager>();
         services.AddSingleton(sp => new TrayIconService(

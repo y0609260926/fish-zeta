@@ -87,12 +87,37 @@ foreach ($f in $concertanteFiles) {
 $concertanteEntries.Sort([System.StringComparer]::Ordinal)
 $concertanteKey = Get-StringSha256Prefix ($concertanteEntries -join "`n") 16
 
+# Deterministic native Fish.Precursor.Engine DLL cache key from source, project, and build script files.
+$precursorEngineEntries = [System.Collections.Generic.List[string]]::new()
+$precursorEngineDir = Join-Path $repoRoot "src\Fish.Precursor.Engine"
+$precursorEngineFiles = [System.Collections.Generic.List[System.IO.FileInfo]]::new()
+if (Test-Path -LiteralPath $precursorEngineDir) {
+    foreach ($f in (Get-ChildItem -LiteralPath $precursorEngineDir -Recurse -File)) {
+        if ($f.FullName -match '[\\/](bin|obj)[\\/]') { continue }
+        if (-not $concertanteExtensions.Contains($f.Extension)) { continue }
+        $precursorEngineFiles.Add($f)
+    }
+}
+$buildPrecursorEngineScript = Join-Path $repoRoot "scripts\Build-PrecursorEngine.ps1"
+if (Test-Path -LiteralPath $buildPrecursorEngineScript) {
+    $precursorEngineFiles.Add((Get-Item -LiteralPath $buildPrecursorEngineScript))
+}
+foreach ($f in $precursorEngineFiles) {
+    $relPath = [System.IO.Path]::GetRelativePath($repoRoot, $f.FullName).Replace('\', '/')
+    $fileHash = Get-FileSha256Hex $f.FullName
+    $precursorEngineEntries.Add("${relPath}:sha256=${fileHash}")
+}
+$precursorEngineEntries.Sort([System.StringComparer]::Ordinal)
+$precursorEngineKey = Get-StringSha256Prefix ($precursorEngineEntries -join "`n") 16
+
 if ($GitHubOutput -and -not [string]::IsNullOrWhiteSpace($env:GITHUB_OUTPUT)) {
     "nuget_key=$nugetKey" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
     "concertante_key=$concertanteKey" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+    "precursor_engine_key=$precursorEngineKey" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 }
 
 [pscustomobject]@{
-    NuGetKey       = $nugetKey
-    ConcertanteKey = $concertanteKey
+    NuGetKey           = $nugetKey
+    ConcertanteKey     = $concertanteKey
+    PrecursorEngineKey = $precursorEngineKey
 }

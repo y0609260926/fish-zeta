@@ -1,0 +1,141 @@
+<Window x:Class="Fish.Precursor.EngineRender.Views.WidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Fish.Precursor.EngineRender.ViewModels"
+        xmlns:views="clr-namespace:Fish.Precursor.EngineRender.Views"
+        Title="{Binding Title}"
+        Left="{Binding X, Mode=TwoWay}"
+        Top="{Binding Y, Mode=TwoWay}"
+        Width="{Binding Width, Mode=TwoWay}"
+        Height="{Binding Height, Mode=TwoWay}"
+        MinWidth="{Binding MinWidth}"
+        MinHeight="{Binding MinHeight}"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        SourceInitialized="Window_SourceInitialized">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0"
+                      CornerRadius="0"
+                      GlassFrameThickness="-1"
+                      ResizeBorderThickness="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type vm:SystemPerfWidgetViewModel}">
+            <views:SystemPerfWidgetView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:WeatherWidgetViewModel}">
+            <views:WeatherWidgetView />
+        </DataTemplate>
+
+        <Geometry x:Key="IconRefresh">M19,12 A7,7 0 1,1 16.9,7.1 M19,4 V8 H15</Geometry>
+        <Geometry x:Key="IconClose">M6,6 L18,18 M18,6 L6,18</Geometry>
+
+        <Style x:Key="HeaderActionBtnStyle" TargetType="Button">
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#28808080" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="RootGrid">
+        <Border x:Name="SurfaceBorder"
+                Background="{Binding SurfaceBrush}"
+                BorderBrush="{Binding BorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                ClipToBounds="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="28" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Drag Header Bar -->
+                <Grid Grid.Row="0"
+                      Background="Transparent"
+                      MouseLeftButtonDown="Header_MouseLeftButtonDown"
+                      MouseMove="Header_MouseMove"
+                      MouseLeftButtonUp="Header_MouseLeftButtonUp">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding Title}"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="{Binding SecondaryTextBrush}"
+                               VerticalAlignment="Center"
+                               Margin="12,0,6,0"
+                               TextTrimming="CharacterEllipsis" />
+
+                    <StackPanel x:Name="HeaderActions"
+                                Grid.Column="1"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Margin="0,0,6,0"
+                                Opacity="0.35">
+                        <Button Style="{StaticResource HeaderActionBtnStyle}"
+                                Click="RefreshButton_Click">
+                            <Path Data="{StaticResource IconRefresh}"
+                                  Width="11" Height="11" Stretch="Uniform"
+                                  Stroke="{Binding SecondaryTextBrush}"
+                                  StrokeThickness="1.7"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Button>
+                        <Button Style="{StaticResource HeaderActionBtnStyle}"
+                                Click="RemoveButton_Click">
+                            <Path Data="{StaticResource IconClose}"
+                                  Width="10" Height="10" Stretch="Uniform"
+                                  Stroke="{Binding SecondaryTextBrush}"
+                                  StrokeThickness="1.8"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Widget Body -->
+                <ContentControl Grid.Row="1" Content="{Binding}" Focusable="False" />
+
+                <!-- Bottom-Right Resize Grip -->
+                <Thumb x:Name="ResizeThumb"
+                       Grid.Row="1"
+                       Width="14"
+                       Height="14"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Bottom"
+                       Cursor="SizeNWSE"
+                       Opacity="0.01"
+                       DragDelta="ResizeThumb_DragDelta"
+                       DragCompleted="ResizeThumb_DragCompleted" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

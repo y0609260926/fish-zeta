@@ -1594,4 +1594,16 @@
   <data name="Crash_ActionClose" xml:space="preserve">
     <value>关闭</value>
   </data>
+  <data name="Tray_CreatePerfWidget" xml:space="preserve">
+    <value>新建系统性能仪表盘小组件（CPU / 内存 / GPU）</value>
+  </data>
+  <data name="Tray_CreatePerfWidgetShort" xml:space="preserve">
+    <value>性能仪表盘</value>
+  </data>
+  <data name="Tray_CreateWeatherWidget" xml:space="preserve">
+    <value>新建天气小组件</value>
+  </data>
+  <data name="Tray_CreateWeatherWidgetShort" xml:space="preserve">
+    <value>天气组件</value>
+  </data>
 </root>

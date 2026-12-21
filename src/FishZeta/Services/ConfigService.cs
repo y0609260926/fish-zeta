@@ -255,6 +255,21 @@ public sealed class ConfigService
                 fence.ActiveTabIndex = 0;
         }
 
+        config.Widgets ??= [];
+        foreach (var widget in config.Widgets)
+        {
+            if (string.IsNullOrWhiteSpace(widget.Id))
+                widget.Id = Guid.NewGuid().ToString("N");
+            if (!Enum.IsDefined(widget.Kind))
+                widget.Kind = Fish.Precursor.Kernel.Models.PrecursorWidgetKind.SystemPerf;
+            widget.PageIndex = Math.Clamp(widget.PageIndex, 0, config.PageCount - 1);
+            widget.Width = Math.Max(260, widget.Width);
+            widget.Height = Math.Max(176, widget.Height);
+            widget.Opacity = Math.Clamp(widget.Opacity, 0.25, 1.0);
+            widget.SamplingIntervalMs = Math.Clamp(widget.SamplingIntervalMs <= 0 ? 1000 : widget.SamplingIntervalMs, 500, 10_000);
+            widget.WeatherRefreshMinutes = Math.Clamp(widget.WeatherRefreshMinutes <= 0 ? 20 : widget.WeatherRefreshMinutes, 5, 180);
+        }
+
         return config;
     }
 

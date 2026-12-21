@@ -226,6 +226,31 @@ jobs:
           path: src/FishZeta.Concertante/bin/Release/x64/FishZeta.Concertante.dll
           key: ${{ runner.os }}-concertante-${{ steps.meta.outputs.concertante_key }}
 
+      - name: Cache Precursor Engine DLL (read-write on main)
+        id: precursor_engine_cache_rw
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/Fish.Precursor.Engine/bin/Release/x64/Fish.Precursor.Engine.dll
+          key: ${{ runner.os }}-precursor-engine-${{ steps.meta.outputs.precursor_engine_key }}
+
+      - name: Restore Precursor Engine DLL cache (read-only on tags/branches)
+        id: precursor_engine_cache_ro
+        if: github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/Fish.Precursor.Engine/bin/Release/x64/Fish.Precursor.Engine.dll
+          key: ${{ runner.os }}-precursor-engine-${{ steps.meta.outputs.precursor_engine_key }}
+
+      - name: Build Precursor Engine DLL when cache missed
+        if: steps.precursor_engine_cache_rw.outputs.cache-hit != 'true' && steps.precursor_engine_cache_ro.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          & .\scripts\Build-PrecursorEngine.ps1 -Configuration Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Restore and run unit tests
         shell: pwsh
         run: |
@@ -350,6 +375,7 @@ jobs:
             PreviousManifestsDir       = $env:PREV_MANIFESTS_DIR
             NoRestore                  = $true
             SkipAnalyzers              = $true
+            SkipPrecursorEngineBuild   = $true
             ContinuousIntegrationBuild = $true
           }
           if ($env:CONCERTANTE_CACHE_HIT -eq "true") {
@@ -373,8 +399,10 @@ jobs:
           }
 
           $filesManifestObj = Get-Content -LiteralPath "artifacts/release/files-manifest.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-          if ($null -eq $filesManifestObj.files -or $null -eq $filesManifestObj.files.PSObject.Properties["FishZeta.Concertante.dll"]) {
-            throw "Expected native desktop filter DLL 'FishZeta.Concertante.dll' is missing from artifacts/release/files-manifest.json."
+          foreach ($expectedDll in @("FishZeta.Concertante.dll", "Fish.Precursor.Engine.dll", "Fish.Precursor.Kernel.dll", "Fish.Precursor.EngineRender.dll")) {
+            if ($null -eq $filesManifestObj.files -or $null -eq $filesManifestObj.files.PSObject.Properties[$expectedDll]) {
+              throw "Expected module '$expectedDll' is missing from artifacts/release/files-manifest.json."
+            }
           }
 
       - name: Publish GitHub Release atomically

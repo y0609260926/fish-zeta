@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Fish.Precursor.EngineRender.Contracts;
 using FishZeta.Resources;
 using FishZeta.Services;
 
@@ -206,6 +207,7 @@ public sealed class AppConfig
     public string? CustomUpdateFeedUrl { get; set; }
 
     public List<FenceModel> Fences { get; set; } = [];
+    public List<WidgetInstanceConfig> Widgets { get; set; } = [];
     public List<AutoRuleModel> Rules { get; set; } = [];
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<int, string> PageNames { get; set; } = [];

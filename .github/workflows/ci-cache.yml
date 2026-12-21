@@ -11,6 +11,8 @@ on:
       - 'Directory.Packages.props'
       - 'src/FishZeta.Concertante/**'
       - 'scripts/Build-Concertante.ps1'
+      - 'src/Fish.Precursor.Engine/**'
+      - 'scripts/Build-PrecursorEngine.ps1'
       - 'scripts/Get-CacheKeys.ps1'
       - '.github/workflows/ci-cache.yml'
   workflow_dispatch:
@@ -58,6 +60,13 @@ jobs:
           path: src/FishZeta.Concertante/bin/Release/x64/FishZeta.Concertante.dll
           key: ${{ runner.os }}-concertante-${{ steps.keys.outputs.concertante_key }}
 
+      - name: Cache Precursor Engine DLL
+        id: precursor_engine_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src/Fish.Precursor.Engine/bin/Release/x64/Fish.Precursor.Engine.dll
+          key: ${{ runner.os }}-precursor-engine-${{ steps.keys.outputs.precursor_engine_key }}
+
       - name: Setup .NET 10 SDK
         if: steps.nuget_cache.outputs.cache-hit != 'true'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -79,4 +88,13 @@ jobs:
           Set-StrictMode -Version Latest
           $ErrorActionPreference = "Stop"
           & .\scripts\Build-Concertante.ps1 -Configuration Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Precursor Engine DLL
+        if: steps.precursor_engine_cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          & .\scripts\Build-PrecursorEngine.ps1 -Configuration Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -1,6 +1,7 @@
 using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Fish.Precursor.Kernel.Models;
 using FishZeta.Models;
 using FishZeta.Resources;
 using FishZeta.Services;
@@ -159,6 +160,12 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
 
     [RelayCommand]
     private void CreateSmartFence() => CloseAndRun(() => _manager.CreateSmartQueryFence());
+
+    [RelayCommand]
+    private void CreatePerfWidget() => CloseAndRun(() => _manager.CreateWidget(PrecursorWidgetKind.SystemPerf));
+
+    [RelayCommand]
+    private void CreateWeatherWidget() => CloseAndRun(() => _manager.CreateWidget(PrecursorWidgetKind.Weather));
 
     [RelayCommand]
     private void PrevDesktopPage()

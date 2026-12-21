@@ -1,10 +1,14 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Messaging;
+using Fish.Precursor.EngineRender;
+using Fish.Precursor.EngineRender.Contracts;
+using Fish.Precursor.Kernel.Models;
 using FishZeta.Interop;
 using FishZeta.Messages;
 using FishZeta.Models;
@@ -64,6 +68,8 @@ public sealed class FenceManager :
     private readonly IMessenger _messenger;
     private readonly LayoutUndoService _undoService;
     private readonly IUpdateService? _updateService;
+    private readonly WidgetHostManager? _widgetHostManager;
+    private FishZetaWidgetHostContext? _widgetHostContext;
     private readonly CancellationTokenSource _updateCheckCts = new();
     private readonly CancellationTokenSource _startupGateCts = new();
     private readonly FileLoggerProvider? _fileLoggerProvider;
@@ -142,7 +148,8 @@ public sealed class FenceManager :
         IUpdateService? updateService = null,
         FileLoggerProvider? fileLoggerProvider = null,
         ILogger<FenceManager>? logger = null,
-        NativeDesktopShellHookClient? shellHookClient = null)
+        NativeDesktopShellHookClient? shellHookClient = null,
+        WidgetHostManager? widgetHostManager = null)
     {
         _configService = configService;
         _backupService = backupService;
@@ -161,6 +168,7 @@ public sealed class FenceManager :
         _messenger = messenger;
         _undoService = undoService ?? new LayoutUndoService();
         _updateService = updateService;
+        _widgetHostManager = widgetHostManager;
         _fileLoggerProvider = fileLoggerProvider;
         if (_updateService is not null)
             _updateService.StateChanged += OnUpdateStateChanged;
@@ -204,6 +212,7 @@ public sealed class FenceManager :
                 DesktopHostHelper.AttachToDesktopLayer(w);
                 w.ViewModel.InvalidateItemIcons();
             }
+            _widgetHostManager?.OnExplorerRestarted();
 
             // Re-attach Concertante immediately if Explorer's desktop SysListView32 is already recreated;
             // fall back to gated retry only if still unavailable or legacy hidden attributes remain.
@@ -459,6 +468,11 @@ public sealed class FenceManager :
         _startupCloakedWindows = [];
         _startupLoadTasks = [];
         RebuildAllFenceWindows();
+        if (_widgetHostManager is not null)
+        {
+            _widgetHostContext ??= new FishZetaWidgetHostContext(this, GetSiblingBounds);
+            _widgetHostManager.Initialize(_widgetHostContext, Config.Widgets);
+        }
 
         _doubleClickHook.ShouldSuppress = () => Config.PauseInFullScreen && FullScreenMonitorHelper.IsFullScreenAppRunning();
         _doubleClickHook.DesktopDoubleClicked += OnDesktopDoubleClicked;
@@ -1124,6 +1138,7 @@ public sealed class FenceManager :
                 {
                     foreach (var win in _windows)
                         win.ViewModel.SyncFromModelLayout();
+                    _widgetHostManager?.SyncAllFromConfigLayout();
 
                     _messenger.Send(new TrayNotificationMessage(
                         Strings.Notify_DesktopLayoutTitle,
@@ -1171,6 +1186,23 @@ public sealed class FenceManager :
                 openWin?.ViewModel.SyncFromModelLayout();
             }
         }
+
+        foreach (var widget in Config.Widgets)
+        {
+            var clamped = SnapLayoutEngine.ClampToVisibleBounds(
+                new RectBox(widget.X, widget.Y, widget.Width, widget.Height),
+                workAreas);
+            if (Math.Abs(widget.X - clamped.X) > 0.5 || Math.Abs(widget.Y - clamped.Y) > 0.5
+                || Math.Abs(widget.Width - clamped.Width) > 0.5 || Math.Abs(widget.Height - clamped.Height) > 0.5)
+            {
+                widget.X = clamped.X;
+                widget.Y = clamped.Y;
+                widget.Width = clamped.Width;
+                widget.Height = clamped.Height;
+                changed = true;
+            }
+        }
+        _widgetHostManager?.SyncAllFromConfigLayout();
 
         if (changed)
             ScheduleSave();
@@ -1646,6 +1678,8 @@ public sealed class FenceManager :
             if (shouldShow)
                 DesktopHostHelper.SendToFenceLayer(new WindowInteropHelper(win).Handle);
         }
+
+        _widgetHostManager?.ApplyVisibilityAndPage();
     }
 
     public void ToggleFencesVisibility() => SetFencesVisibility(!_fencesVisible);
@@ -1685,10 +1719,53 @@ public sealed class FenceManager :
         Config.IsLocked = !Config.IsLocked;
         foreach (var win in _windows)
             win.ViewModel.IsLocked = Config.IsLocked;
+        _widgetHostManager?.OnGlobalLockChanged(Config.IsLocked);
 
         SyncNativeIconsAndSave();
         ScheduleSave();
         StateUpdated?.Invoke();
+    }
+
+    public WidgetInstanceConfig? CreateWidget(PrecursorWidgetKind kind)
+    {
+        if (_widgetHostManager is null)
+            return null;
+
+        _widgetHostContext ??= new FishZetaWidgetHostContext(this, GetSiblingBounds);
+
+        var wa = SystemParameters.WorkArea;
+        var offset = (Config.Widgets.Count % 6) * 28;
+        var isZh = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
+        var defaultW = kind == PrecursorWidgetKind.Weather ? 310 : 340;
+        var defaultH = kind == PrecursorWidgetKind.Weather ? 220 : 216;
+        var x = Math.Max(wa.Left + 24, wa.Right - defaultW - 36 - offset);
+        var y = Math.Min(wa.Top + 48 + offset, Math.Max(wa.Top + 24, wa.Bottom - defaultH - 24));
+
+        var widgetConfig = WidgetInstanceConfig.CreateDefault(kind, Config.ActivePageIndex, x, y, isZh);
+        Config.Widgets.Add(widgetConfig);
+        _widgetHostManager.AddWidget(widgetConfig);
+        if (!_fencesVisible)
+            SetFencesVisibility(true);
+
+        ScheduleSave();
+        StateUpdated?.Invoke();
+        return widgetConfig;
+    }
+
+    public bool RemoveWidget(string widgetId)
+    {
+        if (string.IsNullOrWhiteSpace(widgetId))
+            return false;
+
+        var removedFromConfig = Config.Widgets.RemoveAll(w => string.Equals(w.Id, widgetId, StringComparison.OrdinalIgnoreCase)) > 0;
+        var removedWindow = _widgetHostManager?.RemoveWidget(widgetId) == true;
+        if (removedFromConfig || removedWindow)
+        {
+            ScheduleSave();
+            StateUpdated?.Invoke();
+            return true;
+        }
+        return false;
     }
 
     public bool ToggleStartup()
@@ -1961,6 +2038,11 @@ public sealed class FenceManager :
 
         EnsureNativeDesktopVisible();
         RebuildAllFenceWindows();
+        if (_widgetHostManager is not null)
+        {
+            _widgetHostContext ??= new FishZetaWidgetHostContext(this, GetSiblingBounds);
+            _widgetHostManager.Initialize(_widgetHostContext, Config.Widgets);
+        }
         SyncNativeIconsAndSave();
         ConfigureDesktopWatchers();
         SaveImmediate();
@@ -2102,12 +2184,17 @@ public sealed class FenceManager :
 
     private IReadOnlyList<RectBox> GetSiblingBounds(string excludeId)
     {
-        var list = new List<RectBox>(_windows.Count);
+        var list = new List<RectBox>(_windows.Count + (_widgetHostManager?.WidgetCount ?? 0));
         foreach (var w in _windows)
         {
             if (w.ViewModel.Id == excludeId || w.Visibility != Visibility.Visible)
                 continue;
             list.Add(new RectBox(w.Left, w.Top, w.Width, w.Height));
+        }
+        if (_widgetHostManager is not null)
+        {
+            foreach (var wb in _widgetHostManager.GetVisibleWidgetBounds(excludeId))
+                list.Add(new RectBox(wb.X, wb.Y, wb.Width, wb.Height));
         }
         return list;
     }
@@ -2312,7 +2399,7 @@ public sealed class FenceManager :
         }
     }
 
-    private void ScheduleSave()
+    internal void ScheduleSave()
     {
         if (_disposed || _isSessionEnding)
             return;
@@ -2590,6 +2677,7 @@ public sealed class FenceManager :
 
         foreach (var win in _windows)
             win.ViewModel.RefreshSystemTheme();
+        _widgetHostManager?.OnThemeChanged(ThemeService.IsCurrentLightTheme);
     }
 
     public void Dispose()
@@ -2640,6 +2728,8 @@ public sealed class FenceManager :
         foreach (var win in _windows.ToList())
             win.Close();
         _windows.Clear();
+
+        _widgetHostManager?.Dispose();
 
         _quickSearchWindow?.Close();
         _quickSearchWindow = null;

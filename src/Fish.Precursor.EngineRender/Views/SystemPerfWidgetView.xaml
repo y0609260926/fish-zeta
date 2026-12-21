@@ -1,0 +1,207 @@
+<UserControl x:Class="Fish.Precursor.EngineRender.Views.SystemPerfWidgetView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Fish.Precursor.EngineRender.Controls"
+             xmlns:views="clr-namespace:Fish.Precursor.EngineRender.Views">
+
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <views:InverseBooleanToVisibilityConverter x:Key="InvBoolToVis" />
+        <SolidColorBrush x:Key="CpuAccentBrush" Color="#60CDFF" />
+        <SolidColorBrush x:Key="CpuFillBrush" Color="#2860CDFF" />
+        <SolidColorBrush x:Key="RamAccentBrush" Color="#6CCB5F" />
+        <SolidColorBrush x:Key="GpuAccentBrush" Color="#C084FC" />
+        <SolidColorBrush x:Key="GpuFillBrush" Color="#24C084FC" />
+    </UserControl.Resources>
+
+    <Grid Margin="12,4,12,10">
+        <!-- Unavailable fallback notice -->
+        <Border Visibility="{Binding IsEngineAvailable, Converter={StaticResource InvBoolToVis}}"
+                Background="{Binding CardTileBrush}"
+                CornerRadius="8"
+                Padding="12"
+                VerticalAlignment="Center">
+            <TextBlock Text="{Binding StatusMessage}"
+                       Foreground="{Binding SecondaryTextBrush}"
+                       FontSize="12"
+                       TextWrapping="Wrap"
+                       HorizontalAlignment="Center" />
+        </Border>
+
+        <!-- Main telemetry dashboard -->
+        <Grid Visibility="{Binding IsEngineAvailable, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Row 0: 3 Circular Metric Gauges (CPU / RAM / GPU) -->
+            <UniformGrid Grid.Row="0" Columns="3" Margin="-3,0,-3,8">
+                <!-- CPU -->
+                <Border Background="{Binding CardTileBrush}" CornerRadius="8" Padding="6,8" Margin="3,0">
+                    <StackPanel HorizontalAlignment="Center">
+                        <Grid Width="58" Height="58">
+                            <controls:CircularGauge Percentage="{Binding CpuPercent}"
+                                                    StrokeThickness="5.5"
+                                                    TrackBrush="{Binding TrackBrush}"
+                                                    IndicatorBrush="{StaticResource CpuAccentBrush}" />
+                            <TextBlock Text="{Binding CpuPercentText}"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       FontFamily="Cascadia Mono, Segoe UI Variable, Segoe UI"
+                                       Foreground="{Binding PrimaryTextBrush}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Text="{Binding CpuLabel}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{Binding SecondaryTextBrush}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,-4,0,1" />
+                        <TextBlock Text="{Binding CpuDetailText}"
+                                   FontSize="9.5"
+                                   Foreground="{Binding MutedTextBrush}"
+                                   HorizontalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Memory -->
+                <Border Background="{Binding CardTileBrush}" CornerRadius="8" Padding="6,8" Margin="3,0">
+                    <StackPanel HorizontalAlignment="Center">
+                        <Grid Width="58" Height="58">
+                            <controls:CircularGauge Percentage="{Binding MemoryPercent}"
+                                                    StrokeThickness="5.5"
+                                                    TrackBrush="{Binding TrackBrush}"
+                                                    IndicatorBrush="{StaticResource RamAccentBrush}" />
+                            <TextBlock Text="{Binding MemoryPercentText}"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       FontFamily="Cascadia Mono, Segoe UI Variable, Segoe UI"
+                                       Foreground="{Binding PrimaryTextBrush}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Text="{Binding MemoryLabel}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{Binding SecondaryTextBrush}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,-4,0,1" />
+                        <TextBlock Text="{Binding MemoryDetailText}"
+                                   FontSize="9.5"
+                                   Foreground="{Binding MutedTextBrush}"
+                                   HorizontalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+
+                <!-- GPU -->
+                <Border Background="{Binding CardTileBrush}" CornerRadius="8" Padding="6,8" Margin="3,0">
+                    <StackPanel HorizontalAlignment="Center">
+                        <Grid Width="58" Height="58">
+                            <controls:CircularGauge Percentage="{Binding GpuPercent}"
+                                                    StrokeThickness="5.5"
+                                                    TrackBrush="{Binding TrackBrush}"
+                                                    IndicatorBrush="{StaticResource GpuAccentBrush}" />
+                            <TextBlock Text="{Binding GpuPercentText}"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       FontFamily="Cascadia Mono, Segoe UI Variable, Segoe UI"
+                                       Foreground="{Binding PrimaryTextBrush}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Text="{Binding GpuLabel}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{Binding SecondaryTextBrush}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,-4,0,1" />
+                        <TextBlock Text="{Binding GpuName}"
+                                   FontSize="9.5"
+                                   MaxWidth="88"
+                                   Foreground="{Binding MutedTextBrush}"
+                                   HorizontalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding GpuName}" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+
+            <!-- Row 1: GPU Dedicated VRAM Bar -->
+            <Border Grid.Row="1" Background="{Binding CardTileBrush}" CornerRadius="6" Padding="8,5" Margin="0,0,0,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="0,0,0,4">
+                        <TextBlock Text="{Binding VramLabel}"
+                                   FontSize="10.5"
+                                   FontWeight="Medium"
+                                   Foreground="{Binding SecondaryTextBrush}" />
+                        <TextBlock Text="{Binding GpuVramDetailText}"
+                                   FontSize="10.5"
+                                   FontFamily="Cascadia Mono, Segoe UI"
+                                   Foreground="{Binding MutedTextBrush}"
+                                   HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid Grid.Row="1" Height="4">
+                        <Border Background="{Binding TrackBrush}" CornerRadius="2" />
+                        <ProgressBar Value="{Binding GpuVramPercent}"
+                                     Minimum="0"
+                                     Maximum="100"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Foreground="{StaticResource GpuAccentBrush}"
+                                     Height="4">
+                            <ProgressBar.Template>
+                                <ControlTemplate TargetType="ProgressBar">
+                                    <Grid x:Name="TemplateRoot">
+                                        <Border x:Name="PART_Track" CornerRadius="2" Background="Transparent" />
+                                        <Border x:Name="PART_Indicator"
+                                                HorizontalAlignment="Left"
+                                                CornerRadius="2"
+                                                Background="{TemplateBinding Foreground}" />
+                                    </Grid>
+                                </ControlTemplate>
+                            </ProgressBar.Template>
+                        </ProgressBar>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- Row 2: Live CPU + GPU Sparkline -->
+            <Border Grid.Row="2" Background="{Binding CardTileBrush}" CornerRadius="6" Padding="8,5" MinHeight="38">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Grid.Row="0" Margin="0,0,0,2">
+                        <TextBlock Text="{Binding HistoryCaption}"
+                                   FontSize="10"
+                                   Foreground="{Binding MutedTextBrush}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Ellipse Width="6" Height="6" Fill="{StaticResource CpuAccentBrush}" Margin="0,0,4,0" VerticalAlignment="Center" />
+                            <TextBlock Text="CPU" FontSize="9.5" Foreground="{Binding MutedTextBrush}" Margin="0,0,8,0" />
+                            <Ellipse Width="6" Height="6" Fill="{StaticResource GpuAccentBrush}" Margin="0,0,4,0" VerticalAlignment="Center" />
+                            <TextBlock Text="GPU" FontSize="9.5" Foreground="{Binding MutedTextBrush}" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid Grid.Row="1" ClipToBounds="True">
+                        <controls:SparklineChart Values="{Binding CpuHistory}"
+                                                 StrokeBrush="{StaticResource CpuAccentBrush}"
+                                                 FillBrush="{StaticResource CpuFillBrush}" />
+                        <controls:SparklineChart Values="{Binding GpuHistory}"
+                                                 StrokeBrush="{StaticResource GpuAccentBrush}"
+                                                 FillBrush="{StaticResource GpuFillBrush}" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

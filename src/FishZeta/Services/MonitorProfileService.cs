@@ -13,7 +13,7 @@ public static class MonitorProfileService
         if (string.IsNullOrWhiteSpace(topologySignature))
             return 0;
 
-        var map = new Dictionary<string, MonitorFenceBounds>(config.Fences.Count, StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, MonitorFenceBounds>(config.Fences.Count + config.Widgets.Count, StringComparer.OrdinalIgnoreCase);
         foreach (var fence in config.Fences)
         {
             map[fence.Id] = new MonitorFenceBounds
@@ -28,10 +28,26 @@ public static class MonitorProfileService
             };
         }
 
+        foreach (var widget in config.Widgets)
+        {
+            map[widget.Id] = new MonitorFenceBounds
+            {
+                X = widget.X,
+                Y = widget.Y,
+                Width = widget.Width,
+                Height = widget.Height,
+                ExpandedHeight = widget.Height,
+                IsRolledUp = false,
+                PageIndex = widget.PageIndex
+            };
+        }
+
         config.MonitorProfiles[topologySignature] = map;
 
-        // Prune stale fence IDs across existing topologies and cap stored topology count
-        var validIds = new HashSet<string>(config.Fences.Select(f => f.Id), StringComparer.OrdinalIgnoreCase);
+        // Prune stale fence/widget IDs across existing topologies and cap stored topology count
+        var validIds = new HashSet<string>(
+            config.Fences.Select(f => f.Id).Concat(config.Widgets.Select(w => w.Id)),
+            StringComparer.OrdinalIgnoreCase);
         foreach (var (sig, saved) in config.MonitorProfiles)
         {
             if (string.Equals(sig, topologySignature, StringComparison.OrdinalIgnoreCase))
@@ -77,6 +93,19 @@ public static class MonitorProfileService
             fence.ExpandedHeight = bounds.ExpandedHeight;
             fence.IsRolledUp = bounds.IsRolledUp;
             fence.PageIndex = Math.Clamp(bounds.PageIndex, 0, Math.Max(0, config.PageCount - 1));
+            appliedCount++;
+        }
+
+        foreach (var widget in config.Widgets)
+        {
+            if (!savedMap.TryGetValue(widget.Id, out var bounds))
+                continue;
+
+            widget.X = bounds.X;
+            widget.Y = bounds.Y;
+            widget.Width = Math.Max(260, bounds.Width);
+            widget.Height = Math.Max(176, bounds.Height);
+            widget.PageIndex = Math.Clamp(bounds.PageIndex, 0, Math.Max(0, config.PageCount - 1));
             appliedCount++;
         }
 

@@ -1606,4 +1606,16 @@ Elevation will be requested and the app will restart.</value>
   <data name="Crash_ActionClose" xml:space="preserve">
     <value>Close</value>
   </data>
+  <data name="Tray_CreatePerfWidget" xml:space="preserve">
+    <value>Add System Performance Widget (CPU / RAM / GPU)</value>
+  </data>
+  <data name="Tray_CreatePerfWidgetShort" xml:space="preserve">
+    <value>Perf Monitor</value>
+  </data>
+  <data name="Tray_CreateWeatherWidget" xml:space="preserve">
+    <value>Add Weather Widget</value>
+  </data>
+  <data name="Tray_CreateWeatherWidgetShort" xml:space="preserve">
+    <value>Weather</value>
+  </data>
 </root>

@@ -30,6 +30,8 @@ param(
 
     [switch]$SkipConcertanteBuild,
 
+    [switch]$SkipPrecursorEngineBuild,
+
     [string]$DownloadBaseUrl = ""
 )
 
@@ -185,6 +187,24 @@ if ($SkipConcertanteBuild) {
     }
 }
 
+$builtPrecursorEngineDll = Join-Path $repoRoot "src\Fish.Precursor.Engine\bin\Release\x64\Fish.Precursor.Engine.dll"
+if ($SkipPrecursorEngineBuild) {
+    if (-not (Test-Path -LiteralPath $builtPrecursorEngineDll) -or (Get-Item -LiteralPath $builtPrecursorEngineDll).Length -le 0) {
+        throw "Prebuilt native telemetry engine DLL not found or empty: $builtPrecursorEngineDll"
+    }
+    Write-Host "Reusing prebuilt native telemetry engine DLL: $builtPrecursorEngineDll"
+} else {
+    $buildPrecursorScript = Join-Path $PSScriptRoot "Build-PrecursorEngine.ps1"
+    if (-not (Test-Path -LiteralPath $buildPrecursorScript)) {
+        throw "Required native build script not found: $buildPrecursorScript"
+    }
+    Write-Host "Building native telemetry engine DLL (Fish.Precursor.Engine.dll, Release x64)..."
+    & $buildPrecursorScript -Configuration Release
+    if ($LASTEXITCODE -ne 0) {
+        throw "Build-PrecursorEngine.ps1 failed with exit code $LASTEXITCODE."
+    }
+}
+
 $isSelfContained = $SelfContained.IsPresent -and -not $FrameworkDependent.IsPresent
 $selfContainedFlag = if ($isSelfContained) { "true" } else { "false" }
 $deploymentMode = if ($isSelfContained) { "self-contained" } else { "framework-dependent" }
@@ -220,6 +240,12 @@ if ($LASTEXITCODE -ne 0) {
 $publishedConcertanteDll = Join-Path $publishDir "FishZeta.Concertante.dll"
 if (-not (Test-Path -LiteralPath $publishedConcertanteDll)) {
     throw "Expected native desktop filter DLL missing from publish output: FishZeta.Concertante.dll"
+}
+
+foreach ($requiredPrecursorDll in @("Fish.Precursor.Engine.dll", "Fish.Precursor.Kernel.dll", "Fish.Precursor.EngineRender.dll")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $publishDir $requiredPrecursorDll))) {
+        throw "Expected Precursor widget module missing from publish output: $requiredPrecursorDll"
+    }
 }
 
 foreach ($forbiddenFile in @("FishZeta.dll", "FishZeta.runtimeconfig.json", "FishZeta.deps.json")) {

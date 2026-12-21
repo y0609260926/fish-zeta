@@ -507,6 +507,8 @@
         <Geometry x:Key="IconWrenchSolid">M21.4,6.3 A5.5,5.5 0 0,1 14.1,13.6 L7.1,20.6 A1.8,1.8 0 0,1 4.5,18 L11.5,11 A5.5,5.5 0 0,1 18.8,3.7 L15.6,6.9 L17.9,9.2 Z</Geometry>
         <Geometry x:Key="IconSettingsSolid">M12,8.5 A3.5,3.5 0 1,0 15.5,12 A3.5,3.5 0 0,0 12,8.5 Z M19.4,13 A7.7,7.7 0 0,0 19.4,11 L21.5,9.4 A0.5,0.5 0 0,0 21.6,8.7 L19.6,5.3 A0.5,0.5 0 0,0 19,5.1 L16.5,6.1 A7.3,7.3 0 0,0 14.8,5.1 L14.4,2.5 A0.5,0.5 0 0,0 13.9,2 H10.1 A0.5,0.5 0 0,0 9.6,2.5 L9.2,5.1 A7.3,7.3 0 0,0 7.5,6.1 L5,5.1 A0.5,0.5 0 0,0 4.4,5.3 L2.4,8.7 A0.5,0.5 0 0,0 2.5,9.4 L4.6,11 A7.7,7.7 0 0,0 4.6,13 L2.5,14.6 A0.5,0.5 0 0,0 2.4,15.3 L4.4,18.7 A0.5,0.5 0 0,0 5,18.9 L7.5,17.9 A7.3,7.3 0 0,0 9.2,18.9 L9.6,21.5 A0.5,0.5 0 0,0 10.1,22 H13.9 A0.5,0.5 0 0,0 14.4,21.5 L14.8,18.9 A7.3,7.3 0 0,0 16.5,17.9 L19,18.9 A0.5,0.5 0 0,0 19.6,18.7 L21.6,15.3 A0.5,0.5 0 0,0 21.5,14.6 Z</Geometry>
         <Geometry x:Key="IconInfoSolid">M12,2 A10,10 0 1,0 22,12 A10,10 0 0,0 12,2 Z M13,17 A1,1 0 0,1 11,17 V11 A1,1 0 0,1 13,11 Z M12,8.5 A1.2,1.2 0 1,1 13.2,7.3 A1.2,1.2 0 0,1 12,8.5 Z</Geometry>
+        <Geometry x:Key="IconGaugeSolid">M12,4 A9,9 0 0,0 3,13 A8.9,8.9 0 0,0 5.6,19.4 A1.1,1.1 0 0,0 7.2,17.8 A6.8,6.8 0 1,1 16.8,17.8 A1.1,1.1 0 0,0 18.4,19.4 A8.9,8.9 0 0,0 21,13 A9,9 0 0,0 12,4 Z M15.9,9.6 L11.4,13.5 A1.5,1.5 0 1,0 13.2,15.3 L16.8,10.5 A0.6,0.6 0 0,0 15.9,9.6 Z</Geometry>
+        <Geometry x:Key="IconWeatherSolid">M6.5,19 H17.5 A4,4 0 0,0 17.8,11 A5.5,5.5 0 0,0 7.2,9.7 A4.2,4.2 0 0,0 6.5,19 Z</Geometry>
         <Geometry x:Key="IconPowerSolid">M12,2 A10,10 0 1,0 22,12 A10,10 0 0,0 12,2 Z M12,5.5 A1.1,1.1 0 0,1 13.1,6.6 V11.4 A1.1,1.1 0 0,1 10.9,11.4 V6.6 A1.1,1.1 0 0,1 12,5.5 Z M15.9,8.1 A6,6 0 1,1 8.1,8.1 A1.05,1.05 0 0,1 9.5,9.7 A3.9,3.9 0 1,0 14.5,9.7 A1.05,1.05 0 0,1 15.9,8.1 Z</Geometry>
     </Window.Resources>
 
@@ -931,6 +933,63 @@
                                            Margin="0,5,0,0"
                                            TextTrimming="CharacterEllipsis"
                                            HorizontalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </UniformGrid>
+
+                    <!-- 2-Column Desktop Widget Create Strip -->
+                    <UniformGrid Columns="2" Margin="-2.5,6,-2.5,0">
+                        <Button Style="{StaticResource CreateStripButtonStyle}"
+                                Padding="8,7"
+                                ToolTip="{x:Static res:Strings.Tray_CreatePerfWidget}"
+                                Command="{Binding CreatePerfWidgetCommand}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border Width="22"
+                                        Height="22"
+                                        CornerRadius="11"
+                                        Background="{DynamicResource SolidCircleNeutralFillBrush}"
+                                        BorderThickness="0"
+                                        Margin="0,0,7,0">
+                                    <Path Data="{StaticResource IconGaugeSolid}"
+                                          Width="12"
+                                          Height="12"
+                                          Stretch="Uniform"
+                                          Fill="{DynamicResource AccentBrush}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          SnapsToDevicePixels="False" />
+                                </Border>
+                                <TextBlock Text="{x:Static res:Strings.Tray_CreatePerfWidgetShort}"
+                                           FontSize="11.5"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Style="{StaticResource CreateStripButtonStyle}"
+                                Padding="8,7"
+                                ToolTip="{x:Static res:Strings.Tray_CreateWeatherWidget}"
+                                Command="{Binding CreateWeatherWidgetCommand}">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border Width="22"
+                                        Height="22"
+                                        CornerRadius="11"
+                                        Background="{DynamicResource SolidCircleNeutralFillBrush}"
+                                        BorderThickness="0"
+                                        Margin="0,0,7,0">
+                                    <Path Data="{StaticResource IconWeatherSolid}"
+                                          Width="12"
+                                          Height="12"
+                                          Stretch="Uniform"
+                                          Fill="{DynamicResource AccentBrush}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          SnapsToDevicePixels="False" />
+                                </Border>
+                                <TextBlock Text="{x:Static res:Strings.Tray_CreateWeatherWidgetShort}"
+                                           FontSize="11.5"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Button>
                     </UniformGrid>
