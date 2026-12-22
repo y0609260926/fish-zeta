@@ -297,6 +297,12 @@
                                 <Border Style="{StaticResource SettingsRowDivider}" />
 
                                 <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsEnabled="{Binding HideFencedNativeIcons}"
+                                          IsChecked="{Binding EnableLabFencesLayoutEngine, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckLabFencesLayout}" />
+                                <Border Style="{StaticResource SettingsRowDivider}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
                                           IsChecked="{Binding AutoOrganizeEnabled, Mode=TwoWay}"
                                           Content="{x:Static res:Strings.Rules_CheckAutoOrganize}" />
                                 <Border Style="{StaticResource SettingsRowDivider}" />

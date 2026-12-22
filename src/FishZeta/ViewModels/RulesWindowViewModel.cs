@@ -26,6 +26,9 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     private bool _hideFencedNativeIcons;
 
     [ObservableProperty]
+    private bool _enableLabFencesLayoutEngine;
+
+    [ObservableProperty]
     private bool _autoOrganizeEnabled;
 
     [ObservableProperty]
@@ -137,6 +140,7 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
             }));
 
         _hideFencedNativeIcons = config.HideFencedNativeIcons;
+        _enableLabFencesLayoutEngine = config.EnableLabFencesLayoutEngine;
         _autoOrganizeEnabled = config.AutoOrganizeEnabled;
         _doubleClickDesktopToHide = config.DoubleClickDesktopToHide;
         _initialRunAtStartup = StartupService.IsEnabled();
@@ -342,6 +346,7 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
         _config.Rules = Rules.OrderBy(r => r.Priority).ToList();
         _config.CustomRulesConfigured = true;
         _config.HideFencedNativeIcons = HideFencedNativeIcons;
+        _config.EnableLabFencesLayoutEngine = EnableLabFencesLayoutEngine;
         _config.AutoOrganizeEnabled = AutoOrganizeEnabled;
         _config.DoubleClickDesktopToHide = DoubleClickDesktopToHide;
         _config.IncludePublicDesktop = IncludePublicDesktop;

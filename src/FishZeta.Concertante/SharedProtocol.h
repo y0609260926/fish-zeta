@@ -16,6 +16,7 @@ namespace FishZeta::Concertante
     inline constexpr uint32_t kFlagEnabled = 1u;
     inline constexpr uint32_t kFlagDoubleClickNotify = 2u;
     inline constexpr uint32_t kFlagRightDragCreateFence = 4u;
+    inline constexpr uint32_t kFlagLabFencesLayout = 8u;
 
     // FishZeta -> Explorer messages
     inline constexpr wchar_t kMsgAttachName[] = L"FishZeta.Concertante.Attach";

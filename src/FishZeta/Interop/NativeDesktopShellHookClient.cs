@@ -2,6 +2,7 @@ using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using System.Text;
+using FishZeta.Concertante.Laboratories;
 using FishZeta.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -74,6 +75,7 @@ public sealed class NativeDesktopShellHookClient : IDisposable
     public const uint FlagEnabled = 1u;
     public const uint FlagDoubleClickNotify = 2u;
     public const uint FlagRightDragCreateFence = 4u;
+    public const uint FlagLabFencesLayout = FencesLayoutLab.FlagLabFencesLayout;
     public const string DllFileName = "FishZeta.Concertante.dll";
 
     // FishZeta -> Explorer messages
@@ -395,7 +397,8 @@ public sealed class NativeDesktopShellHookClient : IDisposable
         bool enableRightDragCreateFence,
         DesktopDropRepositionRequest? reposition = null,
         string? customUserDesktopDir = null,
-        string? customPublicDesktopDir = null)
+        string? customPublicDesktopDir = null,
+        bool enableLabFencesLayout = false)
     {
         var needsHook = hideFencedIcons || notifyDoubleClick || enableRightDragCreateFence || reposition is not null;
         if (!needsHook)
@@ -428,7 +431,7 @@ public sealed class NativeDesktopShellHookClient : IDisposable
                 ? FilterDesktopKeys(fencedPaths, customUserDesktopDir, customPublicDesktopDir)
                 : [];
 
-            var extraFlags = 0u;
+            var extraFlags = FencesLayoutLab.BuildProtocolFlags(hideFencedIcons, enableLabFencesLayout);
             if (notifyDoubleClick)
                 extraFlags |= FlagDoubleClickNotify;
             if (enableRightDragCreateFence)

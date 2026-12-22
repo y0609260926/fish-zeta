@@ -1348,7 +1348,8 @@ public sealed class FenceManager :
             hideFencedIcons: Config.HideFencedNativeIcons,
             notifyDoubleClick: Config.DoubleClickDesktopToHide,
             enableRightDragCreateFence: !Config.IsLocked,
-            reposition: reposition);
+            reposition: reposition,
+            enableLabFencesLayout: Config.EnableLabFencesLayoutEngine);
 
         SyncDoubleClickFallbackHook();
     }

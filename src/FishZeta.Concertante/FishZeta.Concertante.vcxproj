@@ -69,10 +69,12 @@
   <ItemGroup>
     <ClInclude Include="SharedProtocol.h" />
     <ClInclude Include="DesktopFilterHook.h" />
+    <ClInclude Include="Laboratories\FencesLayoutEngine.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="DllMain.cpp" />
     <ClCompile Include="DesktopFilterHook.cpp" />
+    <ClCompile Include="Laboratories\FencesLayoutEngine.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

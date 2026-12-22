@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -700,6 +700,9 @@ Broken target: {1}</value>
   </data>
   <data name="Rules_CheckHideFencedNative" xml:space="preserve">
     <value>Hide fenced desktop icons (native desktop filter, without altering file attributes)</value>
+  </data>
+  <data name="Rules_CheckLabFencesLayout" xml:space="preserve">
+    <value>Labs: Fences-style desktop layout takeover (reclaim slots &amp; compact auto-arrange)</value>
   </data>
   <data name="Rules_CheckAutoOrganize" xml:space="preserve">
     <value>Auto-organize new desktop items</value>

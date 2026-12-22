@@ -1,7 +1,9 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using FishZeta.Concertante.Laboratories;
 using FishZeta.Interop;
+using FishZeta.Models;
 using Xunit;
 
 namespace FishZeta.Tests;
@@ -171,5 +173,36 @@ public sealed class NativeDesktopShellHookClientTests
             NativeDesktopShellHookClient.NormalizeFilterKey($"  {SystemShellIcons.ShellPrefix}{SystemShellIcons.RecycleBinClsid}  "));
 
         Assert.Equal(string.Empty, NativeDesktopShellHookClient.NormalizeFilterKey("   "));
+    }
+
+    [Fact]
+    public void FencesLayoutLab_ResolvesModeAndRoundTripsLabProtocolFlag()
+    {
+        var cfg = new AppConfig();
+        Assert.False(cfg.EnableLabFencesLayoutEngine);
+        Assert.Equal(DesktopHookEngineMode.NativeStandard, FencesLayoutLab.ResolveMode(cfg));
+        Assert.Equal(0u, FencesLayoutLab.BuildProtocolFlags(hideFencedIcons: true, enableLabFencesLayout: false));
+        Assert.Equal(0u, FencesLayoutLab.BuildProtocolFlags(hideFencedIcons: false, enableLabFencesLayout: true));
+
+        cfg.EnableLabFencesLayoutEngine = true;
+        Assert.Equal(DesktopHookEngineMode.FencesLab, FencesLayoutLab.ResolveMode(cfg));
+        Assert.Equal(
+            NativeDesktopShellHookClient.FlagLabFencesLayout,
+            FencesLayoutLab.BuildProtocolFlags(hideFencedIcons: true, enableLabFencesLayout: true));
+
+        var buffer = new byte[1024];
+        var flags = NativeDesktopShellHookClient.FlagDoubleClickNotify | FencesLayoutLab.FlagLabFencesLayout;
+        NativeDesktopShellHookClient.WriteSharedBuffer(
+            buffer,
+            ownerPid: 42u,
+            generation: 1u,
+            enabled: true,
+            defViewHwnd: new IntPtr(0x1111),
+            listViewHwnd: new IntPtr(0x2222),
+            rawKeys: [@"C:\Users\Test\Desktop\Doc.txt"],
+            extraFlags: flags);
+
+        Assert.True(NativeDesktopShellHookClient.TryReadSharedBuffer(buffer, out var header, out _));
+        Assert.Equal(NativeDesktopShellHookClient.FlagEnabled | flags, header.Flags);
     }
 }

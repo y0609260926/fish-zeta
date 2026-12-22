@@ -8,8 +8,10 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_library(FishZeta.Concertante SHARED
     DllMain.cpp
     DesktopFilterHook.cpp
+    Laboratories/FencesLayoutEngine.cpp
     SharedProtocol.h
     DesktopFilterHook.h
+    Laboratories/FencesLayoutEngine.h
 )
 
 target_compile_definitions(FishZeta.Concertante PRIVATE

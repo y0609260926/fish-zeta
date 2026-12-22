@@ -701,6 +701,9 @@
   <data name="Rules_CheckHideFencedNative" xml:space="preserve">
     <value>隐藏已归入栅栏的桌面图标</value>
   </data>
+  <data name="Rules_CheckLabFencesLayout" xml:space="preserve">
+    <value>实验室：Fences 风格桌面布局接管（自动释放空位并紧凑排列）</value>
+  </data>
   <data name="Rules_CheckAutoOrganize" xml:space="preserve">
     <value>自动归类桌面新增项目</value>
   </data>

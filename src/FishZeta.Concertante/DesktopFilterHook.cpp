@@ -1,5 +1,6 @@
 #include "DesktopFilterHook.h"
 #include "SharedProtocol.h"
+#include "Laboratories/FencesLayoutEngine.h"
 
 #include <ObjBase.h>
 #include <Ole2.h>
@@ -35,32 +36,7 @@ namespace FishZeta::Concertante
         constexpr wchar_t kControlPanelKeyLower[] = L"shell:::{5399e694-6ce5-4d6c-8fce-1d8870fdcba0}";
         constexpr wchar_t kControlPanelAltKeyLower[] = L"shell:::{26ee0668-a00a-44d7-9371-beb064c98683}";
 
-        struct TransparentWStringHash
-        {
-            using is_transparent = void;
-
-            size_t operator()(std::wstring_view sv) const noexcept
-            {
-                return std::hash<std::wstring_view>{}(sv);
-            }
-
-            size_t operator()(const std::wstring& s) const noexcept
-            {
-                return std::hash<std::wstring_view>{}(s);
-            }
-        };
-
-        struct TransparentWStringEqual
-        {
-            using is_transparent = void;
-
-            bool operator()(std::wstring_view a, std::wstring_view b) const noexcept
-            {
-                return a == b;
-            }
-        };
-
-        using KeySet = std::unordered_set<std::wstring, TransparentWStringHash, TransparentWStringEqual>;
+        using KeySet = Laboratories::KeySet;
 
         HMODULE g_selfModule = nullptr;
         HMODULE g_pinnedRef = nullptr;
@@ -71,6 +47,7 @@ namespace FishZeta::Concertante
         UINT g_wmDetach = 0;
         UINT g_wmClearSel = 0;
         UINT g_wmDeferredRepaint = 0;
+        UINT g_wmLabRelayout = 0;
 
         // Explorer -> FishZeta callback messages
         UINT g_wmDesktopDoubleClick = 0;
@@ -120,9 +97,16 @@ namespace FishZeta::Concertante
         bool g_filterEnabled = false;
         bool g_doubleClickNotify = false;
         bool g_rightDragCreateFence = false;
+        bool g_labFencesLayoutEnabled = false;
+        bool g_labRelayoutPosted = false;
         uint32_t g_lastGeneration = 0;
         uint32_t g_lastRepositionSeq = 0;
         KeySet g_hiddenKeys;
+        Laboratories::FencesLayoutEngine g_fencesLayoutEngine;
+
+        // Track last visible icon drag origin for multi-item drop collision yielding
+        bool g_hasLastDragStart = false;
+        POINT g_lastDragStartClientPt{};
 
         // Count-verified, fail-open hidden index cache (Explorer UI STA thread)
         bool g_indexCacheDirty = true;
@@ -565,6 +549,20 @@ namespace FishZeta::Concertante
                 g_deferredRepaintPosted = true;
         }
 
+        void PostLabRelayoutOnce() noexcept
+        {
+            if (g_labRelayoutPosted
+                || !g_fencesLayoutEngine.IsFencesLabActive()
+                || g_fencesLayoutEngine.IsApplyingLayout()
+                || g_defViewHwnd == nullptr
+                || g_wmLabRelayout == 0)
+            {
+                return;
+            }
+            if (IsWindow(g_defViewHwnd) && PostMessageW(g_defViewHwnd, g_wmLabRelayout, 0, 0))
+                g_labRelayoutPosted = true;
+        }
+
         // Rebuilds the index->hidden mask only when ListView item count and IFolderView item count
         // match identically. On any transient count mismatch during CDefView updates, fails OPEN
         // (hides nothing for that transient frame and schedules a clean repaint) so no innocent
@@ -799,7 +797,7 @@ namespace FishZeta::Concertante
             if (!EnsureDesktopFolderView(&folderView, &desktopFolder))
                 return;
 
-            if (IsAutoArrangeEnabled(folderView))
+            if (IsAutoArrangeEnabled(folderView) || g_fencesLayoutEngine.IsManagedAutoArrange())
                 return;
 
             POINT clientPt = screenPt;
@@ -907,20 +905,32 @@ namespace FishZeta::Concertante
                 CoTaskMemFree(const_cast<PITEMID_CHILD>(p));
         }
 
-        bool ReloadSharedFilter(bool& outHasDropReposition, POINT& outDropScreenPt, std::vector<std::wstring>& outDropKeys) noexcept
+        bool ReloadSharedFilter(
+            KeySet& outRemovedKeys,
+            bool& outHasDropReposition,
+            POINT& outDropScreenPt,
+            std::vector<std::wstring>& outDropKeys) noexcept
         {
+            outRemovedKeys.clear();
             outHasDropReposition = false;
             outDropScreenPt = POINT{};
             outDropKeys.clear();
+
+            const bool prevEnabled = g_filterEnabled;
+            KeySet prevKeys;
+            try { prevKeys = g_hiddenKeys; } catch (...) {}
 
             if (!EnsureMappingOpen())
             {
                 g_filterEnabled = false;
                 g_doubleClickNotify = false;
                 g_rightDragCreateFence = false;
+                g_labFencesLayoutEnabled = false;
                 g_callbackHwnd = nullptr;
                 g_hiddenKeys.clear();
                 InvalidateHiddenIndexCache();
+                if (prevEnabled && !prevKeys.empty())
+                    outRemovedKeys = std::move(prevKeys);
                 return false;
             }
 
@@ -997,9 +1007,24 @@ namespace FishZeta::Concertante
                 const uint32_t gen2 = ReadSeqlockAcquire(&header->Generation);
                 if (gen1 == gen2)
                 {
-                    g_filterEnabled = (flags & kFlagEnabled) != 0 && !nextKeys.empty();
+                    const bool nextEnabled = (flags & kFlagEnabled) != 0 && !nextKeys.empty();
+                    if (prevEnabled)
+                    {
+                        try
+                        {
+                            for (const auto& k : prevKeys)
+                            {
+                                if (!nextEnabled || nextKeys.find(k) == nextKeys.end())
+                                    outRemovedKeys.insert(k);
+                            }
+                        }
+                        catch (...) {}
+                    }
+
+                    g_filterEnabled = nextEnabled;
                     g_doubleClickNotify = (flags & kFlagDoubleClickNotify) != 0;
                     g_rightDragCreateFence = (flags & kFlagRightDragCreateFence) != 0;
+                    g_labFencesLayoutEnabled = (flags & kFlagLabFencesLayout) != 0;
                     g_callbackHwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(callbackHwndRaw));
                     g_lastGeneration = gen1;
                     g_hiddenKeys = std::move(nextKeys);
@@ -1025,10 +1050,28 @@ namespace FishZeta::Concertante
 
         void HandleFilterSync() noexcept
         {
+            KeySet removedKeys;
             bool hasDropReposition = false;
             POINT dropScreenPt{};
             std::vector<std::wstring> dropKeys;
-            ReloadSharedFilter(hasDropReposition, dropScreenPt, dropKeys);
+            ReloadSharedFilter(removedKeys, hasDropReposition, dropScreenPt, dropKeys);
+
+            IFolderView* folderView = nullptr;
+            IShellFolder* desktopFolder = nullptr;
+            if (EnsureDesktopFolderView(&folderView, &desktopFolder))
+            {
+                g_fencesLayoutEngine.OnSyncFencesLab(
+                    g_labFencesLayoutEnabled,
+                    g_filterEnabled,
+                    g_listViewHwnd,
+                    folderView,
+                    desktopFolder,
+                    g_hiddenKeys,
+                    removedKeys,
+                    dropKeys,
+                    &NormalizeKeyInto,
+                    &ShouldHideKeyOnUiThread);
+            }
 
             if (hasDropReposition && !dropKeys.empty())
                 ApplyDropRepositionNow(dropScreenPt, dropKeys);
@@ -1250,6 +1293,37 @@ namespace FishZeta::Concertante
             return allOnDesktop;
         }
 
+        UINT GetHdropFileCount(IDataObject* pDataObj) noexcept
+        {
+            if (pDataObj == nullptr)
+                return 0;
+
+            FORMATETC fe{};
+            fe.cfFormat = CF_HDROP;
+            fe.ptd = nullptr;
+            fe.dwAspect = DVASPECT_CONTENT;
+            fe.lindex = -1;
+            fe.tymed = TYMED_HGLOBAL;
+
+            STGMEDIUM stg{};
+            if (FAILED(pDataObj->GetData(&fe, &stg)))
+                return 0;
+
+            UINT count = 0;
+            if (stg.tymed == TYMED_HGLOBAL && stg.hGlobal != nullptr)
+            {
+                const auto hDrop = static_cast<HDROP>(GlobalLock(stg.hGlobal));
+                if (hDrop != nullptr)
+                {
+                    count = DragQueryFileW(hDrop, 0xFFFFFFFFu, nullptr, 0);
+                    GlobalUnlock(stg.hGlobal);
+                }
+            }
+
+            ReleaseStgMedium(&stg);
+            return count;
+        }
+
         class DesktopDropTargetProxy final : public IDropTarget
         {
         public:
@@ -1423,14 +1497,40 @@ namespace FishZeta::Concertante
 
                 if (m_inner != nullptr)
                 {
+                    if (g_filterEnabled && !g_hiddenKeys.empty() && g_listViewHwnd != nullptr)
+                    {
+                        IFolderView* folderView = nullptr;
+                        IShellFolder* desktopFolder = nullptr;
+                        if (EnsureDesktopFolderView(&folderView, &desktopFolder))
+                        {
+                            const bool internalDrag = AreAllHdropFilesInDesktopFolders(pDataObj);
+                            const UINT dropCount = GetHdropFileCount(pDataObj);
+                            g_fencesLayoutEngine.YieldCollidingHiddenForDrop(
+                                g_listViewHwnd,
+                                folderView,
+                                desktopFolder,
+                                POINT{ pt.x, pt.y },
+                                g_hasLastDragStart,
+                                g_lastDragStartClientPt,
+                                internalDrag,
+                                dropCount,
+                                &NormalizeKeyInto,
+                                &ShouldHideKeyOnUiThread);
+                        }
+                    }
+                    g_hasLastDragStart = false;
+
                     if (!wasForwarded)
                     {
                         DWORD enterEffect = *pdwEffect;
                         m_inner->DragEnter(pDataObj, grfKeyState, pt, &enterEffect);
                     }
-                    return m_inner->Drop(pDataObj, grfKeyState, pt, pdwEffect);
+                    const HRESULT hr = m_inner->Drop(pDataObj, grfKeyState, pt, pdwEffect);
+                    PostLabRelayoutOnce();
+                    return hr;
                 }
 
+                g_hasLastDragStart = false;
                 *pdwEffect = DROPEFFECT_NONE;
                 return S_OK;
             }
@@ -1730,6 +1830,27 @@ namespace FishZeta::Concertante
                 return 0;
             }
 
+            if (uMsg == g_wmLabRelayout)
+            {
+                g_labRelayoutPosted = false;
+                IFolderView* folderView = nullptr;
+                IShellFolder* desktopFolder = nullptr;
+                if (EnsureDesktopFolderView(&folderView, &desktopFolder))
+                {
+                    g_fencesLayoutEngine.OnDesktopMutated(
+                        g_listViewHwnd,
+                        folderView,
+                        desktopFolder,
+                        &NormalizeKeyInto,
+                        &ShouldHideKeyOnUiThread);
+                }
+                InvalidateHiddenIndexCache();
+                EnsureHiddenIndexCacheFresh(false);
+                ClearHiddenSelectionAndFocus();
+                RepaintListView(g_listViewHwnd);
+                return 0;
+            }
+
             if (uMsg == g_wmClearSel)
             {
                 ClearHiddenSelectionAndFocus();
@@ -1873,11 +1994,19 @@ namespace FishZeta::Concertante
             case LVM_SORTITEMS:
             case LVM_SORTITEMSEX:
             case LVM_ARRANGE:
-            case LVM_REDRAWITEMS:
-            case LVM_UPDATE:
             {
                 // Invalidate BOTH before and after DefSubclassProc so any synchronous notification
                 // during the call cannot leave a stale pre-mutation mask cached.
+                InvalidateHiddenIndexCache();
+                const LRESULT res = DefSubclassProc(hWnd, uMsg, wParam, lParam);
+                InvalidateHiddenIndexCache();
+                PostLabRelayoutOnce();
+                return res;
+            }
+
+            case LVM_REDRAWITEMS:
+            case LVM_UPDATE:
+            {
                 InvalidateHiddenIndexCache();
                 const LRESULT res = DefSubclassProc(hWnd, uMsg, wParam, lParam);
                 InvalidateHiddenIndexCache();
@@ -1995,12 +2124,27 @@ namespace FishZeta::Concertante
                 if (g_rDragTracking)
                     CancelRightDrag(true);
 
-                if (g_filterEnabled && IsHiddenIndexVerified(RawHitTest(hWnd, lParam)))
+                const int hit = RawHitTest(hWnd, lParam);
+                if (g_filterEnabled && IsHiddenIndexVerified(hit))
                 {
+                    g_hasLastDragStart = false;
                     if ((wParam & (MK_CONTROL | MK_SHIFT)) == 0)
                         ClearAllSelection();
                     SetFocus(hWnd);
                     return 0;
+                }
+
+                if (hit >= 0)
+                {
+                    g_lastDragStartClientPt = POINT{
+                        static_cast<short>(LOWORD(lParam)),
+                        static_cast<short>(HIWORD(lParam))
+                    };
+                    g_hasLastDragStart = true;
+                }
+                else
+                {
+                    g_hasLastDragStart = false;
                 }
                 break;
             }
@@ -2155,6 +2299,7 @@ namespace FishZeta::Concertante
         g_wmDetach = RegisterWindowMessageW(kMsgDetachName);
         g_wmClearSel = RegisterWindowMessageW(kMsgClearSelName);
         g_wmDeferredRepaint = RegisterWindowMessageW(L"FishZeta.Concertante.DeferredRepaint");
+        g_wmLabRelayout = RegisterWindowMessageW(L"FishZeta.Concertante.LabRelayout");
         g_wmDesktopDoubleClick = RegisterWindowMessageW(kMsgDesktopDoubleClickName);
         g_wmRightDragUpdate = RegisterWindowMessageW(kMsgRightDragUpdateName);
         g_wmRightDragComplete = RegisterWindowMessageW(kMsgRightDragCompleteName);
@@ -2202,6 +2347,8 @@ namespace FishZeta::Concertante
         g_listViewHwnd = listViewHwnd;
         g_lastRepositionSeq = 0;
         g_deferredRepaintPosted = false;
+        g_labRelayoutPosted = false;
+        g_hasLastDragStart = false;
 
         g_defViewSubclassed = SetWindowSubclass(defViewHwnd, DefViewSubclassProc, kSubclassId, 0) != FALSE;
         g_listViewSubclassed = SetWindowSubclass(listViewHwnd, ListViewSubclassProc, kSubclassId, 0) != FALSE;
@@ -2232,9 +2379,23 @@ namespace FishZeta::Concertante
         CancelRightDrag(false);
         UninstallDesktopDropTargetProxy();
 
+        IFolderView* folderView = nullptr;
+        IShellFolder* desktopFolder = nullptr;
+        if (listView != nullptr && IsWindow(listView) && EnsureDesktopFolderView(&folderView, &desktopFolder))
+        {
+            g_fencesLayoutEngine.RestoreAllAndReset(listView, folderView, desktopFolder, &NormalizeKeyInto);
+        }
+        else
+        {
+            g_fencesLayoutEngine.RestoreAllAndReset(nullptr, nullptr, nullptr, &NormalizeKeyInto);
+        }
+
         g_filterEnabled = false;
         g_doubleClickNotify = false;
         g_rightDragCreateFence = false;
+        g_labFencesLayoutEnabled = false;
+        g_labRelayoutPosted = false;
+        g_hasLastDragStart = false;
         g_callbackHwnd = nullptr;
         g_lastRepositionSeq = 0;
         g_hiddenKeys.clear();

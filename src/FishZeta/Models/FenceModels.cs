@@ -178,6 +178,7 @@ public sealed class AppConfig
     public bool IsLocked { get; set; }
     public bool AutoOrganizeEnabled { get; set; }
     public bool HideFencedNativeIcons { get; set; } = true;
+    public bool EnableLabFencesLayoutEngine { get; set; }
     public bool DoubleClickDesktopToHide { get; set; } = true;
     public bool IncludePublicDesktop { get; set; } = true;
     public int GridSnapSize { get; set; } = 12;
