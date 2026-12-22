@@ -11,15 +11,12 @@
 #include <Shlwapi.h>
 #include <algorithm>
 #include <atomic>
-#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <memory>
 #include <new>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -28,20 +25,12 @@ namespace FishZeta::Concertante
     namespace
     {
         constexpr UINT_PTR kSubclassId = 0x465A4446u;
-        constexpr UINT_PTR kPostRefreshPositionTimerId = 0x465A0001u;
-        constexpr UINT_PTR kExpelHiddenTimerId = 0x465A0002u;
-        constexpr UINT kPostRefreshPositionIntervalMs = 40u;
-        constexpr int kPostRefreshPositionMaxTicks = 35;
-        constexpr UINT kExpelHiddenDelayMs = 120u;
-        constexpr ULONGLONG kExpelCooldownMs = 300u;
-        constexpr ULONGLONG kExpelBudgetResetMs = 5000u;
-        constexpr int kMaxExpelRefreshesPerGen = 2;
         constexpr int kMaxSeqlockRetries = 8;
-        constexpr ULONGLONG kRightDragUpdateThrottleMs = 14;
+        constexpr ULONGLONG kIndexCacheMaxAgeMs = 200u;
+        constexpr ULONGLONG kRightDragUpdateThrottleMs = 14u;
         constexpr int kDropGridCols = 4;
-        constexpr int kDropGridStepX = 88;
-        constexpr int kDropGridStepY = 96;
-        constexpr size_t kIShellFolderEnumObjectsVtblIndex = 4;
+        constexpr int kDefaultDropStepX = 88;
+        constexpr int kDefaultDropStepY = 96;
         constexpr wchar_t kUserFilesKeyLower[] = L"shell:::{59031a47-3f72-44a7-89c5-5595fe6b30ee}";
         constexpr wchar_t kControlPanelKeyLower[] = L"shell:::{5399e694-6ce5-4d6c-8fce-1d8870fdcba0}";
         constexpr wchar_t kControlPanelAltKeyLower[] = L"shell:::{26ee0668-a00a-44d7-9371-beb064c98683}";
@@ -72,17 +61,6 @@ namespace FishZeta::Concertante
         };
 
         using KeySet = std::unordered_set<std::wstring, TransparentWStringHash, TransparentWStringEqual>;
-        using PosMap = std::unordered_map<std::wstring, POINT, TransparentWStringHash, TransparentWStringEqual>;
-
-        struct FilterSnapshot
-        {
-            bool Enabled = false;
-            KeySet HiddenKeys;
-            std::wstring ProfileDirLower;
-            bool HideControlPanelAlt = false;
-        };
-
-        using FnShellFolderEnumObjects = HRESULT(STDMETHODCALLTYPE*)(IShellFolder*, HWND, SHCONTF, IEnumIDList**);
 
         HMODULE g_selfModule = nullptr;
         HMODULE g_pinnedRef = nullptr;
@@ -92,6 +70,7 @@ namespace FishZeta::Concertante
         UINT g_wmSync = 0;
         UINT g_wmDetach = 0;
         UINT g_wmClearSel = 0;
+        UINT g_wmDeferredRepaint = 0;
 
         // Explorer -> FishZeta callback messages
         UINT g_wmDesktopDoubleClick = 0;
@@ -109,28 +88,15 @@ namespace FishZeta::Concertante
         HWND g_listViewHwnd = nullptr;
         HWND g_callbackHwnd = nullptr;
         HWND g_dropTargetHwnd = nullptr;
-        std::atomic<HWND> g_defViewHwndAtomic{ nullptr };
-        std::atomic<HWND> g_listViewHwndAtomic{ nullptr };
-        std::atomic<HWND> g_browserHwndAtomic{ nullptr };
         DesktopDropTargetProxy* g_dropTargetProxy = nullptr;
+        IDropTarget* g_origDropTarget = nullptr;
+        bool g_dropTargetReplacedExisting = false;
         bool g_dropTargetInstalled = false;
         bool g_defViewSubclassed = false;
         bool g_listViewSubclassed = false;
         std::atomic<bool> g_attached{ false };
         std::atomic<bool> g_detaching{ false };
         std::atomic<int32_t> g_activeCallbacks{ 0 };
-        std::atomic<int32_t> g_activeEnumWrappers{ 0 };
-
-        // IShellFolder::EnumObjects vtable hook state (CDesktopFolder, scoped to Desktop view only)
-        void** g_desktopEnumSlot = nullptr;
-        std::atomic<FnShellFolderEnumObjects> g_origDesktopEnumObjects{ nullptr };
-        bool g_enumHookInstalled = false;
-        bool g_enumHookSlotForeign = false;
-        bool g_everFiltered = false;
-
-        // Thread-safe immutable filter snapshot shared with background CItemCollection enum threads
-        SRWLOCK g_filterSnapshotLock = SRWLOCK_INIT;
-        std::shared_ptr<const FilterSnapshot> g_filterSnapshot;
 
         // Filter shared memory (FishZeta -> Explorer)
         HANDLE g_mapHandle = nullptr;
@@ -155,28 +121,21 @@ namespace FishZeta::Concertante
         bool g_doubleClickNotify = false;
         bool g_rightDragCreateFence = false;
         uint32_t g_lastGeneration = 0;
+        uint32_t g_lastRepositionSeq = 0;
         KeySet g_hiddenKeys;
+
+        // Count-verified, fail-open hidden index cache (Explorer UI STA thread)
         bool g_indexCacheDirty = true;
+        bool g_indexCacheValid = false;
+        bool g_deferredRepaintPosted = false;
+        bool g_clearingSelection = false;
+        int g_cachedLvCount = -1;
+        ULONGLONG g_lastCacheBuildTick = 0;
         std::vector<uint8_t> g_hiddenMask;
         std::vector<int> g_hiddenIndexList;
         std::wstring g_normalizeScratch;
         std::wstring g_lowercaseScratch;
         std::wstring g_cachedProfileDirLower;
-
-        // Drop-point & pre-hide position restoration state (Explorer UI STA thread)
-        uint32_t g_lastRepositionSeq = 0;
-        POINT g_pendingRepositionScreenPt{};
-        std::vector<std::wstring> g_pendingRepositionKeys;
-        PosMap g_savedHiddenPositions;
-        PosMap g_pendingRestorePositions;
-        bool g_positionTimerActive = false;
-        int g_positionTimerTicks = 0;
-
-        // Debounced expel-hidden refresh guard for transient SHCNE_CREATE items
-        bool g_expelTimerActive = false;
-        uint32_t g_expelGeneration = 0;
-        int g_expelCountForGen = 0;
-        ULONGLONG g_lastExpelTick = 0;
 
         // Right-drag desktop selection state
         bool g_rDragTracking = false;
@@ -197,6 +156,13 @@ namespace FishZeta::Concertante
             }
         };
 
+        struct BoolFlagGuard
+        {
+            bool& Flag;
+            explicit BoolFlagGuard(bool& flag) noexcept : Flag(flag) { Flag = true; }
+            ~BoolFlagGuard() noexcept { Flag = false; }
+        };
+
         inline uint32_t ReadSeqlockAcquire(const uint32_t* ptr) noexcept
         {
             return static_cast<uint32_t>(ReadAcquire(reinterpret_cast<const volatile LONG*>(ptr)));
@@ -215,14 +181,31 @@ namespace FishZeta::Concertante
 
             try
             {
+                bool isVirtual = false;
                 if (raw[0] == L':' && raw[1] == L':')
                 {
                     out.assign(L"shell:::");
                     out.append(raw + 2);
+                    isVirtual = true;
                 }
                 else
                 {
-                    out.assign(raw);
+                    if (raw[0] == L'\\' && raw[1] == L'\\' && raw[2] == L'?' && raw[3] == L'\\')
+                        out.assign(raw + 4);
+                    else
+                        out.assign(raw);
+
+                    if (out.size() >= 8 && _wcsnicmp(out.c_str(), L"shell:::", 8) == 0)
+                        isVirtual = true;
+                }
+
+                if (!isVirtual)
+                {
+                    for (wchar_t& ch : out)
+                    {
+                        if (ch == L'/')
+                            ch = L'\\';
+                    }
                 }
 
                 while (!out.empty() && (out.back() == L'\\' || out.back() == L'/'))
@@ -274,12 +257,6 @@ namespace FishZeta::Concertante
             NormalizeKeyWithScratch(raw, out, g_lowercaseScratch);
         }
 
-        void NormalizeKeyLocal(const wchar_t* raw, std::wstring& out) noexcept
-        {
-            std::wstring localScratch;
-            NormalizeKeyWithScratch(raw, out, localScratch);
-        }
-
         const std::wstring& EnsureProfileDirLower() noexcept
         {
             if (!g_cachedProfileDirLower.empty())
@@ -292,19 +269,6 @@ namespace FishZeta::Concertante
                 CoTaskMemFree(rawPath);
             }
             return g_cachedProfileDirLower;
-        }
-
-        bool ShouldHideNormalizedKey(const FilterSnapshot& snap, std::wstring_view key) noexcept
-        {
-            if (!snap.Enabled || key.empty())
-                return false;
-            if (snap.HiddenKeys.find(key) != snap.HiddenKeys.end())
-                return true;
-            if (!snap.ProfileDirLower.empty() && key == snap.ProfileDirLower)
-                return true;
-            if (snap.HideControlPanelAlt && key == kControlPanelAltKeyLower)
-                return true;
-            return false;
         }
 
         bool ShouldHideKeyOnUiThread(std::wstring_view key) noexcept
@@ -324,47 +288,12 @@ namespace FishZeta::Concertante
             {
                 return true;
             }
-            return false;
-        }
-
-        void PublishFilterSnapshot(bool enabled, const KeySet& keys) noexcept
-        {
-            std::shared_ptr<FilterSnapshot> next;
-            if (enabled && !keys.empty())
+            if (g_hiddenKeys.find(std::wstring_view(kControlPanelAltKeyLower)) != g_hiddenKeys.end()
+                && key == kControlPanelKeyLower)
             {
-                try
-                {
-                    next = std::make_shared<FilterSnapshot>();
-                    next->Enabled = true;
-                    next->HiddenKeys = keys;
-                    if (keys.find(std::wstring_view(kUserFilesKeyLower)) != keys.end())
-                        next->ProfileDirLower = EnsureProfileDirLower();
-                    next->HideControlPanelAlt = (keys.find(std::wstring_view(kControlPanelKeyLower)) != keys.end());
-                }
-                catch (...)
-                {
-                    next.reset();
-                }
+                return true;
             }
-
-            AcquireSRWLockExclusive(&g_filterSnapshotLock);
-            g_filterSnapshot = std::move(next);
-            ReleaseSRWLockExclusive(&g_filterSnapshotLock);
-        }
-
-        void ClearFilterSnapshot() noexcept
-        {
-            AcquireSRWLockExclusive(&g_filterSnapshotLock);
-            g_filterSnapshot.reset();
-            ReleaseSRWLockExclusive(&g_filterSnapshotLock);
-        }
-
-        std::shared_ptr<const FilterSnapshot> GetFilterSnapshot() noexcept
-        {
-            AcquireSRWLockShared(&g_filterSnapshotLock);
-            auto snap = g_filterSnapshot;
-            ReleaseSRWLockShared(&g_filterSnapshotLock);
-            return snap;
+            return false;
         }
 
         std::wstring FormatOriginalParsingPath(const wchar_t* raw) noexcept
@@ -459,10 +388,6 @@ namespace FishZeta::Concertante
             if (FAILED(hr) || browser == nullptr)
                 return false;
 
-            HWND browserHwnd = nullptr;
-            if (SUCCEEDED(browser->GetWindow(&browserHwnd)) && browserHwnd != nullptr)
-                g_browserHwndAtomic.store(browserHwnd, std::memory_order_release);
-
             IShellView* shellView = nullptr;
             hr = browser->QueryActiveShellView(&shellView);
             browser->Release();
@@ -492,311 +417,6 @@ namespace FishZeta::Concertante
             *outFolderView = g_cachedFolderView;
             *outFolder = g_cachedDesktopFolder;
             return true;
-        }
-
-        // Thread-safe IEnumIDList decorator that filters fenced items out of Desktop CDefView's
-        // data source before they ever enter SysListView32 / CLVSlotsManager.
-        class FilteringEnumIDList final : public IEnumIDList
-        {
-        public:
-            FilteringEnumIDList(
-                IEnumIDList* inner,
-                IShellFolder* folder,
-                std::shared_ptr<const FilterSnapshot> snapshot) noexcept
-                : m_inner(inner)
-                , m_folder(folder)
-                , m_snapshot(std::move(snapshot))
-            {
-                g_activeEnumWrappers.fetch_add(1, std::memory_order_acq_rel);
-                if (m_inner != nullptr)
-                    m_inner->AddRef();
-                if (m_folder != nullptr)
-                    m_folder->AddRef();
-            }
-
-            IFACEMETHODIMP QueryInterface(REFIID riid, void** ppvObject) override
-            {
-                if (ppvObject == nullptr)
-                    return E_POINTER;
-
-                if (riid == IID_IUnknown || riid == IID_IEnumIDList)
-                {
-                    *ppvObject = static_cast<IEnumIDList*>(this);
-                    AddRef();
-                    return S_OK;
-                }
-
-                *ppvObject = nullptr;
-                return E_NOINTERFACE;
-            }
-
-            IFACEMETHODIMP_(ULONG) AddRef() override
-            {
-                return m_refCount.fetch_add(1, std::memory_order_relaxed) + 1;
-            }
-
-            IFACEMETHODIMP_(ULONG) Release() override
-            {
-                const ULONG remaining = m_refCount.fetch_sub(1, std::memory_order_acq_rel) - 1;
-                if (remaining == 0)
-                    delete this;
-                return remaining;
-            }
-
-            IFACEMETHODIMP Next(ULONG celt, PITEMID_CHILD* rgelt, ULONG* pceltFetched) override
-            {
-                if (m_inner == nullptr || rgelt == nullptr)
-                    return E_INVALIDARG;
-                if (celt > 1 && pceltFetched == nullptr)
-                    return E_INVALIDARG;
-                if (celt == 0)
-                {
-                    if (pceltFetched != nullptr)
-                        *pceltFetched = 0;
-                    return S_OK;
-                }
-
-                ULONG filled = 0;
-                wchar_t nameBuf[2048];
-                std::wstring normalized;
-
-                while (filled < celt)
-                {
-                    PITEMID_CHILD pidl = nullptr;
-                    ULONG fetched = 0;
-                    const HRESULT hr = m_inner->Next(1, &pidl, &fetched);
-                    if (hr != S_OK || fetched == 0 || pidl == nullptr)
-                        break;
-
-                    bool skip = false;
-                    if (m_snapshot && m_snapshot->Enabled && m_folder != nullptr)
-                    {
-                        STRRET strret{};
-                        if (SUCCEEDED(m_folder->GetDisplayNameOf(pidl, SHGDN_FORPARSING, &strret)))
-                        {
-                            if (SUCCEEDED(StrRetToBufW(&strret, pidl, nameBuf, static_cast<UINT>(std::size(nameBuf)))))
-                            {
-                                NormalizeKeyLocal(nameBuf, normalized);
-                                skip = ShouldHideNormalizedKey(*m_snapshot, normalized);
-                            }
-                        }
-                    }
-
-                    if (skip)
-                    {
-                        CoTaskMemFree(pidl);
-                        continue;
-                    }
-
-                    rgelt[filled++] = pidl;
-                }
-
-                if (pceltFetched != nullptr)
-                    *pceltFetched = filled;
-                return (filled == celt) ? S_OK : S_FALSE;
-            }
-
-            IFACEMETHODIMP Skip(ULONG celt) override
-            {
-                if (m_inner == nullptr)
-                    return E_FAIL;
-
-                ULONG skipped = 0;
-                while (skipped < celt)
-                {
-                    PITEMID_CHILD pidl = nullptr;
-                    ULONG fetched = 0;
-                    const HRESULT hr = Next(1, &pidl, &fetched);
-                    if (pidl != nullptr)
-                        CoTaskMemFree(pidl);
-                    if (hr != S_OK || fetched == 0)
-                        return S_FALSE;
-                    ++skipped;
-                }
-                return S_OK;
-            }
-
-            IFACEMETHODIMP Reset() override
-            {
-                return m_inner != nullptr ? m_inner->Reset() : E_FAIL;
-            }
-
-            IFACEMETHODIMP Clone(IEnumIDList** ppenum) override
-            {
-                if (ppenum == nullptr)
-                    return E_POINTER;
-                *ppenum = nullptr;
-                if (m_inner == nullptr)
-                    return E_FAIL;
-
-                IEnumIDList* innerClone = nullptr;
-                const HRESULT hr = m_inner->Clone(&innerClone);
-                if (FAILED(hr) || innerClone == nullptr)
-                    return hr;
-
-                auto* wrapped = new (std::nothrow) FilteringEnumIDList(innerClone, m_folder, m_snapshot);
-                innerClone->Release();
-                if (wrapped == nullptr)
-                    return E_OUTOFMEMORY;
-
-                *ppenum = wrapped;
-                return S_OK;
-            }
-
-        private:
-            ~FilteringEnumIDList() noexcept
-            {
-                if (m_inner != nullptr)
-                    m_inner->Release();
-                if (m_folder != nullptr)
-                    m_folder->Release();
-                g_activeEnumWrappers.fetch_sub(1, std::memory_order_acq_rel);
-            }
-
-            std::atomic<ULONG> m_refCount{ 1 };
-            IEnumIDList* m_inner = nullptr;
-            IShellFolder* m_folder = nullptr;
-            std::shared_ptr<const FilterSnapshot> m_snapshot;
-        };
-
-        bool IsDesktopViewOwnerHwnd(HWND hwnd) noexcept
-        {
-            if (hwnd == nullptr)
-                return false;
-
-            const HWND defView = g_defViewHwndAtomic.load(std::memory_order_acquire);
-            const HWND listView = g_listViewHwndAtomic.load(std::memory_order_acquire);
-            const HWND browserHwnd = g_browserHwndAtomic.load(std::memory_order_acquire);
-
-            if (hwnd == defView || hwnd == listView || (browserHwnd != nullptr && hwnd == browserHwnd))
-                return true;
-
-            if (defView != nullptr)
-            {
-                const HWND parent = GetParent(defView);
-                if (parent != nullptr && hwnd == parent)
-                    return true;
-                const HWND root = GetAncestor(defView, GA_ROOT);
-                if (root != nullptr && hwnd == root)
-                    return true;
-            }
-
-            return false;
-        }
-
-        HRESULT STDMETHODCALLTYPE HookedDesktopEnumObjects(
-            IShellFolder* This,
-            HWND hwnd,
-            SHCONTF grfFlags,
-            IEnumIDList** ppenumIDList)
-        {
-            CallbackScopeGuard guard;
-            FnShellFolderEnumObjects orig = g_origDesktopEnumObjects.load(std::memory_order_acquire);
-            if (orig == nullptr)
-                return E_FAIL;
-
-            const HRESULT hr = orig(This, hwnd, grfFlags, ppenumIDList);
-            if (SUCCEEDED(hr) && ppenumIDList != nullptr && *ppenumIDList != nullptr
-                && IsDesktopViewOwnerHwnd(hwnd))
-            {
-                auto snap = GetFilterSnapshot();
-                if (snap && snap->Enabled && !snap->HiddenKeys.empty())
-                {
-                    auto* wrapped = new (std::nothrow) FilteringEnumIDList(*ppenumIDList, This, std::move(snap));
-                    if (wrapped != nullptr)
-                    {
-                        (*ppenumIDList)->Release();
-                        *ppenumIDList = wrapped;
-                    }
-                }
-            }
-
-            return hr;
-        }
-
-        bool InstallDesktopEnumHook() noexcept
-        {
-            if (g_enumHookInstalled)
-                return true;
-
-            IFolderView* folderView = nullptr;
-            IShellFolder* desktopFolder = nullptr;
-            if (!EnsureDesktopFolderView(&folderView, &desktopFolder) || desktopFolder == nullptr)
-                return false;
-
-            void** vtbl = *reinterpret_cast<void***>(desktopFolder);
-            if (vtbl == nullptr)
-                return false;
-
-            void** slot = &vtbl[kIShellFolderEnumObjectsVtblIndex];
-            if (*slot == reinterpret_cast<void*>(&HookedDesktopEnumObjects))
-            {
-                g_desktopEnumSlot = slot;
-                g_enumHookInstalled = (g_origDesktopEnumObjects.load(std::memory_order_acquire) != nullptr);
-                return g_enumHookInstalled;
-            }
-
-            auto* initialOrig = reinterpret_cast<FnShellFolderEnumObjects>(*slot);
-            if (initialOrig == nullptr)
-                return false;
-
-            // Publish the original pointer BEFORE swapping the vtable slot so any concurrent
-            // background thread entering HookedDesktopEnumObjects immediately sees a valid target.
-            g_origDesktopEnumObjects.store(initialOrig, std::memory_order_release);
-
-            DWORD oldProt = 0;
-            if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &oldProt))
-                return false;
-
-            void* prev = InterlockedExchangePointer(slot, reinterpret_cast<void*>(&HookedDesktopEnumObjects));
-            DWORD dummy = 0;
-            VirtualProtect(slot, sizeof(void*), oldProt, &dummy);
-
-            if (prev != nullptr && prev != reinterpret_cast<void*>(&HookedDesktopEnumObjects))
-                g_origDesktopEnumObjects.store(reinterpret_cast<FnShellFolderEnumObjects>(prev), std::memory_order_release);
-
-            g_desktopEnumSlot = slot;
-            g_enumHookInstalled = (g_origDesktopEnumObjects.load(std::memory_order_acquire) != nullptr);
-            g_enumHookSlotForeign = false;
-            return g_enumHookInstalled;
-        }
-
-        void UninstallDesktopEnumHook() noexcept
-        {
-            ClearFilterSnapshot();
-
-            FnShellFolderEnumObjects orig = g_origDesktopEnumObjects.load(std::memory_order_acquire);
-            if (!g_enumHookInstalled || g_desktopEnumSlot == nullptr || orig == nullptr)
-            {
-                g_enumHookInstalled = false;
-                return;
-            }
-
-            DWORD oldProt = 0;
-            if (VirtualProtect(g_desktopEnumSlot, sizeof(void*), PAGE_READWRITE, &oldProt))
-            {
-                void* prev = InterlockedCompareExchangePointer(
-                    g_desktopEnumSlot,
-                    reinterpret_cast<void*>(orig),
-                    reinterpret_cast<void*>(&HookedDesktopEnumObjects));
-                DWORD dummy = 0;
-                VirtualProtect(g_desktopEnumSlot, sizeof(void*), oldProt, &dummy);
-
-                if (prev != reinterpret_cast<void*>(&HookedDesktopEnumObjects))
-                    g_enumHookSlotForeign = true;
-            }
-            else
-            {
-                g_enumHookSlotForeign = true;
-            }
-
-            g_enumHookInstalled = false;
-            if (!g_enumHookSlotForeign)
-            {
-                g_desktopEnumSlot = nullptr;
-                // Keep g_origDesktopEnumObjects valid until DLL unload so any concurrent
-                // thread that entered HookedDesktopEnumObjects right before restoration still forwards cleanly.
-            }
         }
 
         bool EnsureMappingOpen() noexcept
@@ -916,20 +536,6 @@ namespace FishZeta::Concertante
             return true;
         }
 
-        void StopFilterTimers(HWND defViewHwnd) noexcept
-        {
-            if (defViewHwnd != nullptr && IsWindow(defViewHwnd))
-            {
-                if (g_positionTimerActive)
-                    KillTimer(defViewHwnd, kPostRefreshPositionTimerId);
-                if (g_expelTimerActive)
-                    KillTimer(defViewHwnd, kExpelHiddenTimerId);
-            }
-            g_positionTimerActive = false;
-            g_positionTimerTicks = 0;
-            g_expelTimerActive = false;
-        }
-
         bool IsAutoArrangeEnabled(IFolderView* folderView) noexcept
         {
             if (folderView == nullptr)
@@ -946,29 +552,103 @@ namespace FishZeta::Concertante
             return autoArrange;
         }
 
-        void SnapshotPositionsForKeys(const KeySet& keysToCapture) noexcept
+        void InvalidateHiddenIndexCache() noexcept
         {
-            if (keysToCapture.empty())
+            g_indexCacheDirty = true;
+        }
+
+        void PostDeferredRepaintOnce() noexcept
+        {
+            if (g_deferredRepaintPosted || g_defViewHwnd == nullptr || g_wmDeferredRepaint == 0)
                 return;
+            if (IsWindow(g_defViewHwnd) && PostMessageW(g_defViewHwnd, g_wmDeferredRepaint, 0, 0))
+                g_deferredRepaintPosted = true;
+        }
+
+        // Rebuilds the index->hidden mask only when ListView item count and IFolderView item count
+        // match identically. On any transient count mismatch during CDefView updates, fails OPEN
+        // (hides nothing for that transient frame and schedules a clean repaint) so no innocent
+        // visible desktop icon can ever be hidden or blocked by a stale index mapping.
+        void EnsureHiddenIndexCacheFresh(bool isPrepaint) noexcept
+        {
+            if (!g_filterEnabled || g_hiddenKeys.empty() || g_listViewHwnd == nullptr)
+            {
+                g_hiddenMask.clear();
+                g_hiddenIndexList.clear();
+                g_cachedLvCount = 0;
+                g_indexCacheValid = true;
+                g_indexCacheDirty = false;
+                return;
+            }
+
+            const int lvCount = static_cast<int>(SendMessageW(g_listViewHwnd, LVM_GETITEMCOUNT, 0, 0));
+            const ULONGLONG now = GetTickCount64();
+            const bool ageExpired = isPrepaint && (g_lastCacheBuildTick == 0 || (now - g_lastCacheBuildTick) >= kIndexCacheMaxAgeMs);
+
+            if (!g_indexCacheDirty && g_indexCacheValid && lvCount == g_cachedLvCount && !ageExpired)
+                return;
+
+            g_hiddenMask.clear();
+            g_hiddenIndexList.clear();
+            g_indexCacheValid = false;
+
+            if (lvCount <= 0)
+            {
+                g_cachedLvCount = 0;
+                g_indexCacheValid = true;
+                g_indexCacheDirty = false;
+                g_lastCacheBuildTick = now;
+                return;
+            }
 
             IFolderView* folderView = nullptr;
             IShellFolder* desktopFolder = nullptr;
             if (!EnsureDesktopFolderView(&folderView, &desktopFolder))
+            {
+                g_cachedLvCount = -1;
+                g_indexCacheDirty = true;
                 return;
+            }
 
-            if (IsAutoArrangeEnabled(folderView))
+            int fvCount = 0;
+            HRESULT hrCount = folderView->ItemCount(SVGIO_ALLVIEW, &fvCount);
+            if (FAILED(hrCount))
+            {
+                ReleaseCachedDesktopCom();
+                if (!EnsureDesktopFolderView(&folderView, &desktopFolder))
+                {
+                    g_cachedLvCount = -1;
+                    g_indexCacheDirty = true;
+                    return;
+                }
+                hrCount = folderView->ItemCount(SVGIO_ALLVIEW, &fvCount);
+            }
+
+            if (FAILED(hrCount) || fvCount != lvCount)
+            {
+                // Fail-open while CDefView is mid-transition between IItemCollection and SysListView32.
+                g_cachedLvCount = -1;
+                g_indexCacheDirty = true;
+                PostDeferredRepaintOnce();
                 return;
+            }
 
-            int itemCount = 0;
-            if (FAILED(folderView->ItemCount(SVGIO_ALLVIEW, &itemCount)) || itemCount <= 0)
+            try
+            {
+                g_hiddenMask.assign(static_cast<size_t>(fvCount), 0u);
+                g_hiddenIndexList.reserve(std::min<size_t>(static_cast<size_t>(fvCount), g_hiddenKeys.size()));
+            }
+            catch (...)
+            {
+                g_hiddenMask.clear();
+                g_hiddenIndexList.clear();
+                g_cachedLvCount = -1;
+                g_indexCacheDirty = true;
                 return;
-
-            const bool captureUserFiles = keysToCapture.find(std::wstring_view(kUserFilesKeyLower)) != keysToCapture.end();
-            const std::wstring profileDir = captureUserFiles ? EnsureProfileDirLower() : std::wstring{};
-            const bool captureControlPanel = keysToCapture.find(std::wstring_view(kControlPanelKeyLower)) != keysToCapture.end();
+            }
 
             wchar_t buffer[2048];
-            for (int i = 0; i < itemCount; ++i)
+            for (int i = 0; i < fvCount; ++i)
             {
                 PITEMID_CHILD pidl = nullptr;
                 if (FAILED(folderView->Item(i, &pidl)) || pidl == nullptr)
@@ -979,81 +659,259 @@ namespace FishZeta::Concertante
                     && SUCCEEDED(StrRetToBufW(&strret, pidl, buffer, static_cast<UINT>(std::size(buffer)))))
                 {
                     NormalizeKeyInto(buffer, g_normalizeScratch);
-                    if (!g_normalizeScratch.empty())
+                    if (ShouldHideKeyOnUiThread(g_normalizeScratch))
                     {
-                        bool matched = keysToCapture.find(std::wstring_view(g_normalizeScratch)) != keysToCapture.end();
-                        if (!matched && captureUserFiles && !profileDir.empty() && g_normalizeScratch == profileDir)
-                            matched = true;
-                        if (!matched && captureControlPanel && g_normalizeScratch == kControlPanelAltKeyLower)
-                            matched = true;
-
-                        if (matched)
-                        {
-                            POINT pt{};
-                            if (SUCCEEDED(folderView->GetItemPosition(pidl, &pt)))
-                            {
-                                try
-                                {
-                                    g_savedHiddenPositions[g_normalizeScratch] = pt;
-                                    if (captureUserFiles && !profileDir.empty() && g_normalizeScratch == profileDir)
-                                        g_savedHiddenPositions[kUserFilesKeyLower] = pt;
-                                    if (captureControlPanel && g_normalizeScratch == kControlPanelAltKeyLower)
-                                        g_savedHiddenPositions[kControlPanelKeyLower] = pt;
-                                }
-                                catch (...) {}
-                            }
-                        }
+                        g_hiddenMask[static_cast<size_t>(i)] = 1u;
+                        g_hiddenIndexList.push_back(i);
                     }
                 }
 
                 CoTaskMemFree(pidl);
             }
+
+            g_cachedLvCount = lvCount;
+            g_indexCacheValid = true;
+            g_indexCacheDirty = false;
+            g_lastCacheBuildTick = now;
         }
 
-        void RefreshDesktopView() noexcept
+        inline bool IsHiddenIndex(int index) noexcept
         {
+            if (!g_filterEnabled || index < 0)
+                return false;
+            EnsureHiddenIndexCacheFresh(false);
+            if (!g_indexCacheValid)
+                return false;
+            const auto idx = static_cast<size_t>(index);
+            return idx < g_hiddenMask.size() && g_hiddenMask[idx] != 0u;
+        }
+
+        // Direct single-item verification against IFolderView for interactive user actions
+        // (clicks, drags, rename, activation), guaranteeing zero false-positive blocking.
+        bool IsHiddenIndexVerified(int index) noexcept
+        {
+            if (!g_filterEnabled || index < 0)
+                return false;
+
+            if (!IsHiddenIndex(index))
+                return false;
+
             IFolderView* folderView = nullptr;
             IShellFolder* desktopFolder = nullptr;
-            if (!EnsureDesktopFolderView(&folderView, &desktopFolder) || g_cachedShellView == nullptr)
-                return;
+            if (!EnsureDesktopFolderView(&folderView, &desktopFolder))
+                return false;
 
-            g_indexCacheDirty = true;
-            g_cachedShellView->Refresh();
-        }
+            PITEMID_CHILD pidl = nullptr;
+            if (FAILED(folderView->Item(index, &pidl)) || pidl == nullptr)
+                return false;
 
-        void ScheduleExpelHiddenIfNeeded() noexcept
-        {
-            if (!g_enumHookInstalled || !g_filterEnabled || g_hiddenIndexList.empty() || g_defViewHwnd == nullptr)
-                return;
-            if (g_expelTimerActive || !IsWindow(g_defViewHwnd))
-                return;
-
-            const ULONGLONG now = GetTickCount64();
-            if (g_expelGeneration != g_lastGeneration
-                || (g_lastExpelTick != 0 && (now - g_lastExpelTick) >= kExpelBudgetResetMs))
+            bool hidden = false;
+            wchar_t buffer[2048];
+            STRRET strret{};
+            if (SUCCEEDED(desktopFolder->GetDisplayNameOf(pidl, SHGDN_FORPARSING, &strret))
+                && SUCCEEDED(StrRetToBufW(&strret, pidl, buffer, static_cast<UINT>(std::size(buffer)))))
             {
-                g_expelGeneration = g_lastGeneration;
-                g_expelCountForGen = 0;
+                NormalizeKeyInto(buffer, g_normalizeScratch);
+                hidden = ShouldHideKeyOnUiThread(g_normalizeScratch);
             }
-            if (g_expelCountForGen >= kMaxExpelRefreshesPerGen)
-                return;
 
-            if (g_lastExpelTick != 0 && (now - g_lastExpelTick) < kExpelCooldownMs)
-                return;
-
-            if (SetTimer(g_defViewHwnd, kExpelHiddenTimerId, kExpelHiddenDelayMs, nullptr) != 0)
-                g_expelTimerActive = true;
+            CoTaskMemFree(pidl);
+            if (!hidden)
+                InvalidateHiddenIndexCache();
+            return hidden;
         }
 
-        bool ReloadSharedFilter(bool& outFilterChanged, KeySet& outAddedKeys, KeySet& outRemovedKeys) noexcept
+        void RepaintListView(HWND listView) noexcept
         {
-            outFilterChanged = false;
-            outAddedKeys.clear();
-            outRemovedKeys.clear();
+            if (listView != nullptr && IsWindow(listView))
+                RedrawWindow(listView, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+        }
 
-            const bool prevEnabled = g_filterEnabled;
-            KeySet prevKeys;
-            try { prevKeys = g_hiddenKeys; } catch (...) {}
+        void ClearHiddenSelectionRange(int fromIdx, int toIdx) noexcept
+        {
+            if (g_listViewHwnd == nullptr || !g_filterEnabled || g_clearingSelection)
+                return;
+
+            if (fromIdx < 0)
+                fromIdx = 0;
+            if (toIdx < fromIdx)
+                return;
+
+            EnsureHiddenIndexCacheFresh(false);
+            if (!g_indexCacheValid || g_hiddenIndexList.empty())
+                return;
+
+            BoolFlagGuard guard(g_clearingSelection);
+            constexpr UINT kMask = LVIS_SELECTED | LVIS_FOCUSED;
+            for (int idx : g_hiddenIndexList)
+            {
+                if (idx < fromIdx || idx > toIdx)
+                    continue;
+                LVITEMW lvi{};
+                lvi.stateMask = kMask;
+                lvi.state = 0;
+                SendMessageW(g_listViewHwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(idx), reinterpret_cast<LPARAM>(&lvi));
+            }
+        }
+
+        void ClearHiddenSelectionAndFocus() noexcept
+        {
+            if (g_listViewHwnd == nullptr || !g_filterEnabled || g_clearingSelection)
+                return;
+
+            EnsureHiddenIndexCacheFresh(false);
+            if (!g_indexCacheValid || g_hiddenIndexList.empty())
+                return;
+
+            BoolFlagGuard guard(g_clearingSelection);
+            constexpr UINT kMask = LVIS_SELECTED | LVIS_FOCUSED;
+            for (int idx : g_hiddenIndexList)
+            {
+                LVITEMW lvi{};
+                lvi.stateMask = kMask;
+                lvi.state = 0;
+                SendMessageW(g_listViewHwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(idx), reinterpret_cast<LPARAM>(&lvi));
+            }
+        }
+
+        void ClearAllSelection() noexcept
+        {
+            if (g_listViewHwnd == nullptr)
+                return;
+
+            BoolFlagGuard guard(g_clearingSelection);
+            LVITEMW lvi{};
+            lvi.stateMask = LVIS_SELECTED;
+            lvi.state = 0;
+            SendMessageW(g_listViewHwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(&lvi));
+        }
+
+        // Synchronously places dropped-out fence items directly at the cursor drop point.
+        // Because items are never removed from Explorer's IFolderView, no Refresh() or timer
+        // is needed and FWF_SNAPTOGRID is never toggled (so no other icon shifts).
+        void ApplyDropRepositionNow(POINT screenPt, const std::vector<std::wstring>& dropKeys) noexcept
+        {
+            if (dropKeys.empty() || g_listViewHwnd == nullptr)
+                return;
+
+            IFolderView* folderView = nullptr;
+            IShellFolder* desktopFolder = nullptr;
+            if (!EnsureDesktopFolderView(&folderView, &desktopFolder))
+                return;
+
+            if (IsAutoArrangeEnabled(folderView))
+                return;
+
+            POINT clientPt = screenPt;
+            if (!ScreenToClient(g_listViewHwnd, &clientPt))
+                return;
+
+            const DWORD spacing = static_cast<DWORD>(SendMessageW(g_listViewHwnd, LVM_GETITEMSPACING, FALSE, 0));
+            const int stepX = std::max(48, static_cast<int>(LOWORD(spacing)) > 0 ? static_cast<int>(LOWORD(spacing)) : kDefaultDropStepX);
+            const int stepY = std::max(48, static_cast<int>(HIWORD(spacing)) > 0 ? static_cast<int>(HIWORD(spacing)) : kDefaultDropStepY);
+
+            RECT lvClient{};
+            GetClientRect(g_listViewHwnd, &lvClient);
+            LONG baseX = clientPt.x - stepX / 2;
+            LONG baseY = clientPt.y - stepY / 2;
+            if (lvClient.right > stepX)
+                baseX = std::clamp(baseX, 0L, lvClient.right - stepX);
+            else
+                baseX = std::max(0L, baseX);
+            if (lvClient.bottom > stepY)
+                baseY = std::clamp(baseY, 0L, lvClient.bottom - stepY);
+            else
+                baseY = std::max(0L, baseY);
+
+            KeySet wanted;
+            try
+            {
+                for (const auto& k : dropKeys)
+                {
+                    if (!k.empty())
+                        wanted.insert(k);
+                }
+            }
+            catch (...)
+            {
+                return;
+            }
+            if (wanted.empty())
+                return;
+
+            int itemCount = 0;
+            if (FAILED(folderView->ItemCount(SVGIO_ALLVIEW, &itemCount)) || itemCount <= 0)
+                return;
+
+            const auto& profileDir = EnsureProfileDirLower();
+            std::vector<PCITEMID_CHILD> matchedPidls;
+            std::vector<POINT> matchedPts;
+            wchar_t buffer[2048];
+            int placed = 0;
+
+            for (int i = 0; i < itemCount; ++i)
+            {
+                PITEMID_CHILD pidl = nullptr;
+                if (FAILED(folderView->Item(i, &pidl)) || pidl == nullptr)
+                    continue;
+
+                bool keep = false;
+                STRRET strret{};
+                if (SUCCEEDED(desktopFolder->GetDisplayNameOf(pidl, SHGDN_FORPARSING, &strret))
+                    && SUCCEEDED(StrRetToBufW(&strret, pidl, buffer, static_cast<UINT>(std::size(buffer)))))
+                {
+                    NormalizeKeyInto(buffer, g_normalizeScratch);
+                    if (!g_normalizeScratch.empty())
+                    {
+                        bool matched = wanted.find(std::wstring_view(g_normalizeScratch)) != wanted.end();
+                        if (!matched && !profileDir.empty() && g_normalizeScratch == profileDir
+                            && wanted.find(std::wstring_view(kUserFilesKeyLower)) != wanted.end())
+                            matched = true;
+                        if (!matched && g_normalizeScratch == kControlPanelAltKeyLower
+                            && wanted.find(std::wstring_view(kControlPanelKeyLower)) != wanted.end())
+                            matched = true;
+                        if (!matched && g_normalizeScratch == kControlPanelKeyLower
+                            && wanted.find(std::wstring_view(kControlPanelAltKeyLower)) != wanted.end())
+                            matched = true;
+
+                        if (matched)
+                        {
+                            const int col = placed % kDropGridCols;
+                            const int row = placed / kDropGridCols;
+                            POINT pt{
+                                baseX + col * stepX,
+                                baseY + row * stepY
+                            };
+                            matchedPidls.push_back(pidl);
+                            matchedPts.push_back(pt);
+                            ++placed;
+                            keep = true;
+                        }
+                    }
+                }
+
+                if (!keep)
+                    CoTaskMemFree(pidl);
+            }
+
+            if (!matchedPidls.empty())
+            {
+                folderView->SelectAndPositionItems(
+                    static_cast<UINT>(matchedPidls.size()),
+                    matchedPidls.data(),
+                    matchedPts.data(),
+                    SVSI_POSITIONITEM);
+            }
+
+            for (PCITEMID_CHILD p : matchedPidls)
+                CoTaskMemFree(const_cast<PITEMID_CHILD>(p));
+        }
+
+        bool ReloadSharedFilter(bool& outHasDropReposition, POINT& outDropScreenPt, std::vector<std::wstring>& outDropKeys) noexcept
+        {
+            outHasDropReposition = false;
+            outDropScreenPt = POINT{};
+            outDropKeys.clear();
 
             if (!EnsureMappingOpen())
             {
@@ -1062,13 +920,7 @@ namespace FishZeta::Concertante
                 g_rightDragCreateFence = false;
                 g_callbackHwnd = nullptr;
                 g_hiddenKeys.clear();
-                g_indexCacheDirty = true;
-                ClearFilterSnapshot();
-                if (prevEnabled && !prevKeys.empty())
-                {
-                    outFilterChanged = true;
-                    outRemovedKeys = std::move(prevKeys);
-                }
+                InvalidateHiddenIndexCache();
                 return false;
             }
 
@@ -1145,50 +997,22 @@ namespace FishZeta::Concertante
                 const uint32_t gen2 = ReadSeqlockAcquire(&header->Generation);
                 if (gen1 == gen2)
                 {
-                    const bool nextEnabled = (flags & kFlagEnabled) != 0 && !nextKeys.empty();
-                    try
-                    {
-                        if (nextEnabled)
-                        {
-                            for (const auto& k : nextKeys)
-                            {
-                                if (!prevEnabled || prevKeys.find(k) == prevKeys.end())
-                                    outAddedKeys.insert(k);
-                            }
-                        }
-                        if (prevEnabled)
-                        {
-                            for (const auto& k : prevKeys)
-                            {
-                                if (!nextEnabled || nextKeys.find(k) == nextKeys.end())
-                                    outRemovedKeys.insert(k);
-                            }
-                        }
-                    }
-                    catch (...) {}
-
-                    outFilterChanged = (prevEnabled != nextEnabled) || !outAddedKeys.empty() || !outRemovedKeys.empty();
-
-                    g_filterEnabled = nextEnabled;
+                    g_filterEnabled = (flags & kFlagEnabled) != 0 && !nextKeys.empty();
                     g_doubleClickNotify = (flags & kFlagDoubleClickNotify) != 0;
                     g_rightDragCreateFence = (flags & kFlagRightDragCreateFence) != 0;
                     g_callbackHwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(callbackHwndRaw));
                     g_lastGeneration = gen1;
                     g_hiddenKeys = std::move(nextKeys);
-                    g_indexCacheDirty = true;
-
-                    if (g_filterEnabled)
-                        g_everFiltered = true;
-
-                    PublishFilterSnapshot(g_filterEnabled, g_hiddenKeys);
+                    InvalidateHiddenIndexCache();
 
                     if (repSeq != 0 && repSeq != g_lastRepositionSeq)
                     {
                         g_lastRepositionSeq = repSeq;
                         if (!nextRepKeys.empty())
                         {
-                            g_pendingRepositionScreenPt = POINT{ repX, repY };
-                            g_pendingRepositionKeys = std::move(nextRepKeys);
+                            outHasDropReposition = true;
+                            outDropScreenPt = POINT{ repX, repY };
+                            outDropKeys = std::move(nextRepKeys);
                         }
                     }
 
@@ -1199,342 +1023,17 @@ namespace FishZeta::Concertante
             return false;
         }
 
-        void RebuildHiddenIndexCacheIfDirty(bool allowScheduleExpel = true) noexcept
+        void HandleFilterSync() noexcept
         {
-            if (!g_indexCacheDirty)
-                return;
+            bool hasDropReposition = false;
+            POINT dropScreenPt{};
+            std::vector<std::wstring> dropKeys;
+            ReloadSharedFilter(hasDropReposition, dropScreenPt, dropKeys);
 
-            g_indexCacheDirty = false;
-            g_hiddenMask.clear();
-            g_hiddenIndexList.clear();
+            if (hasDropReposition && !dropKeys.empty())
+                ApplyDropRepositionNow(dropScreenPt, dropKeys);
 
-            if (!g_filterEnabled || g_hiddenKeys.empty() || g_listViewHwnd == nullptr)
-                return;
-
-            IFolderView* folderView = nullptr;
-            IShellFolder* desktopFolder = nullptr;
-            if (!EnsureDesktopFolderView(&folderView, &desktopFolder))
-                return;
-
-            int itemCount = 0;
-            HRESULT hrCount = folderView->ItemCount(SVGIO_ALLVIEW, &itemCount);
-            if (FAILED(hrCount))
-            {
-                ReleaseCachedDesktopCom();
-                if (!EnsureDesktopFolderView(&folderView, &desktopFolder))
-                    return;
-                hrCount = folderView->ItemCount(SVGIO_ALLVIEW, &itemCount);
-            }
-
-            if (SUCCEEDED(hrCount) && itemCount > 0)
-            {
-                try
-                {
-                    g_hiddenMask.assign(static_cast<size_t>(itemCount), 0u);
-                    g_hiddenIndexList.reserve(std::min<size_t>(static_cast<size_t>(itemCount), g_hiddenKeys.size()));
-                }
-                catch (...)
-                {
-                    g_hiddenMask.clear();
-                    g_hiddenIndexList.clear();
-                    return;
-                }
-
-                wchar_t buffer[2048];
-                for (int i = 0; i < itemCount; ++i)
-                {
-                    PITEMID_CHILD pidl = nullptr;
-                    if (FAILED(folderView->Item(i, &pidl)) || pidl == nullptr)
-                        continue;
-
-                    STRRET strret{};
-                    if (SUCCEEDED(desktopFolder->GetDisplayNameOf(pidl, SHGDN_FORPARSING, &strret)))
-                    {
-                        if (SUCCEEDED(StrRetToBufW(&strret, pidl, buffer, static_cast<UINT>(std::size(buffer)))))
-                        {
-                            NormalizeKeyInto(buffer, g_normalizeScratch);
-                            if (ShouldHideKeyOnUiThread(g_normalizeScratch))
-                            {
-                                g_hiddenMask[static_cast<size_t>(i)] = 1u;
-                                g_hiddenIndexList.push_back(i);
-                            }
-                        }
-                    }
-
-                    CoTaskMemFree(pidl);
-                }
-            }
-
-            if (allowScheduleExpel && !g_hiddenIndexList.empty())
-                ScheduleExpelHiddenIfNeeded();
-        }
-
-        inline bool IsHiddenIndex(int index) noexcept
-        {
-            if (!g_filterEnabled || index < 0)
-                return false;
-            RebuildHiddenIndexCacheIfDirty();
-            const auto idx = static_cast<size_t>(index);
-            return idx < g_hiddenMask.size() && g_hiddenMask[idx] != 0u;
-        }
-
-        // Attempts to position pending dropped-out items (at explicit cursor drop point) and
-        // pending restored items (at saved pre-hide coordinates). Returns true once all pending
-        // keys have been positioned (or no work remains).
-        bool TryApplyPendingPositions() noexcept
-        {
-            if ((g_pendingRepositionKeys.empty() && g_pendingRestorePositions.empty()) || g_listViewHwnd == nullptr)
-                return true;
-
-            IFolderView* folderView = nullptr;
-            IShellFolder* desktopFolder = nullptr;
-            if (!EnsureDesktopFolderView(&folderView, &desktopFolder))
-                return false;
-
-            const bool autoArrange = IsAutoArrangeEnabled(folderView);
-            if (autoArrange)
-            {
-                g_pendingRepositionKeys.clear();
-                g_pendingRestorePositions.clear();
-                return true;
-            }
-
-            int itemCount = 0;
-            if (FAILED(folderView->ItemCount(SVGIO_ALLVIEW, &itemCount)) || itemCount <= 0)
-                return false;
-
-            POINT clientPt = g_pendingRepositionScreenPt;
-            const bool hasDropKeys = !g_pendingRepositionKeys.empty() && ScreenToClient(g_listViewHwnd, &clientPt);
-
-            KeySet wantedDrop;
-            if (hasDropKeys)
-            {
-                try
-                {
-                    for (const auto& k : g_pendingRepositionKeys)
-                    {
-                        if (!k.empty())
-                            wantedDrop.insert(k);
-                    }
-                }
-                catch (...) {}
-            }
-
-            std::vector<PCITEMID_CHILD> matchedPidls;
-            std::vector<POINT> matchedPts;
-            std::vector<std::wstring> placedDropKeys;
-            std::vector<std::wstring> placedRestoreKeys;
-            wchar_t buffer[2048];
-            int dropPlaced = 0;
-
-            const auto& profileDir = EnsureProfileDirLower();
-
-            for (int i = 0; i < itemCount; ++i)
-            {
-                PITEMID_CHILD pidl = nullptr;
-                if (FAILED(folderView->Item(i, &pidl)) || pidl == nullptr)
-                    continue;
-
-                bool keep = false;
-                STRRET strret{};
-                if (SUCCEEDED(desktopFolder->GetDisplayNameOf(pidl, SHGDN_FORPARSING, &strret))
-                    && SUCCEEDED(StrRetToBufW(&strret, pidl, buffer, static_cast<UINT>(std::size(buffer)))))
-                {
-                    NormalizeKeyInto(buffer, g_normalizeScratch);
-                    if (!g_normalizeScratch.empty())
-                    {
-                        std::wstring_view matchedDropKey;
-                        if (wantedDrop.find(std::wstring_view(g_normalizeScratch)) != wantedDrop.end())
-                            matchedDropKey = g_normalizeScratch;
-                        else if (!profileDir.empty() && g_normalizeScratch == profileDir
-                            && wantedDrop.find(std::wstring_view(kUserFilesKeyLower)) != wantedDrop.end())
-                            matchedDropKey = kUserFilesKeyLower;
-                        else if (g_normalizeScratch == kControlPanelAltKeyLower
-                            && wantedDrop.find(std::wstring_view(kControlPanelKeyLower)) != wantedDrop.end())
-                            matchedDropKey = kControlPanelKeyLower;
-
-                        if (!matchedDropKey.empty())
-                        {
-                            const int col = dropPlaced % kDropGridCols;
-                            const int row = dropPlaced / kDropGridCols;
-                            POINT pt{
-                                clientPt.x + col * kDropGridStepX,
-                                clientPt.y + row * kDropGridStepY
-                            };
-                            matchedPidls.push_back(pidl);
-                            matchedPts.push_back(pt);
-                            try { placedDropKeys.emplace_back(matchedDropKey); } catch (...) {}
-                            ++dropPlaced;
-                            keep = true;
-                        }
-                        else if (!g_pendingRestorePositions.empty())
-                        {
-                            auto it = g_pendingRestorePositions.find(g_normalizeScratch);
-                            if (it == g_pendingRestorePositions.end() && !profileDir.empty() && g_normalizeScratch == profileDir)
-                                it = g_pendingRestorePositions.find(std::wstring_view(kUserFilesKeyLower));
-                            if (it == g_pendingRestorePositions.end() && g_normalizeScratch == kControlPanelAltKeyLower)
-                                it = g_pendingRestorePositions.find(std::wstring_view(kControlPanelKeyLower));
-
-                            if (it != g_pendingRestorePositions.end())
-                            {
-                                matchedPidls.push_back(pidl);
-                                matchedPts.push_back(it->second);
-                                try { placedRestoreKeys.push_back(it->first); } catch (...) {}
-                                keep = true;
-                            }
-                        }
-                    }
-                }
-
-                if (!keep)
-                    CoTaskMemFree(pidl);
-            }
-
-            if (!matchedPidls.empty())
-            {
-                IFolderView2* fv2 = nullptr;
-                bool suspendedSnapToGrid = false;
-                if (matchedPidls.size() > 1 && SUCCEEDED(folderView->QueryInterface(IID_PPV_ARGS(&fv2))) && fv2 != nullptr)
-                {
-                    DWORD flags = 0;
-                    if (SUCCEEDED(fv2->GetCurrentFolderFlags(&flags))
-                        && (flags & FWF_SNAPTOGRID) != 0
-                        && (flags & FWF_AUTOARRANGE) == 0)
-                    {
-                        if (SUCCEEDED(fv2->SetCurrentFolderFlags(FWF_SNAPTOGRID, 0)))
-                            suspendedSnapToGrid = true;
-                    }
-                }
-
-                folderView->SelectAndPositionItems(
-                    static_cast<UINT>(matchedPidls.size()),
-                    matchedPidls.data(),
-                    matchedPts.data(),
-                    SVSI_POSITIONITEM);
-
-                if (suspendedSnapToGrid && fv2 != nullptr)
-                    fv2->SetCurrentFolderFlags(FWF_SNAPTOGRID, FWF_SNAPTOGRID);
-                if (fv2 != nullptr)
-                    fv2->Release();
-            }
-
-            for (PCITEMID_CHILD p : matchedPidls)
-                CoTaskMemFree(const_cast<PITEMID_CHILD>(p));
-
-            if (!placedDropKeys.empty())
-            {
-                for (const auto& k : placedDropKeys)
-                {
-                    g_pendingRepositionKeys.erase(
-                        std::remove(g_pendingRepositionKeys.begin(), g_pendingRepositionKeys.end(), k),
-                        g_pendingRepositionKeys.end());
-                    g_pendingRestorePositions.erase(k);
-                    g_savedHiddenPositions.erase(k);
-                }
-            }
-
-            for (const auto& k : placedRestoreKeys)
-            {
-                g_pendingRestorePositions.erase(k);
-                g_savedHiddenPositions.erase(k);
-            }
-
-            return g_pendingRepositionKeys.empty() && g_pendingRestorePositions.empty();
-        }
-
-        void ApplyPendingPositionsOrArmTimer() noexcept
-        {
-            if (TryApplyPendingPositions())
-            {
-                if (g_positionTimerActive && g_defViewHwnd != nullptr && IsWindow(g_defViewHwnd))
-                    KillTimer(g_defViewHwnd, kPostRefreshPositionTimerId);
-                g_positionTimerActive = false;
-                g_positionTimerTicks = 0;
-                return;
-            }
-
-            if (g_defViewHwnd != nullptr && IsWindow(g_defViewHwnd))
-            {
-                g_positionTimerTicks = 0;
-                if (!g_positionTimerActive
-                    && SetTimer(g_defViewHwnd, kPostRefreshPositionTimerId, kPostRefreshPositionIntervalMs, nullptr) != 0)
-                {
-                    g_positionTimerActive = true;
-                }
-            }
-        }
-
-        void RepaintListView(HWND listView) noexcept;
-        void ClearHiddenSelectionAndFocus() noexcept;
-
-        void HandleFilterSync(bool initialAttach) noexcept
-        {
-            bool filterChanged = false;
-            KeySet addedKeys;
-            KeySet removedKeys;
-            ReloadSharedFilter(filterChanged, addedKeys, removedKeys);
-
-            if (!g_enumHookInstalled)
-                InstallDesktopEnumHook();
-
-            if (!addedKeys.empty())
-                SnapshotPositionsForKeys(addedKeys);
-
-            if (!removedKeys.empty())
-            {
-                KeySet dropSet;
-                try
-                {
-                    for (const auto& dk : g_pendingRepositionKeys)
-                        dropSet.insert(dk);
-                }
-                catch (...) {}
-
-                for (const auto& rk : removedKeys)
-                {
-                    if (dropSet.find(rk) != dropSet.end())
-                        continue;
-                    auto it = g_savedHiddenPositions.find(rk);
-                    if (it != g_savedHiddenPositions.end())
-                    {
-                        try { g_pendingRestorePositions[rk] = it->second; } catch (...) {}
-                    }
-                }
-            }
-
-            // Detect whether any hidden items are currently still present in IFolderView
-            g_indexCacheDirty = true;
-            RebuildHiddenIndexCacheIfDirty(false);
-            const bool hasHiddenInView = !g_hiddenIndexList.empty();
-
-            if (g_enumHookInstalled && (filterChanged || (initialAttach && hasHiddenInView) || hasHiddenInView))
-            {
-                if (g_expelTimerActive && g_defViewHwnd != nullptr && IsWindow(g_defViewHwnd))
-                {
-                    KillTimer(g_defViewHwnd, kExpelHiddenTimerId);
-                    g_expelTimerActive = false;
-                }
-                RefreshDesktopView();
-                if (!g_pendingRepositionKeys.empty() || !g_pendingRestorePositions.empty())
-                {
-                    // RefreshDesktopView enumerates asynchronously on CItemCollection's background
-                    // thread; arm the short poll timer so dropped/restored icons are positioned once present.
-                    if (g_defViewHwnd != nullptr && IsWindow(g_defViewHwnd))
-                    {
-                        g_positionTimerTicks = 0;
-                        if (!g_positionTimerActive
-                            && SetTimer(g_defViewHwnd, kPostRefreshPositionTimerId, kPostRefreshPositionIntervalMs, nullptr) != 0)
-                        {
-                            g_positionTimerActive = true;
-                        }
-                    }
-                }
-            }
-            else
-            {
-                ApplyPendingPositionsOrArmTimer();
-            }
-
+            EnsureHiddenIndexCacheFresh(false);
             ClearHiddenSelectionAndFocus();
             RepaintListView(g_listViewHwnd);
         }
@@ -1550,7 +1049,7 @@ namespace FishZeta::Concertante
             if (!EnsureDesktopFolderView(&folderView, &desktopFolder))
                 return result;
 
-            RebuildHiddenIndexCacheIfDirty();
+            EnsureHiddenIndexCacheFresh(false);
 
             int itemCount = 0;
             if (FAILED(folderView->ItemCount(SVGIO_ALLVIEW, &itemCount)) || itemCount <= 0)
@@ -1564,7 +1063,7 @@ namespace FishZeta::Concertante
 
                 RECT itemRect{};
                 itemRect.left = LVIR_BOUNDS;
-                if (!DefSubclassProc(g_listViewHwnd, LVM_GETITEMRECT, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&itemRect)))
+                if (!SendMessageW(g_listViewHwnd, LVM_GETITEMRECT, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(&itemRect)))
                     continue;
 
                 POINT tl{ itemRect.left, itemRect.top };
@@ -1582,15 +1081,13 @@ namespace FishZeta::Concertante
                     continue;
 
                 STRRET strret{};
-                if (SUCCEEDED(desktopFolder->GetDisplayNameOf(pidl, SHGDN_FORPARSING, &strret)))
+                if (SUCCEEDED(desktopFolder->GetDisplayNameOf(pidl, SHGDN_FORPARSING, &strret))
+                    && SUCCEEDED(StrRetToBufW(&strret, pidl, buffer, static_cast<UINT>(std::size(buffer)))))
                 {
-                    if (SUCCEEDED(StrRetToBufW(&strret, pidl, buffer, static_cast<UINT>(std::size(buffer)))))
+                    auto path = FormatOriginalParsingPath(buffer);
+                    if (!path.empty())
                     {
-                        auto path = FormatOriginalParsingPath(buffer);
-                        if (!path.empty())
-                        {
-                            try { result.push_back(std::move(path)); } catch (...) {}
-                        }
+                        try { result.push_back(std::move(path)); } catch (...) {}
                     }
                 }
 
@@ -1598,38 +1095,6 @@ namespace FishZeta::Concertante
             }
 
             return result;
-        }
-
-        void RepaintListView(HWND listView) noexcept
-        {
-            if (listView != nullptr && IsWindow(listView))
-                RedrawWindow(listView, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
-        }
-
-        void ClearHiddenSelectionAndFocus() noexcept
-        {
-            if (g_listViewHwnd == nullptr || g_hiddenIndexList.empty())
-                return;
-
-            constexpr UINT kMask = LVIS_SELECTED | LVIS_FOCUSED;
-            for (int idx : g_hiddenIndexList)
-            {
-                LVITEMW lvi{};
-                lvi.stateMask = kMask;
-                lvi.state = 0;
-                SendMessageW(g_listViewHwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(idx), reinterpret_cast<LPARAM>(&lvi));
-            }
-        }
-
-        void ClearAllSelection() noexcept
-        {
-            if (g_listViewHwnd == nullptr)
-                return;
-
-            LVITEMW lvi{};
-            lvi.stateMask = LVIS_SELECTED;
-            lvi.state = 0;
-            SendMessageW(g_listViewHwnd, LVM_SETITEMSTATE, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(&lvi));
         }
 
         int RawHitTest(HWND listViewHwnd, LPARAM mouseLParam) noexcept
@@ -1797,6 +1262,7 @@ namespace FishZeta::Concertante
 
             void DetachInner() noexcept
             {
+                ReleaseActiveDataObj();
                 if (m_inner != nullptr)
                 {
                     m_inner->Release();
@@ -1842,12 +1308,11 @@ namespace FishZeta::Concertante
                 if (pdwEffect == nullptr)
                     return E_INVALIDARG;
 
+                ReleaseActiveDataObj();
                 m_interceptFenceDrag = false;
                 m_blockSameFolderDrop = false;
                 m_forwardedToInner = false;
 
-                // Virtual fence drag: intercept directly in Explorer so dropping back onto the native
-                // desktop never invokes Shell's file move/copy (which causes "same destination folder").
                 if (HasClipboardFormat(pDataObj, g_cfSourceFence))
                 {
                     m_interceptFenceDrag = true;
@@ -1855,11 +1320,14 @@ namespace FishZeta::Concertante
                     return S_OK;
                 }
 
-                // FolderPortal / SmartQuery drag whose files already live directly on the Desktop:
-                // block non-copy moves onto the Desktop to prevent Explorer's same-folder error dialog.
                 if (HasClipboardFormat(pDataObj, g_cfItemPaths) && AreAllHdropFilesInDesktopFolders(pDataObj))
                 {
                     m_blockSameFolderDrop = true;
+                    if (pDataObj != nullptr)
+                    {
+                        m_activeDataObj = pDataObj;
+                        m_activeDataObj->AddRef();
+                    }
                     if ((grfKeyState & MK_CONTROL) == 0)
                     {
                         *pdwEffect = DROPEFFECT_NONE;
@@ -1889,15 +1357,24 @@ namespace FishZeta::Concertante
                     return S_OK;
                 }
 
-                if (m_blockSameFolderDrop && (grfKeyState & MK_CONTROL) == 0)
+                if (m_blockSameFolderDrop)
                 {
-                    if (m_forwardedToInner && m_inner != nullptr)
+                    if ((grfKeyState & MK_CONTROL) == 0)
                     {
-                        m_inner->DragLeave();
-                        m_forwardedToInner = false;
+                        if (m_forwardedToInner && m_inner != nullptr)
+                        {
+                            m_inner->DragLeave();
+                            m_forwardedToInner = false;
+                        }
+                        *pdwEffect = DROPEFFECT_NONE;
+                        return S_OK;
                     }
-                    *pdwEffect = DROPEFFECT_NONE;
-                    return S_OK;
+
+                    if (!m_forwardedToInner && m_inner != nullptr && m_activeDataObj != nullptr)
+                    {
+                        m_forwardedToInner = true;
+                        return m_inner->DragEnter(m_activeDataObj, grfKeyState, pt, pdwEffect);
+                    }
                 }
 
                 if (m_forwardedToInner && m_inner != nullptr)
@@ -1911,6 +1388,7 @@ namespace FishZeta::Concertante
             {
                 CallbackScopeGuard guard;
                 const bool wasForwarded = m_forwardedToInner;
+                ReleaseActiveDataObj();
                 m_interceptFenceDrag = false;
                 m_blockSameFolderDrop = false;
                 m_forwardedToInner = false;
@@ -1930,6 +1408,7 @@ namespace FishZeta::Concertante
                 const bool wasFence = m_interceptFenceDrag || HasClipboardFormat(pDataObj, g_cfSourceFence);
                 const bool wasBlockedSameFolder = m_blockSameFolderDrop && ((grfKeyState & MK_CONTROL) == 0);
                 const bool wasForwarded = m_forwardedToInner;
+                ReleaseActiveDataObj();
                 m_interceptFenceDrag = false;
                 m_blockSameFolderDrop = false;
                 m_forwardedToInner = false;
@@ -1943,7 +1422,14 @@ namespace FishZeta::Concertante
                 }
 
                 if (m_inner != nullptr)
+                {
+                    if (!wasForwarded)
+                    {
+                        DWORD enterEffect = *pdwEffect;
+                        m_inner->DragEnter(pDataObj, grfKeyState, pt, &enterEffect);
+                    }
                     return m_inner->Drop(pDataObj, grfKeyState, pt, pdwEffect);
+                }
 
                 *pdwEffect = DROPEFFECT_NONE;
                 return S_OK;
@@ -1955,42 +1441,52 @@ namespace FishZeta::Concertante
                 DetachInner();
             }
 
+            void ReleaseActiveDataObj() noexcept
+            {
+                if (m_activeDataObj != nullptr)
+                {
+                    m_activeDataObj->Release();
+                    m_activeDataObj = nullptr;
+                }
+            }
+
             std::atomic<ULONG> m_refCount{ 1 };
             IDropTarget* m_inner = nullptr;
+            IDataObject* m_activeDataObj = nullptr;
             bool m_interceptFenceDrag = false;
             bool m_blockSameFolderDrop = false;
             bool m_forwardedToInner = false;
         };
 
+        IDropTarget* GetRegisteredDropTarget(HWND hwnd) noexcept
+        {
+            if (hwnd == nullptr || !IsWindow(hwnd))
+                return nullptr;
+            return reinterpret_cast<IDropTarget*>(GetPropW(hwnd, L"OleDropTargetInterface"));
+        }
+
         IDropTarget* FindOriginalDesktopDropTarget(HWND defViewHwnd, HWND listViewHwnd) noexcept
         {
-            auto tryGet = [](HWND hwnd) noexcept -> IDropTarget*
-            {
-                if (hwnd == nullptr || !IsWindow(hwnd))
-                    return nullptr;
-                return reinterpret_cast<IDropTarget*>(GetPropW(hwnd, L"OleDropTargetInterface"));
-            };
-
-            if (IDropTarget* dt = tryGet(listViewHwnd))
+            if (IDropTarget* dt = GetRegisteredDropTarget(listViewHwnd))
                 return dt;
-            if (IDropTarget* dt = tryGet(defViewHwnd))
+            if (IDropTarget* dt = GetRegisteredDropTarget(defViewHwnd))
                 return dt;
 
             HWND parent = GetParent(defViewHwnd);
-            if (IDropTarget* dt = tryGet(parent))
+            if (IDropTarget* dt = GetRegisteredDropTarget(parent))
                 return dt;
 
             HWND root = GetAncestor(defViewHwnd, GA_ROOT);
             if (root != parent)
             {
-                if (IDropTarget* dt = tryGet(root))
+                if (IDropTarget* dt = GetRegisteredDropTarget(root))
                     return dt;
             }
 
             HWND progman = FindWindowW(L"Progman", nullptr);
             if (progman != parent && progman != root)
             {
-                if (IDropTarget* dt = tryGet(progman))
+                if (IDropTarget* dt = GetRegisteredDropTarget(progman))
                     return dt;
             }
 
@@ -2002,27 +1498,69 @@ namespace FishZeta::Concertante
             if (g_dropTargetInstalled)
                 return;
 
-            HWND targetHwnd = nullptr;
-            if (defViewHwnd != nullptr && IsWindow(defViewHwnd) && GetPropW(defViewHwnd, L"OleDropTargetInterface") == nullptr)
-                targetHwnd = defViewHwnd;
-            else if (listViewHwnd != nullptr && IsWindow(listViewHwnd) && GetPropW(listViewHwnd, L"OleDropTargetInterface") == nullptr)
-                targetHwnd = listViewHwnd;
+            // Wrap the actual window that currently owns Explorer's OLE IDropTarget (SysListView32
+            // first, then SHELLDLL_DefView) so OLE hit-testing invokes our proxy directly.
+            HWND ownerHwnd = nullptr;
+            IDropTarget* existingTarget = GetRegisteredDropTarget(listViewHwnd);
+            if (existingTarget != nullptr)
+            {
+                ownerHwnd = listViewHwnd;
+            }
+            else if ((existingTarget = GetRegisteredDropTarget(defViewHwnd)) != nullptr)
+            {
+                ownerHwnd = defViewHwnd;
+            }
 
-            if (targetHwnd == nullptr)
+            if (ownerHwnd != nullptr && existingTarget != nullptr)
+            {
+                // Pin original IDropTarget before RevokeDragDrop releases OLE's reference.
+                existingTarget->AddRef();
+                auto* proxy = new (std::nothrow) DesktopDropTargetProxy(existingTarget);
+                if (proxy == nullptr)
+                {
+                    existingTarget->Release();
+                    return;
+                }
+
+                if (SUCCEEDED(RevokeDragDrop(ownerHwnd)))
+                {
+                    if (SUCCEEDED(RegisterDragDrop(ownerHwnd, proxy)))
+                    {
+                        g_dropTargetHwnd = ownerHwnd;
+                        g_dropTargetProxy = proxy;
+                        g_origDropTarget = existingTarget;
+                        g_dropTargetReplacedExisting = true;
+                        g_dropTargetInstalled = true;
+                        return;
+                    }
+
+                    // Roll back original drop target if registering our proxy failed.
+                    RegisterDragDrop(ownerHwnd, existingTarget);
+                }
+
+                proxy->DetachInner();
+                proxy->Release();
+                existingTarget->Release();
                 return;
+            }
 
+            // Fallback: neither ListView nor DefView had a direct drop target; attach to ListView
+            // and delegate to the ancestor's drop target.
+            HWND fallbackHwnd = (listViewHwnd != nullptr && IsWindow(listViewHwnd)) ? listViewHwnd : defViewHwnd;
             IDropTarget* origTarget = FindOriginalDesktopDropTarget(defViewHwnd, listViewHwnd);
-            if (origTarget == nullptr)
+            if (fallbackHwnd == nullptr || origTarget == nullptr)
                 return;
 
             auto* proxy = new (std::nothrow) DesktopDropTargetProxy(origTarget);
             if (proxy == nullptr)
                 return;
 
-            if (SUCCEEDED(RegisterDragDrop(targetHwnd, proxy)))
+            if (SUCCEEDED(RegisterDragDrop(fallbackHwnd, proxy)))
             {
-                g_dropTargetHwnd = targetHwnd;
+                g_dropTargetHwnd = fallbackHwnd;
                 g_dropTargetProxy = proxy;
+                g_origDropTarget = nullptr;
+                g_dropTargetReplacedExisting = false;
                 g_dropTargetInstalled = true;
             }
             else
@@ -2035,9 +1573,14 @@ namespace FishZeta::Concertante
         void UninstallDesktopDropTargetProxy() noexcept
         {
             if (g_dropTargetInstalled && g_dropTargetHwnd != nullptr && IsWindow(g_dropTargetHwnd))
+            {
                 RevokeDragDrop(g_dropTargetHwnd);
+                if (g_dropTargetReplacedExisting && g_origDropTarget != nullptr)
+                    RegisterDragDrop(g_dropTargetHwnd, g_origDropTarget);
+            }
 
             g_dropTargetInstalled = false;
+            g_dropTargetReplacedExisting = false;
             g_dropTargetHwnd = nullptr;
 
             if (g_dropTargetProxy != nullptr)
@@ -2046,21 +1589,22 @@ namespace FishZeta::Concertante
                 g_dropTargetProxy->Release();
                 g_dropTargetProxy = nullptr;
             }
+
+            if (g_origDropTarget != nullptr)
+            {
+                g_origDropTarget->Release();
+                g_origDropTarget = nullptr;
+            }
         }
 
         DWORD WINAPI DeferredUnloadProc(LPVOID param) noexcept
         {
             auto* mod = static_cast<HMODULE>(param);
-            if (g_enumHookSlotForeign)
-                return 0;
 
-            // Wait until no Explorer thread is executing inside our subclass/vtable hooks
-            // and all live FilteringEnumIDList wrappers have been released.
             bool safeToUnload = false;
             for (int i = 0; i < 200; ++i)
             {
-                if (g_activeCallbacks.load(std::memory_order_acquire) <= 0
-                    && g_activeEnumWrappers.load(std::memory_order_acquire) <= 0)
+                if (g_activeCallbacks.load(std::memory_order_acquire) <= 0)
                 {
                     safeToUnload = true;
                     break;
@@ -2071,7 +1615,6 @@ namespace FishZeta::Concertante
             if (!safeToUnload)
                 return 0;
 
-            // Brief margin for the final stack frame to execute its return instruction
             Sleep(50);
             FreeLibraryAndExitThread(mod, 0);
         }
@@ -2124,6 +1667,43 @@ namespace FishZeta::Concertante
             }
         }
 
+        void StartWatchThread(DWORD ownerPid, HWND defViewHwnd) noexcept
+        {
+            StopWatchThread();
+            if (ownerPid == 0 || defViewHwnd == nullptr)
+                return;
+
+            g_stopWatchEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            if (g_stopWatchEvent == nullptr)
+                return;
+
+            auto* args = new (std::nothrow) WatchThreadArgs{ ownerPid, defViewHwnd, g_stopWatchEvent };
+            if (args == nullptr)
+            {
+                CloseHandle(g_stopWatchEvent);
+                g_stopWatchEvent = nullptr;
+                return;
+            }
+
+            g_watchThread = CreateThread(nullptr, 0, OwnerWatchThreadProc, args, 0, nullptr);
+            if (g_watchThread == nullptr)
+            {
+                delete args;
+                CloseHandle(g_stopWatchEvent);
+                g_stopWatchEvent = nullptr;
+            }
+        }
+
+        void SignalReadyEvent() noexcept
+        {
+            HANDLE readyEvent = OpenEventW(EVENT_MODIFY_STATE, FALSE, kReadyEventName);
+            if (readyEvent != nullptr)
+            {
+                SetEvent(readyEvent);
+                CloseHandle(readyEvent);
+            }
+        }
+
         LRESULT CALLBACK DefViewSubclassProc(
             HWND hWnd,
             UINT uMsg,
@@ -2136,54 +1716,18 @@ namespace FishZeta::Concertante
 
             if (uMsg == g_wmSync)
             {
-                HandleFilterSync(false);
+                HandleFilterSync();
                 return 0;
             }
 
-            if (uMsg == WM_TIMER)
+            if (uMsg == g_wmDeferredRepaint)
             {
-                if (wParam == kPostRefreshPositionTimerId)
-                {
-                    ++g_positionTimerTicks;
-                    if (TryApplyPendingPositions() || g_positionTimerTicks >= kPostRefreshPositionMaxTicks)
-                    {
-                        KillTimer(hWnd, kPostRefreshPositionTimerId);
-                        g_positionTimerActive = false;
-                        g_positionTimerTicks = 0;
-                        g_pendingRepositionKeys.clear();
-                        g_pendingRestorePositions.clear();
-                    }
-                    return 0;
-                }
-
-                if (wParam == kExpelHiddenTimerId)
-                {
-                    KillTimer(hWnd, kExpelHiddenTimerId);
-                    g_expelTimerActive = false;
-                    if (g_enumHookInstalled && g_filterEnabled)
-                    {
-                        g_indexCacheDirty = true;
-                        RebuildHiddenIndexCacheIfDirty(false);
-                        if (!g_hiddenIndexList.empty())
-                        {
-                            const ULONGLONG now = GetTickCount64();
-                            if (g_expelGeneration != g_lastGeneration
-                                || (g_lastExpelTick != 0 && (now - g_lastExpelTick) >= kExpelBudgetResetMs))
-                            {
-                                g_expelGeneration = g_lastGeneration;
-                                g_expelCountForGen = 0;
-                            }
-                            if (g_expelCountForGen < kMaxExpelRefreshesPerGen)
-                            {
-                                SnapshotPositionsForKeys(g_hiddenKeys);
-                                ++g_expelCountForGen;
-                                g_lastExpelTick = now;
-                                RefreshDesktopView();
-                            }
-                        }
-                    }
-                    return 0;
-                }
+                g_deferredRepaintPosted = false;
+                InvalidateHiddenIndexCache();
+                EnsureHiddenIndexCacheFresh(false);
+                ClearHiddenSelectionAndFocus();
+                RepaintListView(g_listViewHwnd);
+                return 0;
             }
 
             if (uMsg == g_wmClearSel)
@@ -2204,87 +1748,97 @@ namespace FishZeta::Concertante
                 return DefSubclassProc(hWnd, uMsg, wParam, lParam);
             }
 
-            if (uMsg == WM_NOTIFY && g_filterEnabled && lParam != 0)
+            if (uMsg == WM_NOTIFY && lParam != 0)
             {
                 const auto* nmhdr = reinterpret_cast<const NMHDR*>(lParam);
                 if (nmhdr->hwndFrom == g_listViewHwnd)
                 {
                     switch (nmhdr->code)
                     {
-                    case NM_CUSTOMDRAW:
-                    {
-                        const auto* cd = reinterpret_cast<const NMLVCUSTOMDRAW*>(lParam);
-                        if (cd->nmcd.dwDrawStage == CDDS_PREPAINT)
-                        {
-                            RebuildHiddenIndexCacheIfDirty();
-                            return DefSubclassProc(hWnd, uMsg, wParam, lParam) | CDRF_NOTIFYITEMDRAW;
-                        }
-                        if ((cd->nmcd.dwDrawStage & CDDS_ITEMPREPAINT) == CDDS_ITEMPREPAINT)
-                        {
-                            if (IsHiddenIndex(static_cast<int>(cd->nmcd.dwItemSpec)))
-                                return CDRF_SKIPDEFAULT;
-                        }
+                    case LVN_ODCACHEHINT:
+                    case LVN_INSERTITEM:
+                    case LVN_DELETEITEM:
+                    case LVN_DELETEALLITEMS:
+                    case LVN_ENDLABELEDITW:
+                        InvalidateHiddenIndexCache();
                         break;
-                    }
-                    case LVN_ITEMCHANGING:
-                    {
-                        const auto* nmlv = reinterpret_cast<const NMLISTVIEW*>(lParam);
-                        if (((nmlv->uNewState & (LVIS_SELECTED | LVIS_FOCUSED)) != 0)
-                            && IsHiddenIndex(nmlv->iItem))
-                        {
-                            return TRUE; // Veto selection/focus on hidden fenced items
-                        }
-                        break;
-                    }
-                    case LVN_ODSTATECHANGED:
-                    {
-                        const auto* od = reinterpret_cast<const NMLVODSTATECHANGE*>(lParam);
-                        if ((od->uNewState & (LVIS_SELECTED | LVIS_FOCUSED)) != 0)
-                        {
-                            for (int idx = od->iFrom; idx <= od->iTo; ++idx)
-                            {
-                                if (IsHiddenIndex(idx))
-                                {
-                                    PostMessageW(hWnd, g_wmClearSel, 0, 0);
-                                    break;
-                                }
-                            }
-                        }
-                        break;
-                    }
-                    case LVN_GETINFOTIPW:
-                    {
-                        auto* tip = reinterpret_cast<NMLVGETINFOTIPW*>(lParam);
-                        if (IsHiddenIndex(tip->iItem))
-                        {
-                            if (tip->pszText != nullptr && tip->cchTextMax > 0)
-                                tip->pszText[0] = L'\0';
-                            return 0;
-                        }
-                        break;
-                    }
-                    case LVN_HOTTRACK:
-                    {
-                        auto* nmlv = reinterpret_cast<NMLISTVIEW*>(lParam);
-                        if (IsHiddenIndex(nmlv->iItem))
-                        {
-                            nmlv->iItem = -1;
-                            return -1;
-                        }
-                        break;
-                    }
-                    case LVN_BEGINDRAG:
-                    case LVN_BEGINRDRAG:
-                    case LVN_ITEMACTIVATE:
-                    case LVN_BEGINLABELEDITW:
-                    {
-                        const auto* nmlv = reinterpret_cast<const NMLISTVIEW*>(lParam);
-                        if (IsHiddenIndex(nmlv->iItem))
-                            return (nmhdr->code == LVN_BEGINLABELEDITW) ? TRUE : 0;
-                        break;
-                    }
                     default:
                         break;
+                    }
+
+                    if (g_filterEnabled)
+                    {
+                        switch (nmhdr->code)
+                        {
+                        case NM_CUSTOMDRAW:
+                        {
+                            const auto* cd = reinterpret_cast<const NMLVCUSTOMDRAW*>(lParam);
+                            if (cd->nmcd.dwDrawStage == CDDS_PREPAINT)
+                            {
+                                EnsureHiddenIndexCacheFresh(true);
+                                return DefSubclassProc(hWnd, uMsg, wParam, lParam) | CDRF_NOTIFYITEMDRAW;
+                            }
+                            if ((cd->nmcd.dwDrawStage & CDDS_ITEMPREPAINT) == CDDS_ITEMPREPAINT)
+                            {
+                                if (IsHiddenIndex(static_cast<int>(cd->nmcd.dwItemSpec)))
+                                    return CDRF_SKIPDEFAULT;
+                            }
+                            break;
+                        }
+                        case LVN_ITEMCHANGING:
+                        {
+                            const auto* nmlv = reinterpret_cast<const NMLISTVIEW*>(lParam);
+                            if (!g_clearingSelection
+                                && ((nmlv->uNewState & (LVIS_SELECTED | LVIS_FOCUSED)) != 0)
+                                && IsHiddenIndex(nmlv->iItem))
+                            {
+                                return TRUE; // Veto selection/focus on hidden fenced items
+                            }
+                            break;
+                        }
+                        case LVN_ODSTATECHANGED:
+                        {
+                            const auto* od = reinterpret_cast<const NMLVODSTATECHANGE*>(lParam);
+                            if (!g_clearingSelection && (od->uNewState & (LVIS_SELECTED | LVIS_FOCUSED)) != 0)
+                            {
+                                ClearHiddenSelectionRange(od->iFrom, od->iTo);
+                            }
+                            break;
+                        }
+                        case LVN_GETINFOTIPW:
+                        {
+                            auto* tip = reinterpret_cast<NMLVGETINFOTIPW*>(lParam);
+                            if (IsHiddenIndex(tip->iItem))
+                            {
+                                if (tip->pszText != nullptr && tip->cchTextMax > 0)
+                                    tip->pszText[0] = L'\0';
+                                return 0;
+                            }
+                            break;
+                        }
+                        case LVN_HOTTRACK:
+                        {
+                            auto* nmlv = reinterpret_cast<NMLISTVIEW*>(lParam);
+                            if (IsHiddenIndex(nmlv->iItem))
+                            {
+                                nmlv->iItem = -1;
+                                return -1;
+                            }
+                            break;
+                        }
+                        case LVN_BEGINDRAG:
+                        case LVN_BEGINRDRAG:
+                        case LVN_ITEMACTIVATE:
+                        case LVN_BEGINLABELEDITW:
+                        {
+                            const auto* nmlv = reinterpret_cast<const NMLISTVIEW*>(lParam);
+                            if (IsHiddenIndexVerified(nmlv->iItem))
+                                return (nmhdr->code == LVN_BEGINLABELEDITW) ? TRUE : 0;
+                            break;
+                        }
+                        default:
+                            break;
+                        }
                     }
                 }
             }
@@ -2318,8 +1872,17 @@ namespace FishZeta::Concertante
             case LVM_DELETEALLITEMS:
             case LVM_SORTITEMS:
             case LVM_SORTITEMSEX:
-                g_indexCacheDirty = true;
-                break;
+            case LVM_ARRANGE:
+            case LVM_REDRAWITEMS:
+            case LVM_UPDATE:
+            {
+                // Invalidate BOTH before and after DefSubclassProc so any synchronous notification
+                // during the call cannot leave a stale pre-mutation mask cached.
+                InvalidateHiddenIndexCache();
+                const LRESULT res = DefSubclassProc(hWnd, uMsg, wParam, lParam);
+                InvalidateHiddenIndexCache();
+                return res;
+            }
 
             case LVM_HITTEST:
             case LVM_SUBITEMHITTEST:
@@ -2381,9 +1944,9 @@ namespace FishZeta::Concertante
 
             case LVM_SETITEMSTATE:
             {
-                if (g_filterEnabled && lParam != 0)
+                if (g_filterEnabled && !g_clearingSelection && lParam != 0)
                 {
-                    auto* lvi = reinterpret_cast<LVITEMW*>(lParam);
+                    const auto* lvi = reinterpret_cast<const LVITEMW*>(lParam);
                     const int targetIdx = static_cast<int>(wParam);
                     if ((lvi->stateMask & (LVIS_SELECTED | LVIS_FOCUSED)) != 0
                         && (lvi->state & (LVIS_SELECTED | LVIS_FOCUSED)) != 0)
@@ -2402,10 +1965,17 @@ namespace FishZeta::Concertante
                 break;
             }
 
+            case WM_CONTEXTMENU:
+            {
+                if (g_filterEnabled)
+                    ClearHiddenSelectionAndFocus();
+                break;
+            }
+
             case WM_LBUTTONDBLCLK:
             {
                 const int hit = RawHitTest(hWnd, lParam);
-                const bool onHidden = g_filterEnabled && IsHiddenIndex(hit);
+                const bool onHidden = g_filterEnabled && IsHiddenIndexVerified(hit);
                 const bool onBlank = (hit < 0) || onHidden;
 
                 if (onBlank && g_doubleClickNotify && g_callbackHwnd != nullptr && IsWindow(g_callbackHwnd) && g_wmDesktopDoubleClick != 0)
@@ -2425,7 +1995,7 @@ namespace FishZeta::Concertante
                 if (g_rDragTracking)
                     CancelRightDrag(true);
 
-                if (g_filterEnabled && IsHiddenIndex(RawHitTest(hWnd, lParam)))
+                if (g_filterEnabled && IsHiddenIndexVerified(RawHitTest(hWnd, lParam)))
                 {
                     if ((wParam & (MK_CONTROL | MK_SHIFT)) == 0)
                         ClearAllSelection();
@@ -2438,7 +2008,7 @@ namespace FishZeta::Concertante
             case WM_RBUTTONDOWN:
             {
                 const int hit = RawHitTest(hWnd, lParam);
-                const bool onHidden = g_filterEnabled && IsHiddenIndex(hit);
+                const bool onHidden = g_filterEnabled && IsHiddenIndexVerified(hit);
                 const bool onBlank = (hit < 0) || onHidden;
 
                 if (onBlank && g_rightDragCreateFence && g_callbackHwnd != nullptr && IsWindow(g_callbackHwnd))
@@ -2533,14 +2103,13 @@ namespace FishZeta::Concertante
                         return 0;
                     }
 
-                    // Plain right-click without drag -> forward native Explorer Mica desktop context menu
                     ClearAllSelection();
                     if (g_defViewHwnd != nullptr)
                         SendMessageW(g_defViewHwnd, WM_CONTEXTMENU, reinterpret_cast<WPARAM>(hWnd), MAKELPARAM(pt.x, pt.y));
                     return 0;
                 }
 
-                if (g_filterEnabled && IsHiddenIndex(RawHitTest(hWnd, lParam)))
+                if (g_filterEnabled && IsHiddenIndexVerified(RawHitTest(hWnd, lParam)))
                 {
                     ClearAllSelection();
                     POINT pt{ static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam)) };
@@ -2585,6 +2154,7 @@ namespace FishZeta::Concertante
         g_wmSync = RegisterWindowMessageW(kMsgSyncName);
         g_wmDetach = RegisterWindowMessageW(kMsgDetachName);
         g_wmClearSel = RegisterWindowMessageW(kMsgClearSelName);
+        g_wmDeferredRepaint = RegisterWindowMessageW(L"FishZeta.Concertante.DeferredRepaint");
         g_wmDesktopDoubleClick = RegisterWindowMessageW(kMsgDesktopDoubleClickName);
         g_wmRightDragUpdate = RegisterWindowMessageW(kMsgRightDragUpdateName);
         g_wmRightDragComplete = RegisterWindowMessageW(kMsgRightDragCompleteName);
@@ -2607,7 +2177,13 @@ namespace FishZeta::Concertante
         {
             if (g_defViewHwnd == defViewHwnd && g_listViewHwnd == listViewHwnd)
             {
-                HandleFilterSync(false);
+                // Re-attach from a restarted FishZeta instance: refresh mappings, update owner watchdog,
+                // reset reposition cursor for the new client session, and signal ready immediately.
+                CloseMappings();
+                g_lastRepositionSeq = 0;
+                StartWatchThread(ownerPid, defViewHwnd);
+                HandleFilterSync();
+                SignalReadyEvent();
                 return true;
             }
             DetachFromDesktop(false);
@@ -2624,9 +2200,8 @@ namespace FishZeta::Concertante
         g_detaching.store(false, std::memory_order_release);
         g_defViewHwnd = defViewHwnd;
         g_listViewHwnd = listViewHwnd;
-        g_defViewHwndAtomic.store(defViewHwnd, std::memory_order_release);
-        g_listViewHwndAtomic.store(listViewHwnd, std::memory_order_release);
-        g_browserHwndAtomic.store(nullptr, std::memory_order_release);
+        g_lastRepositionSeq = 0;
+        g_deferredRepaintPosted = false;
 
         g_defViewSubclassed = SetWindowSubclass(defViewHwnd, DefViewSubclassProc, kSubclassId, 0) != FALSE;
         g_listViewSubclassed = SetWindowSubclass(listViewHwnd, ListViewSubclassProc, kSubclassId, 0) != FALSE;
@@ -2639,33 +2214,9 @@ namespace FishZeta::Concertante
         g_attached.store(true, std::memory_order_release);
 
         InstallDesktopDropTargetProxy(defViewHwnd, listViewHwnd);
-        InstallDesktopEnumHook();
-        HandleFilterSync(true);
-
-        StopWatchThread();
-        if (ownerPid != 0)
-        {
-            g_stopWatchEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-            if (g_stopWatchEvent != nullptr)
-            {
-                auto* args = new WatchThreadArgs{ ownerPid, defViewHwnd, g_stopWatchEvent };
-                g_watchThread = CreateThread(nullptr, 0, OwnerWatchThreadProc, args, 0, nullptr);
-                if (g_watchThread == nullptr)
-                {
-                    delete args;
-                    CloseHandle(g_stopWatchEvent);
-                    g_stopWatchEvent = nullptr;
-                }
-            }
-        }
-
-        HANDLE readyEvent = OpenEventW(EVENT_MODIFY_STATE, FALSE, kReadyEventName);
-        if (readyEvent != nullptr)
-        {
-            SetEvent(readyEvent);
-            CloseHandle(readyEvent);
-        }
-
+        HandleFilterSync();
+        StartWatchThread(ownerPid, defViewHwnd);
+        SignalReadyEvent();
         return true;
     }
 
@@ -2677,25 +2228,22 @@ namespace FishZeta::Concertante
 
         HWND listView = g_listViewHwnd;
         HWND defView = g_defViewHwnd;
-        const bool needsRestoreRefresh = g_everFiltered || g_filterEnabled || !g_hiddenKeys.empty();
 
-        StopFilterTimers(defView);
         CancelRightDrag(false);
         UninstallDesktopDropTargetProxy();
-        UninstallDesktopEnumHook();
 
         g_filterEnabled = false;
-        g_everFiltered = false;
         g_doubleClickNotify = false;
         g_rightDragCreateFence = false;
         g_callbackHwnd = nullptr;
+        g_lastRepositionSeq = 0;
         g_hiddenKeys.clear();
         g_hiddenMask.clear();
         g_hiddenIndexList.clear();
-        g_pendingRepositionKeys.clear();
-        g_pendingRestorePositions.clear();
-        g_savedHiddenPositions.clear();
+        g_cachedLvCount = -1;
+        g_indexCacheValid = false;
         g_indexCacheDirty = true;
+        g_deferredRepaintPosted = false;
 
         if (g_listViewSubclassed && listView != nullptr && IsWindow(listView))
             RemoveWindowSubclass(listView, ListViewSubclassProc, kSubclassId);
@@ -2706,18 +2254,13 @@ namespace FishZeta::Concertante
         g_defViewSubclassed = false;
         g_defViewHwnd = nullptr;
         g_listViewHwnd = nullptr;
-        g_defViewHwndAtomic.store(nullptr, std::memory_order_release);
-        g_listViewHwndAtomic.store(nullptr, std::memory_order_release);
-        g_browserHwndAtomic.store(nullptr, std::memory_order_release);
         g_attached.store(false, std::memory_order_release);
-
-        if (needsRestoreRefresh && g_cachedShellView != nullptr)
-            g_cachedShellView->Refresh();
 
         ReleaseCachedDesktopCom();
         StopWatchThread();
         CloseMappings();
 
+        // Repaint without IShellView::Refresh() so every icon immediately reappears at its native coordinate.
         RepaintListView(listView);
 
         if (scheduleUnload && g_pinnedRef != nullptr)

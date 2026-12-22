@@ -154,4 +154,22 @@ public sealed class NativeDesktopShellHookClientTests
         Assert.False(client.SyncHiddenDesktopItems([@"C:\Users\Test\Desktop\A.lnk"], enabled: true));
         Assert.False(client.IsAttached);
     }
+
+    [Fact]
+    public void NormalizeFilterKey_NormalizesExtendedPrefixSlashesAndVirtualPathsConsistentlyWithNativeCpp()
+    {
+        Assert.Equal(
+            @"c:\users\test\desktop\report.pdf",
+            NativeDesktopShellHookClient.NormalizeFilterKey(@"\\?\C:/Users/Test/Desktop/Report.pdf\"));
+
+        Assert.Equal(
+            @"c:\users\test\desktop\folder",
+            NativeDesktopShellHookClient.NormalizeFilterKey(@"  C:\Users\Test\Desktop\Folder/  "));
+
+        Assert.Equal(
+            $"{SystemShellIcons.ShellPrefix}{SystemShellIcons.RecycleBinClsid}".ToLowerInvariant(),
+            NativeDesktopShellHookClient.NormalizeFilterKey($"  {SystemShellIcons.ShellPrefix}{SystemShellIcons.RecycleBinClsid}  "));
+
+        Assert.Equal(string.Empty, NativeDesktopShellHookClient.NormalizeFilterKey("   "));
+    }
 }

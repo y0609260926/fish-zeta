@@ -118,8 +118,14 @@ public sealed class NativeDesktopShellHookClient : IDisposable
     private InstallHookDelegate? _installHook;
     private UninstallHookDelegate? _uninstallHook;
     private IntPtr _attachedDefViewHwnd;
+    private const long RepositionRetentionMs = 5000L;
+
     private uint _generation;
     private uint _repositionSeq;
+    private int _lastRepositionX;
+    private int _lastRepositionY;
+    private long _lastRepositionTick;
+    private List<string>? _lastRepositionKeys;
     private bool _missingDllLogged;
     private bool _disposed;
 
@@ -165,9 +171,16 @@ public sealed class NativeDesktopShellHookClient : IDisposable
         if (string.IsNullOrWhiteSpace(rawPath))
             return string.Empty;
 
-        var normalized = DesktopCanvasService.NormalizeKey(rawPath);
+        var trimmed = rawPath.Trim();
+        if (trimmed.StartsWith(@"\\?\", StringComparison.Ordinal))
+            trimmed = trimmed[4..];
+
+        var normalized = DesktopCanvasService.NormalizeKey(trimmed);
         if (string.IsNullOrEmpty(normalized))
             return string.Empty;
+
+        if (!SystemShellIcons.IsShellVirtualPath(normalized))
+            normalized = normalized.Replace('/', '\\').TrimEnd('\\');
 
         return normalized.ToLowerInvariant();
     }
@@ -423,9 +436,16 @@ public sealed class NativeDesktopShellHookClient : IDisposable
 
             var callbackHwnd = _callbackSink?.Handle ?? IntPtr.Zero;
 
+            var needsAttach = !IsAttached
+                || _attachedDefViewHwnd != defView
+                || !PInvoke.IsWindow(new HWND(_attachedDefViewHwnd));
+
             try
             {
                 EnsureEventSharedMemoryAllocated();
+
+                if (needsAttach && reposition is null)
+                    ClearRetainedReposition();
 
                 var writtenCount = WriteSharedMemory(
                     enabled: hideFencedIcons,
@@ -436,7 +456,7 @@ public sealed class NativeDesktopShellHookClient : IDisposable
                     keys: filteredKeys,
                     reposition: reposition);
 
-                if (!IsAttached || _attachedDefViewHwnd != defView)
+                if (needsAttach)
                 {
                     if (!EnsureNativeLibraryLoaded())
                         return false;
@@ -469,6 +489,8 @@ public sealed class NativeDesktopShellHookClient : IDisposable
         {
             try
             {
+                ClearRetainedReposition();
+
                 if (_accessor is not null)
                 {
                     WriteSharedMemory(
@@ -652,20 +674,29 @@ public sealed class NativeDesktopShellHookClient : IDisposable
             _accessor = _mmf.CreateViewAccessor(0, SharedMemoryCapacityBytes, MemoryMappedFileAccess.ReadWrite);
         }
 
-        uint repSeq = 0u;
-        int repX = 0;
-        int repY = 0;
-        IReadOnlyCollection<string>? repKeys = null;
+        var nowTick = Environment.TickCount64;
         if (reposition is { RawKeys.Count: > 0 } rep)
         {
             _repositionSeq = unchecked(_repositionSeq + 1u);
             if (_repositionSeq == 0u)
                 _repositionSeq = 1u;
-            repSeq = _repositionSeq;
-            repX = rep.ScreenX;
-            repY = rep.ScreenY;
-            repKeys = rep.RawKeys;
+            _lastRepositionX = rep.ScreenX;
+            _lastRepositionY = rep.ScreenY;
+            _lastRepositionKeys = rep.RawKeys.ToList();
+            _lastRepositionTick = nowTick;
         }
+        else if (_lastRepositionKeys is not null && (nowTick - _lastRepositionTick) > RepositionRetentionMs)
+        {
+            _lastRepositionKeys = null;
+        }
+
+        // Preserve the last reposition sequence & payload briefly across rapid follow-up syncs
+        // (e.g. FileSystemWatcher) so an unread drop request is never overwritten before Explorer reads it.
+        // Explorer deduplicates strictly on RepositionSeq != g_lastRepositionSeq.
+        var repSeq = _lastRepositionKeys is not null ? _repositionSeq : 0u;
+        var repX = _lastRepositionKeys is not null ? _lastRepositionX : 0;
+        var repY = _lastRepositionKeys is not null ? _lastRepositionY : 0;
+        IReadOnlyCollection<string>? repKeys = _lastRepositionKeys;
 
         byte* ptr = null;
         try
@@ -695,6 +726,15 @@ public sealed class NativeDesktopShellHookClient : IDisposable
             if (ptr != null)
                 _accessor!.SafeMemoryMappedViewHandle.ReleasePointer();
         }
+    }
+
+    private void ClearRetainedReposition()
+    {
+        _repositionSeq = 0u;
+        _lastRepositionX = 0;
+        _lastRepositionY = 0;
+        _lastRepositionTick = 0L;
+        _lastRepositionKeys = null;
     }
 
     private bool EnsureNativeLibraryLoaded()
