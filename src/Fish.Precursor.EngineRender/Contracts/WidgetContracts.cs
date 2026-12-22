@@ -74,9 +74,9 @@ public sealed class WidgetInstanceConfig
                 PageIndex = pageIndex,
                 X = x,
                 Y = y,
-                Width = 320,
-                Height = 268,
-                Opacity = 0.82,
+                Width = 324,
+                Height = 256,
+                Opacity = 0.84,
                 EnableBlur = true,
                 WeatherAutoDetect = true,
                 WeatherRefreshMinutes = 20
@@ -88,8 +88,8 @@ public sealed class WidgetInstanceConfig
                 PageIndex = pageIndex,
                 X = x,
                 Y = y,
-                Width = 360,
-                Height = 254,
+                Width = 348,
+                Height = 246,
                 Opacity = 0.82,
                 EnableBlur = true,
                 SamplingIntervalMs = 1000

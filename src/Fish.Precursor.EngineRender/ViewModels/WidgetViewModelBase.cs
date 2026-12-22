@@ -16,6 +16,18 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
     public virtual double MinWidth => 260;
     public virtual double MinHeight => 176;
 
+    /// <summary>
+    /// When true, the widget renders its own full-bleed atmospheric surface directly over the DWM Acrylic layer
+    /// instead of painting the theme's neutral SurfaceBrush underneath.
+    /// </summary>
+    protected virtual bool UsesTransparentHostSurface => false;
+
+    /// <summary>
+    /// When true, floating window chrome (action pill, resize handle, outer hairline) uses dark-surface white styling
+    /// regardless of the OS Light/Dark theme (e.g., atmospheric sky cards).
+    /// </summary>
+    protected virtual bool UsesDarkOverlayChrome => false;
+
     [ObservableProperty]
     public partial string Title { get; set; }
 
@@ -82,6 +94,21 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
 
     [ObservableProperty]
     public partial Brush AccentBrush { get; set; } = Brushes.DeepSkyBlue;
+
+    [ObservableProperty]
+    public partial Brush ChromePillBackgroundBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush ChromePillBorderBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush ChromeIconBrush { get; set; } = Brushes.White;
+
+    [ObservableProperty]
+    public partial Brush ChromeButtonHoverBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush ChromeButtonPressedBrush { get; set; } = Brushes.Transparent;
 
     public bool IsChineseUi => Host.IsChineseUi;
     public string LockTooltip => IsLocked
@@ -161,42 +188,64 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
         RebuildThemeBrushes();
     }
 
-    protected void RebuildThemeBrushes()
+    protected virtual void RebuildThemeBrushes()
     {
-        var alpha = (byte)Math.Clamp(Math.Round(SurfaceOpacity * 255.0), 48, 255);
+        var effectiveOpacity = EnableBlur ? SurfaceOpacity : Math.Max(SurfaceOpacity, 0.94);
+        var alpha = (byte)Math.Clamp(Math.Round(effectiveOpacity * 255.0), 48, 255);
+        TopHighlightBrush = Brushes.Transparent;
+
         if (IsLightTheme)
         {
-            SurfaceBrush = CreateFrozenBrush(Color.FromArgb(alpha, 246, 247, 250));
-            BorderBrush = CreateFrozenBrush(Color.FromArgb(44, 0, 0, 0));
-            TopHighlightBrush = CreateFrozenBrush(Color.FromArgb(165, 255, 255, 255));
-            DividerBrush = CreateFrozenBrush(Color.FromArgb(24, 0, 0, 0));
-            PrimaryTextBrush = CreateFrozenBrush(Color.FromArgb(238, 16, 18, 22));
-            SecondaryTextBrush = CreateFrozenBrush(Color.FromArgb(182, 24, 28, 36));
-            MutedTextBrush = CreateFrozenBrush(Color.FromArgb(132, 36, 42, 54));
-            CardTileBrush = CreateFrozenBrush(Color.FromArgb(176, 255, 255, 255));
-            CardBorderBrush = CreateFrozenBrush(Color.FromArgb(26, 0, 0, 0));
-            PillSurfaceBrush = CreateFrozenBrush(Color.FromArgb(18, 0, 0, 0));
-            TrackBrush = CreateFrozenBrush(Color.FromArgb(28, 15, 23, 42));
+            SurfaceBrush = UsesTransparentHostSurface
+                ? Brushes.Transparent
+                : CreateFrozenBrush(Color.FromArgb(alpha, 245, 246, 249));
+            BorderBrush = CreateFrozenBrush(Color.FromArgb(30, 0, 0, 0));
+            DividerBrush = CreateFrozenBrush(Color.FromArgb(20, 0, 0, 0));
+            PrimaryTextBrush = CreateFrozenBrush(Color.FromArgb(240, 17, 20, 26));
+            SecondaryTextBrush = CreateFrozenBrush(Color.FromArgb(178, 28, 34, 44));
+            MutedTextBrush = CreateFrozenBrush(Color.FromArgb(128, 48, 56, 70));
+            CardTileBrush = CreateFrozenBrush(Color.FromArgb(13, 15, 23, 42));
+            CardBorderBrush = CreateFrozenBrush(Color.FromArgb(18, 15, 23, 42));
+            PillSurfaceBrush = CreateFrozenBrush(Color.FromArgb(14, 15, 23, 42));
+            TrackBrush = CreateFrozenBrush(Color.FromArgb(24, 15, 23, 42));
             AccentBrush = CreateFrozenBrush(Color.FromRgb(0, 103, 192));
         }
         else
         {
-            SurfaceBrush = CreateFrozenBrush(Color.FromArgb(alpha, 24, 25, 30));
-            BorderBrush = CreateFrozenBrush(Color.FromArgb(52, 255, 255, 255));
-            TopHighlightBrush = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
-            DividerBrush = CreateFrozenBrush(Color.FromArgb(24, 255, 255, 255));
-            PrimaryTextBrush = CreateFrozenBrush(Color.FromArgb(248, 255, 255, 255));
-            SecondaryTextBrush = CreateFrozenBrush(Color.FromArgb(208, 240, 244, 250));
-            MutedTextBrush = CreateFrozenBrush(Color.FromArgb(146, 210, 218, 230));
-            CardTileBrush = CreateFrozenBrush(Color.FromArgb(22, 255, 255, 255));
-            CardBorderBrush = CreateFrozenBrush(Color.FromArgb(28, 255, 255, 255));
-            PillSurfaceBrush = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255));
-            TrackBrush = CreateFrozenBrush(Color.FromArgb(36, 255, 255, 255));
-            AccentBrush = CreateFrozenBrush(Color.FromRgb(96, 205, 255));
+            SurfaceBrush = UsesTransparentHostSurface
+                ? Brushes.Transparent
+                : CreateFrozenBrush(Color.FromArgb(alpha, 22, 24, 29));
+            BorderBrush = CreateFrozenBrush(Color.FromArgb(30, 255, 255, 255));
+            DividerBrush = CreateFrozenBrush(Color.FromArgb(18, 255, 255, 255));
+            PrimaryTextBrush = CreateFrozenBrush(Color.FromArgb(246, 255, 255, 255));
+            SecondaryTextBrush = CreateFrozenBrush(Color.FromArgb(196, 234, 239, 247));
+            MutedTextBrush = CreateFrozenBrush(Color.FromArgb(134, 198, 208, 222));
+            CardTileBrush = CreateFrozenBrush(Color.FromArgb(14, 255, 255, 255));
+            CardBorderBrush = CreateFrozenBrush(Color.FromArgb(18, 255, 255, 255));
+            PillSurfaceBrush = CreateFrozenBrush(Color.FromArgb(20, 255, 255, 255));
+            TrackBrush = CreateFrozenBrush(Color.FromArgb(26, 255, 255, 255));
+            AccentBrush = CreateFrozenBrush(Color.FromRgb(76, 194, 255));
+        }
+
+        if (IsLightTheme && !UsesDarkOverlayChrome)
+        {
+            ChromePillBackgroundBrush = CreateFrozenBrush(Color.FromArgb(232, 255, 255, 255));
+            ChromePillBorderBrush = CreateFrozenBrush(Color.FromArgb(30, 0, 0, 0));
+            ChromeIconBrush = CreateFrozenBrush(Color.FromArgb(216, 24, 28, 36));
+            ChromeButtonHoverBrush = CreateFrozenBrush(Color.FromArgb(18, 0, 0, 0));
+            ChromeButtonPressedBrush = CreateFrozenBrush(Color.FromArgb(32, 0, 0, 0));
+        }
+        else
+        {
+            ChromePillBackgroundBrush = CreateFrozenBrush(Color.FromArgb(206, 20, 23, 30));
+            ChromePillBorderBrush = CreateFrozenBrush(Color.FromArgb(36, 255, 255, 255));
+            ChromeIconBrush = CreateFrozenBrush(Color.FromArgb(232, 255, 255, 255));
+            ChromeButtonHoverBrush = CreateFrozenBrush(Color.FromArgb(34, 255, 255, 255));
+            ChromeButtonPressedBrush = CreateFrozenBrush(Color.FromArgb(52, 255, 255, 255));
         }
     }
 
-    private static SolidColorBrush CreateFrozenBrush(Color color)
+    protected static SolidColorBrush CreateFrozenBrush(Color color)
     {
         var b = new SolidColorBrush(color);
         b.Freeze();

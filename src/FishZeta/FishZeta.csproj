@@ -18,7 +18,7 @@
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <UICulture>zh-Hans</UICulture>
     <Version>1.4.0</Version>
-    <AppBuildVersion>26A186</AppBuildVersion>
+    <AppBuildVersion>26A187</AppBuildVersion>
     <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>

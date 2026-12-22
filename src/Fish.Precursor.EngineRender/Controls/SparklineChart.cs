@@ -75,7 +75,7 @@ public sealed class SparklineChart : FrameworkElement
             return;
 
         var count = values.Count;
-        var rightPad = 3.0;
+        var rightPad = 4.0;
         var usableWidth = Math.Max(2.0, width - rightPad);
         var stepX = usableWidth / (count - 1);
 
@@ -111,11 +111,11 @@ public sealed class SparklineChart : FrameworkElement
         lineGeom.Freeze();
         fillGeom.Freeze();
 
-        // Smooth top-to-bottom vertical gradient fill
+        // Delicate top-to-bottom area wash
         if (StrokeBrush is SolidColorBrush scb)
         {
             var grad = new LinearGradientBrush(
-                Color.FromArgb(62, scb.Color.R, scb.Color.G, scb.Color.B),
+                Color.FromArgb(34, scb.Color.R, scb.Color.G, scb.Color.B),
                 Color.FromArgb(0, scb.Color.R, scb.Color.G, scb.Color.B),
                 new Point(0, 0),
                 new Point(0, 1));
@@ -123,7 +123,7 @@ public sealed class SparklineChart : FrameworkElement
             dc.DrawGeometry(grad, null, fillGeom);
         }
 
-        var pen = new Pen(StrokeBrush, 1.8)
+        var pen = new Pen(StrokeBrush, 1.5)
         {
             LineJoin = PenLineJoin.Round,
             StartLineCap = PenLineCap.Round,
@@ -132,15 +132,15 @@ public sealed class SparklineChart : FrameworkElement
         pen.Freeze();
         dc.DrawGeometry(null, pen, lineGeom);
 
-        // Live endpoint dot
+        // Subtle live endpoint dot
         var last = pts[count - 1];
         if (StrokeBrush is SolidColorBrush dotScb)
         {
-            var halo = new SolidColorBrush(Color.FromArgb(80, dotScb.Color.R, dotScb.Color.G, dotScb.Color.B));
+            var halo = new SolidColorBrush(Color.FromArgb(54, dotScb.Color.R, dotScb.Color.G, dotScb.Color.B));
             halo.Freeze();
-            dc.DrawEllipse(halo, null, last, 4.2, 4.2);
+            dc.DrawEllipse(halo, null, last, 3.6, 3.6);
         }
-        dc.DrawEllipse(StrokeBrush, null, last, 2.3, 2.3);
+        dc.DrawEllipse(StrokeBrush, null, last, 2.0, 2.0);
     }
 
     private static double MapY(double value, double height)

@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Fish.Precursor.EngineRender.Contracts;
 using Fish.Precursor.EngineRender.ViewModels;
 
@@ -11,6 +12,8 @@ namespace Fish.Precursor.EngineRender.Views;
 
 public partial class WidgetWindow : Window
 {
+    private const double OuterCornerRadiusDip = 8.0;
+
     private readonly WidgetViewModelBase _vm;
     private readonly IWidgetHostContext _host;
 
@@ -32,6 +35,7 @@ public partial class WidgetWindow : Window
         DataContext = _vm;
 
         _vm.BackdropChanged += OnBackdropChanged;
+        ContentHostGrid.SizeChanged += ContentHostGrid_SizeChanged;
         MouseEnter += (_, _) => SetChromeHovered(true);
         MouseLeave += (_, _) => SetChromeHovered(false);
         ContextMenuOpening += OnContextMenuOpening;
@@ -40,10 +44,25 @@ public partial class WidgetWindow : Window
         BuildContextMenu();
     }
 
+    private void ContentHostGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+        => UpdateContentClip();
+
+    private void UpdateContentClip()
+    {
+        var width = ContentHostGrid.ActualWidth;
+        var height = ContentHostGrid.ActualHeight;
+        if (width <= 0 || height <= 0)
+            return;
+
+        var geometry = new RectangleGeometry(new Rect(0, 0, width, height), OuterCornerRadiusDip, OuterCornerRadiusDip);
+        geometry.Freeze();
+        ContentHostGrid.Clip = geometry;
+    }
+
     private void SetChromeHovered(bool hovered)
     {
         HeaderActions.IsHitTestVisible = hovered;
-        var anim = new DoubleAnimation(hovered ? 1.0 : 0.0, TimeSpan.FromMilliseconds(150))
+        var anim = new DoubleAnimation(hovered ? 1.0 : 0.0, TimeSpan.FromMilliseconds(140))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
@@ -55,6 +74,20 @@ public partial class WidgetWindow : Window
     {
         _host.AttachToDesktopLayer(this);
         _host.ApplyBackdrop(this, _vm.EnableBlur);
+    }
+
+    private void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        UpdateContentClip();
+        // Re-apply DWM backdrop & border suppression after WPF WindowChrome finishes layout
+        // so Windows 11 does not leave a 1px light top non-client line.
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (!IsLoaded)
+                return;
+            UpdateContentClip();
+            _host.ApplyBackdrop(this, _vm.EnableBlur);
+        });
     }
 
     private void Window_StateChanged(object? sender, EventArgs e)
@@ -156,7 +189,7 @@ public partial class WidgetWindow : Window
         _dragStartTop = Top;
         _lastDragDpiScale = GetDpiScale();
         _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: true);
-        SurfaceBorder.CaptureMouse();
+        ContentHostGrid.CaptureMouse();
         e.Handled = true;
     }
 
@@ -210,8 +243,8 @@ public partial class WidgetWindow : Window
             return;
 
         _isDragging = false;
-        if (SurfaceBorder.IsMouseCaptured)
-            SurfaceBorder.ReleaseMouseCapture();
+        if (ContentHostGrid.IsMouseCaptured)
+            ContentHostGrid.ReleaseMouseCapture();
 
         _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
 
@@ -270,6 +303,7 @@ public partial class WidgetWindow : Window
             _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
         }
 
+        ContentHostGrid.SizeChanged -= ContentHostGrid_SizeChanged;
         _vm.BackdropChanged -= OnBackdropChanged;
         _vm.Dispose();
     }

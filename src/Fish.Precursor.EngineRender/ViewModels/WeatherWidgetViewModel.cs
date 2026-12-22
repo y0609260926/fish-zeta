@@ -30,7 +30,9 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
     private bool _disposed;
 
     public override double MinWidth => 286;
-    public override double MinHeight => 210;
+    public override double MinHeight => 216;
+    protected override bool UsesTransparentHostSurface => true;
+    protected override bool UsesDarkOverlayChrome => true;
 
     [ObservableProperty]
     public partial string LocationText { get; set; } = string.Empty;

@@ -84,21 +84,6 @@ public sealed class CircularGauge : FrameworkElement
         var sweep = maxSweepDeg * (pct / 100.0);
         var arcGeom = BuildArcGeometry(center, radius, startDeg, sweep);
 
-        // Soft ambient halo beneath the active arc
-        if (IndicatorBrush is SolidColorBrush scb)
-        {
-            var haloColor = Color.FromArgb(46, scb.Color.R, scb.Color.G, scb.Color.B);
-            var haloBrush = new SolidColorBrush(haloColor);
-            haloBrush.Freeze();
-            var haloPen = new Pen(haloBrush, thickness + 4.0)
-            {
-                StartLineCap = PenLineCap.Round,
-                EndLineCap = PenLineCap.Round
-            };
-            haloPen.Freeze();
-            dc.DrawGeometry(null, haloPen, arcGeom);
-        }
-
         // Crisp main value arc
         var indicatorPen = new Pen(IndicatorBrush, thickness)
         {

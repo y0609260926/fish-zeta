@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Fish.Precursor.EngineRender.Controls"
              xmlns:views="clr-namespace:Fish.Precursor.EngineRender.Views"
-             FontFamily="Segoe UI, Microsoft YaHei UI">
+             FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI">
 
     <UserControl.Resources>
         <ResourceDictionary>
@@ -18,38 +18,43 @@
             <views:WeatherSkyBackgroundConverter x:Key="WeatherSkyBg" />
             <views:WeatherAmbientBrushConverter x:Key="WeatherAmbient" />
 
-            <!-- Crisp White-on-Atmospheric-Sky Palette -->
-            <SolidColorBrush x:Key="SkyTextPrimary" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="SkyTextSecondary" Color="#E0FFFFFF" />
-            <SolidColorBrush x:Key="SkyTextMuted" Color="#A3FFFFFF" />
-            <SolidColorBrush x:Key="SkyGlassTray" Color="#1AFFFFFF" />
-            <SolidColorBrush x:Key="SkyHairline" Color="#26FFFFFF" />
-            <SolidColorBrush x:Key="SkyRangeTrack" Color="#32000000" />
+            <!-- Crisp White-on-Atmospheric-Glass Palette -->
+            <SolidColorBrush x:Key="SkyTextPrimary" Color="#F8FFFFFF" />
+            <SolidColorBrush x:Key="SkyTextSecondary" Color="#DCFFFFFF" />
+            <SolidColorBrush x:Key="SkyTextMuted" Color="#96FFFFFF" />
+            <SolidColorBrush x:Key="SkyGlassWell" Color="#16FFFFFF" />
+            <SolidColorBrush x:Key="SkyHairline" Color="#1EFFFFFF" />
+            <SolidColorBrush x:Key="SkyRangeTrack" Color="#34000000" />
 
             <Geometry x:Key="IconPin">M12,3 A6,6 0 0,0 6,9 C6,13.5 12,21 12,21 C12,21 18,13.5 18,9 A6,6 0 0,0 12,3 Z M12,11.2 A2.2,2.2 0 1,1 12,6.8 A2.2,2.2 0 1,1 12,11.2 Z</Geometry>
             <Geometry x:Key="IconLocate">M12,2 V5 M12,19 V22 M2,12 H5 M19,12 H22 M12,7 A5,5 0 1,0 12,17 A5,5 0 1,0 12,7 Z</Geometry>
             <Geometry x:Key="IconChevronDown">M6,9 L12,15 L18,9</Geometry>
             <Geometry x:Key="IconBack">M15,6 L9,12 L15,18</Geometry>
 
-            <Style x:Key="SkyCityButtonStyle" TargetType="Button">
-                <Setter Property="Background" Value="#18FFFFFF" />
+            <!-- Borderless editorial city trigger (quiet at rest, subtle frosted hover) -->
+            <Style x:Key="SkyCityGhostButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="Padding" Value="8,4,8,4" />
+                <Setter Property="Padding" Value="6,3,7,3" />
+                <Setter Property="Margin" Value="-6,-2,0,0" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="Focusable" Value="False" />
                 <Setter Property="HorizontalContentAlignment" Value="Left" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="6"
+                                    Padding="{TemplateBinding Padding}">
                                 <ContentPresenter />
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#2CFFFFFF" />
+                                    <Setter TargetName="Bd" Property="Background" Value="#1EFFFFFF" />
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#40FFFFFF" />
+                                    <Setter TargetName="Bd" Property="Background" Value="#30FFFFFF" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -57,13 +62,13 @@
                 </Setter>
             </Style>
 
-            <Style x:Key="SkyPillButtonStyle" TargetType="Button">
-                <Setter Property="Background" Value="#24FFFFFF" />
-                <Setter Property="BorderBrush" Value="#2EFFFFFF" />
+            <Style x:Key="SkyActionButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="#1EFFFFFF" />
+                <Setter Property="BorderBrush" Value="#26FFFFFF" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="Foreground" Value="#FFFFFF" />
-                <Setter Property="Padding" Value="12,6" />
-                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="#F8FFFFFF" />
+                <Setter Property="Padding" Value="11,6" />
+                <Setter Property="FontSize" Value="11.5" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="Template">
                     <Setter.Value>
@@ -72,16 +77,16 @@
                                     Background="{TemplateBinding Background}"
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"
-                                    CornerRadius="7"
+                                    CornerRadius="6"
                                     Padding="{TemplateBinding Padding}">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#36FFFFFF" />
+                                    <Setter TargetName="Bd" Property="Background" Value="#30FFFFFF" />
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="Bd" Property="Background" Value="#4CFFFFFF" />
+                                    <Setter TargetName="Bd" Property="Background" Value="#42FFFFFF" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -91,17 +96,17 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <!-- Full-Bleed Atmospheric Sky Canvas -->
+    <!-- Full-Bleed Translucent Atmospheric Glass Surface -->
     <Grid Background="{Binding IconKind, Converter={StaticResource WeatherSkyBg}}">
-        <!-- Soft Sun / Moon Ambient Light Bloom -->
+        <!-- Soft Ambient Sky Light -->
         <Rectangle Fill="{Binding IconKind, Converter={StaticResource WeatherAmbient}}" IsHitTestVisible="False" />
 
-        <!-- Subtle Bottom Vignette for Clean Contrast -->
+        <!-- Subtle Bottom Depth Scrim -->
         <Rectangle IsHitTestVisible="False">
             <Rectangle.Fill>
-                <LinearGradientBrush StartPoint="0,0.45" EndPoint="0,1">
+                <LinearGradientBrush StartPoint="0,0.48" EndPoint="0,1">
                     <GradientStop Color="#00000000" Offset="0" />
-                    <GradientStop Color="#38000000" Offset="1" />
+                    <GradientStop Color="#30000000" Offset="1" />
                 </LinearGradientBrush>
             </Rectangle.Fill>
         </Rectangle>
@@ -112,21 +117,21 @@
                       HorizontalScrollBarVisibility="Disabled"
                       CanContentScroll="False"
                       Focusable="False"
-                      Padding="16,12,16,14">
+                      Padding="16,13,16,13">
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar" BasedOn="{StaticResource WidgetSlimScrollBarStyle}" />
             </ScrollViewer.Resources>
 
             <StackPanel>
-                <!-- 1. Top Row: City Pill (left-aligned, keeping top-right 88px completely clear for floating window controls) -->
-                <Grid Margin="0,0,88,6">
-                    <Button Style="{StaticResource SkyCityButtonStyle}"
+                <!-- 1. Quiet Editorial City Header (right 86px kept clear for floating action capsule) -->
+                <Grid Margin="0,0,86,4">
+                    <Button Style="{StaticResource SkyCityGhostButtonStyle}"
                             HorizontalAlignment="Left"
                             ToolTip="{Binding SearchCityTooltip}"
                             Command="{Binding ToggleSearchCommand}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Path Data="{StaticResource IconPin}"
-                                  Width="10.5" Height="10.5" Stretch="Uniform"
+                                  Width="10" Height="10" Stretch="Uniform"
                                   Fill="{StaticResource SkyTextSecondary}"
                                   VerticalAlignment="Center"
                                   Margin="0,0,5,0" />
@@ -135,12 +140,12 @@
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource SkyTextPrimary}"
                                        TextTrimming="CharacterEllipsis"
-                                       MaxWidth="156"
+                                       MaxWidth="166"
                                        VerticalAlignment="Center" />
                             <Path Data="{StaticResource IconChevronDown}"
-                                  Width="8.5" Height="8.5" Stretch="Uniform"
+                                  Width="8" Height="8" Stretch="Uniform"
                                   Stroke="{StaticResource SkyTextMuted}"
-                                  StrokeThickness="1.8"
+                                  StrokeThickness="1.7"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   VerticalAlignment="Center"
                                   Margin="5,1,0,0" />
@@ -148,128 +153,170 @@
                     </Button>
                 </Grid>
 
-                <!-- 2. Balanced Hero Row: Clean Numeral + Superscript Degree (Left) | Weather Glyph + Updated Time (Right) -->
-                <Grid Margin="0,2,0,10">
+                <!-- 2. Sculptural Hero Row: Light Display Temp + Condition (Left) | Minimalist Glyph + Time (Right) -->
+                <Grid Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Left: Crisp Temperature + Condition Summary -->
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
                             <TextBlock Text="{Binding TemperatureNumberText}"
-                                       FontSize="44"
-                                       FontWeight="SemiBold"
-                                       FontFamily="Segoe UI"
+                                       FontSize="46"
+                                       FontWeight="Light"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI"
+                                       Typography.NumeralAlignment="Tabular"
                                        TextOptions.TextFormattingMode="Ideal"
                                        TextOptions.TextRenderingMode="Grayscale"
                                        Foreground="{StaticResource SkyTextPrimary}"
-                                       LineHeight="50"
+                                       LineHeight="48"
                                        LineStackingStrategy="BlockLineHeight" />
                             <TextBlock Text="°"
-                                       FontSize="22"
-                                       FontWeight="Normal"
-                                       FontFamily="Segoe UI"
+                                       FontSize="24"
+                                       FontWeight="Light"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI"
                                        TextOptions.TextFormattingMode="Ideal"
                                        TextOptions.TextRenderingMode="Grayscale"
                                        Foreground="{StaticResource SkyTextSecondary}"
                                        VerticalAlignment="Top"
-                                       Margin="2,6,0,0" />
+                                       Margin="1,4,0,0" />
                         </StackPanel>
 
-                        <TextBlock Text="{Binding ConditionSummaryText}"
-                                   FontSize="12.5"
-                                   FontWeight="Normal"
-                                   Foreground="{StaticResource SkyTextSecondary}"
-                                   TextTrimming="CharacterEllipsis"
-                                   Margin="0,5,8,0" />
+                        <StackPanel Orientation="Horizontal" Margin="2,3,8,0">
+                            <TextBlock Text="{Binding ConditionText}"
+                                       FontSize="12.5"
+                                       FontWeight="Medium"
+                                       Foreground="{StaticResource SkyTextPrimary}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding TodayRangeText}"
+                                       FontSize="11.5"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{StaticResource SkyTextMuted}"
+                                       VerticalAlignment="Bottom"
+                                       Margin="7,0,0,0.5"
+                                       Visibility="{Binding TodayRangeText, Converter={StaticResource NonEmptyToVis}}" />
+                        </StackPanel>
                     </StackPanel>
 
-                    <!-- Right: Sculpted Weather Glyph + Subtle Timestamp -->
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
                         <controls:WeatherGlyph IconKind="{Binding IconKind}"
-                                               Width="58"
-                                               Height="58"
+                                               Width="54"
+                                               Height="54"
                                                HorizontalAlignment="Right" />
                         <TextBlock Text="{Binding UpdatedText}"
-                                   FontSize="10"
+                                   FontSize="9.5"
+                                   Typography.NumeralAlignment="Tabular"
                                    Foreground="{StaticResource SkyTextMuted}"
                                    HorizontalAlignment="Right"
-                                   Margin="0,2,0,0"
+                                   Margin="0,1,2,0"
                                    Visibility="{Binding UpdatedText, Converter={StaticResource NonEmptyToVis}}" />
                     </StackPanel>
                 </Grid>
 
-                <!-- 3. Clean Hairline + Evenly Aligned 3-Column Metrics -->
+                <!-- 3. Stacked 3-Column Metrics Strip (clean breathing room for both zh & en) -->
                 <Border BorderBrush="{StaticResource SkyHairline}"
                         BorderThickness="0,1,0,0"
                         Padding="0,8,0,9">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding FeelsLikeLabel}" FontSize="11" Foreground="{StaticResource SkyTextMuted}" Margin="0,0,4,0" />
-                            <TextBlock Text="{Binding ApparentTempText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SkyTextPrimary}" />
+                        <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                            <TextBlock Text="{Binding FeelsLikeLabel}"
+                                       FontSize="10"
+                                       Foreground="{StaticResource SkyTextMuted}"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding ApparentTempText}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{StaticResource SkyTextPrimary}"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,1.5,0,0" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding HumidityLabel}" FontSize="11" Foreground="{StaticResource SkyTextMuted}" Margin="0,0,4,0" />
-                            <TextBlock Text="{Binding HumidityText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SkyTextPrimary}" />
+                        <Border Grid.Column="1" Width="1" Height="20" Background="{StaticResource SkyHairline}" VerticalAlignment="Center" />
+
+                        <StackPanel Grid.Column="2" HorizontalAlignment="Center">
+                            <TextBlock Text="{Binding HumidityLabel}"
+                                       FontSize="10"
+                                       Foreground="{StaticResource SkyTextMuted}"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding HumidityText}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{StaticResource SkyTextPrimary}"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,1.5,0,0" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding WindLabel}" FontSize="11" Foreground="{StaticResource SkyTextMuted}" Margin="0,0,4,0" />
-                            <TextBlock Text="{Binding WindText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SkyTextPrimary}" />
+                        <Border Grid.Column="3" Width="1" Height="20" Background="{StaticResource SkyHairline}" VerticalAlignment="Center" />
+
+                        <StackPanel Grid.Column="4" HorizontalAlignment="Center">
+                            <TextBlock Text="{Binding WindLabel}"
+                                       FontSize="10"
+                                       Foreground="{StaticResource SkyTextMuted}"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="{Binding WindText}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{StaticResource SkyTextPrimary}"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,1.5,0,0" />
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- 4. Translucent Frosted 3-Day Forecast Tray -->
-                <Border Background="{StaticResource SkyGlassTray}"
-                        CornerRadius="10"
-                        Padding="12,7"
+                <!-- 4. Calm Translucent 3-Day Forecast Well -->
+                <Border Background="{StaticResource SkyGlassWell}"
+                        CornerRadius="8"
+                        Padding="11,5"
                         Visibility="{Binding HasWeatherData, Converter={StaticResource BoolToVis}}">
                     <ItemsControl ItemsSource="{Binding Forecasts}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Height="26">
+                                <Grid Height="24">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="42" />
-                                        <ColumnDefinition Width="28" />
-                                        <ColumnDefinition Width="34" />
+                                        <ColumnDefinition Width="40" />
+                                        <ColumnDefinition Width="26" />
+                                        <ColumnDefinition Width="30" />
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="34" />
+                                        <ColumnDefinition Width="32" />
                                     </Grid.ColumnDefinitions>
 
                                     <TextBlock Grid.Column="0"
                                                Text="{Binding DayLabel}"
-                                               FontSize="12"
-                                               FontWeight="Normal"
+                                               FontSize="11.5"
+                                               FontWeight="Medium"
                                                Foreground="{StaticResource SkyTextSecondary}"
                                                VerticalAlignment="Center" />
 
                                     <controls:WeatherGlyph Grid.Column="1"
                                                            IconKind="{Binding IconKind}"
-                                                           Width="20"
-                                                           Height="20"
+                                                           Width="18"
+                                                           Height="18"
                                                            HorizontalAlignment="Center"
                                                            VerticalAlignment="Center" />
 
                                     <TextBlock Grid.Column="2"
                                                Text="{Binding MinTempText}"
-                                               FontSize="11.5"
+                                               FontSize="11"
+                                               Typography.NumeralAlignment="Tabular"
                                                Foreground="{StaticResource SkyTextMuted}"
                                                HorizontalAlignment="Right"
                                                VerticalAlignment="Center"
                                                Margin="0,0,8,0" />
 
                                     <controls:TempRangeBar Grid.Column="3"
-                                                           Height="12"
+                                                           Height="10"
                                                            VerticalAlignment="Center"
                                                            OffsetRatio="{Binding BarOffsetRatio}"
                                                            WidthRatio="{Binding BarWidthRatio}"
@@ -279,6 +326,7 @@
                                                Text="{Binding MaxTempText}"
                                                FontSize="11.5"
                                                FontWeight="SemiBold"
+                                               Typography.NumeralAlignment="Tabular"
                                                Foreground="{StaticResource SkyTextPrimary}"
                                                HorizontalAlignment="Right"
                                                VerticalAlignment="Center"
@@ -291,10 +339,10 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- Frosted City Search Overlay (top-right 88px kept completely clear of window controls) -->
+        <!-- Frosted City Search Overlay -->
         <Border Visibility="{Binding IsSearchOpen, Converter={StaticResource BoolToVis}}"
-                Background="#D8101828"
-                Padding="16,12,16,14">
+                Background="#E8111622"
+                Padding="16,13,16,13">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -303,16 +351,16 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Row 0: Back Pill on Top-Left (zero collision with top-right Lock/Refresh/Close controls) -->
-                <Grid Grid.Row="0" Margin="0,0,88,10">
-                    <Button Style="{StaticResource SkyCityButtonStyle}"
+                <!-- Row 0: Back Trigger (left-aligned, clear of floating action capsule) -->
+                <Grid Grid.Row="0" Margin="0,0,86,10">
+                    <Button Style="{StaticResource SkyCityGhostButtonStyle}"
                             HorizontalAlignment="Left"
                             Command="{Binding ToggleSearchCommand}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Path Data="{StaticResource IconBack}"
-                                  Width="10" Height="10" Stretch="Uniform"
+                                  Width="9.5" Height="9.5" Stretch="Uniform"
                                   Stroke="{StaticResource SkyTextSecondary}"
-                                  StrokeThickness="1.8"
+                                  StrokeThickness="1.75"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   VerticalAlignment="Center"
                                   Margin="0,0,4,0" />
@@ -325,7 +373,7 @@
                     </Button>
                 </Grid>
 
-                <!-- Row 1: Full-Width Search Box + Search Button (safely below floating controls) -->
+                <!-- Row 1: Search Input + Search Button -->
                 <Grid Grid.Row="1" Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -333,14 +381,14 @@
                     </Grid.ColumnDefinitions>
 
                     <Border Grid.Column="0"
-                            Background="#20FFFFFF"
-                            BorderBrush="#36FFFFFF"
+                            Background="#18FFFFFF"
+                            BorderBrush="#2CFFFFFF"
                             BorderThickness="1"
-                            CornerRadius="7"
+                            CornerRadius="6"
                             ClipToBounds="True">
                         <Grid>
                             <TextBlock Text="{Binding SearchPlaceholder}"
-                                       FontSize="12"
+                                       FontSize="11.5"
                                        Foreground="{StaticResource SkyTextMuted}"
                                        VerticalAlignment="Center"
                                        Margin="10,0,8,0"
@@ -352,30 +400,30 @@
                                      Background="Transparent"
                                      BorderThickness="0"
                                      Padding="10,6"
-                                     FontSize="12"
+                                     FontSize="11.5"
                                      CaretBrush="#FFFFFF"
                                      KeyDown="CitySearchBox_KeyDown" />
                         </Grid>
                     </Border>
 
                     <Button Grid.Column="1"
-                            Style="{StaticResource SkyPillButtonStyle}"
+                            Style="{StaticResource SkyActionButtonStyle}"
                             Margin="6,0,0,0"
                             Content="{Binding SearchButtonLabel}"
                             Command="{Binding SearchCitiesCommand}" />
                 </Grid>
 
-                <!-- Row 2: Quick Auto-Locate Button -->
+                <!-- Row 2: Quick Auto-Locate -->
                 <Button Grid.Row="2"
-                        Style="{StaticResource SkyPillButtonStyle}"
+                        Style="{StaticResource SkyActionButtonStyle}"
                         HorizontalContentAlignment="Left"
                         Margin="0,0,0,8"
                         Command="{Binding DetectLocationCommand}">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="{StaticResource IconLocate}"
-                              Width="12" Height="12" Stretch="Uniform"
+                              Width="11.5" Height="11.5" Stretch="Uniform"
                               Stroke="#7DD3FC"
-                              StrokeThickness="1.7"
+                              StrokeThickness="1.65"
                               StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                               VerticalAlignment="Center"
                               Margin="0,0,7,0" />
@@ -403,14 +451,14 @@
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border x:Name="RowBd"
-                                                    Background="#18FFFFFF"
-                                                    CornerRadius="7"
+                                                    Background="#14FFFFFF"
+                                                    CornerRadius="6"
                                                     Padding="10,7">
                                                 <ContentPresenter />
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="RowBd" Property="Background" Value="#2CFFFFFF" />
+                                                    <Setter TargetName="RowBd" Property="Background" Value="#28FFFFFF" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -422,14 +470,14 @@
                                         </Grid.ColumnDefinitions>
                                         <Path Grid.Column="0"
                                               Data="{StaticResource IconPin}"
-                                              Width="11" Height="11" Stretch="Uniform"
+                                              Width="10.5" Height="10.5" Stretch="Uniform"
                                               Fill="#7DD3FC"
                                               VerticalAlignment="Center"
                                               Margin="0,0,7,0" />
                                         <TextBlock Grid.Column="1"
                                                    Text="{Binding DisplayName}"
-                                                   FontSize="12"
-                                                   Foreground="#FFFFFF"
+                                                   FontSize="11.5"
+                                                   Foreground="#F8FFFFFF"
                                                    TextTrimming="CharacterEllipsis" />
                                     </Grid>
                                 </Button>
@@ -440,7 +488,7 @@
             </Grid>
         </Border>
 
-        <!-- Non-intrusive Auto-Dismiss Floating Toast Pill (never squeezes layout) -->
+        <!-- Non-intrusive Auto-Dismiss Floating Toast -->
         <Button Visibility="{Binding StatusMessage, Converter={StaticResource NonEmptyToVis}}"
                 Command="{Binding DismissStatusCommand}"
                 VerticalAlignment="Bottom"
@@ -452,18 +500,18 @@
                 BorderThickness="0">
             <Button.Template>
                 <ControlTemplate TargetType="Button">
-                    <Border Background="#E00F172A"
-                            BorderBrush="#3CFFFFFF"
+                    <Border Background="#E2111622"
+                            BorderBrush="#30FFFFFF"
                             BorderThickness="1"
                             CornerRadius="12"
-                            Padding="12,5">
+                            Padding="11,4.5">
                         <ContentPresenter />
                     </Border>
                 </ControlTemplate>
             </Button.Template>
             <TextBlock Text="{Binding StatusMessage}"
                        FontSize="11"
-                       Foreground="#FFFFFF"
+                       Foreground="#F8FFFFFF"
                        TextTrimming="CharacterEllipsis"
                        MaxWidth="260" />
         </Button>

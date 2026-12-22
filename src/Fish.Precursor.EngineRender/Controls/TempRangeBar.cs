@@ -4,7 +4,7 @@ using System.Windows.Media;
 namespace Fish.Precursor.EngineRender.Controls;
 
 /// <summary>
-/// Renders a compact Apple/Win11-style daily temperature range bar inside a rounded track.
+/// Renders a refined temperature range bar inside a slim rounded track.
 /// </summary>
 public sealed class TempRangeBar : FrameworkElement
 {
@@ -24,7 +24,7 @@ public sealed class TempRangeBar : FrameworkElement
         nameof(TrackBrush),
         typeof(Brush),
         typeof(TempRangeBar),
-        new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromArgb(44, 0, 0, 0)), FrameworkPropertyMetadataOptions.AffectsRender));
 
     private static readonly LinearGradientBrush RangeGradient = CreateRangeGradient();
 
@@ -35,9 +35,9 @@ public sealed class TempRangeBar : FrameworkElement
             StartPoint = new Point(0, 0.5),
             EndPoint = new Point(1, 0.5)
         };
-        g.GradientStops.Add(new GradientStop(Color.FromRgb(56, 189, 248), 0.0));
-        g.GradientStops.Add(new GradientStop(Color.FromRgb(251, 191, 36), 0.65));
-        g.GradientStops.Add(new GradientStop(Color.FromRgb(249, 115, 22), 1.0));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(125, 211, 252), 0.0));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(253, 230, 138), 0.62));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(253, 164, 175), 1.0));
         g.Freeze();
         return g;
     }
@@ -69,7 +69,7 @@ public sealed class TempRangeBar : FrameworkElement
         if (w <= 4 || h <= 2)
             return;
 
-        var barH = Math.Min(4.5, h);
+        var barH = Math.Min(3.5, h);
         var y = (h - barH) * 0.5;
         var radius = barH * 0.5;
 
