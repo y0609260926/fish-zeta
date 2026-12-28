@@ -240,12 +240,12 @@
     <!-- Outer margin reserves room for the soft drop shadow -->
     <Grid Margin="26">
         <Border x:Name="SplashCard"
-                MinWidth="310"
-                CornerRadius="16"
+                MinWidth="300"
+                CornerRadius="8"
                 Background="{DynamicResource SurfaceElevatedBrush}"
                 BorderBrush="{DynamicResource OuterRimBorderBrush}"
                 BorderThickness="1"
-                Padding="26,22,28,20"
+                Padding="24,20,26,18"
                 Opacity="0"
                 RenderTransformOrigin="0.5,0.5">
             <Border.RenderTransform>
@@ -255,11 +255,11 @@
                 </TransformGroup>
             </Border.RenderTransform>
             <Border.Effect>
-                <DropShadowEffect BlurRadius="24"
+                <DropShadowEffect BlurRadius="22"
                                   ShadowDepth="6"
                                   Direction="270"
                                   Color="#000000"
-                                  Opacity="0.34"
+                                  Opacity="0.32"
                                   RenderingBias="Performance" />
             </Border.Effect>
 
@@ -270,41 +270,39 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Clean Geometric Brand Emblem (2x2 clockwise accent cycle) -->
+                    <!-- Clean Geometric Brand Emblem (2x2 clockwise accent cycle, restrained 6px radius, borderless) -->
                     <Border Grid.Column="0"
-                            Width="60"
-                            Height="60"
-                            CornerRadius="13"
+                            Width="56"
+                            Height="56"
+                            CornerRadius="6"
                             Background="{DynamicResource SurfaceCardBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1"
                             VerticalAlignment="Center"
-                            Margin="0,0,20,0"
+                            Margin="0,0,18,0"
                             RenderTransformOrigin="0.5,0.5">
                         <Border.RenderTransform>
                             <ScaleTransform x:Name="EmblemScale" ScaleX="0.84" ScaleY="0.84" />
                         </Border.RenderTransform>
-                        <UniformGrid Columns="2" Rows="2" Margin="12">
+                        <UniformGrid Columns="2" Rows="2" Margin="11">
                             <Grid Margin="2">
-                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2.5" />
-                                <Border x:Name="LogoAccent0" Background="{DynamicResource AccentBrush}" CornerRadius="2.5" Opacity="0" />
+                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
+                                <Border x:Name="LogoAccent0" Background="{DynamicResource AccentBrush}" CornerRadius="2" Opacity="0" />
                             </Grid>
                             <Grid Margin="2">
-                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2.5" />
-                                <Border x:Name="LogoAccent1" Background="{DynamicResource AccentBrush}" CornerRadius="2.5" Opacity="0" />
+                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
+                                <Border x:Name="LogoAccent1" Background="{DynamicResource AccentBrush}" CornerRadius="2" Opacity="0" />
                             </Grid>
                             <Grid Margin="2">
-                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2.5" />
-                                <Border x:Name="LogoAccent2" Background="{DynamicResource AccentBrush}" CornerRadius="2.5" Opacity="0" />
+                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
+                                <Border x:Name="LogoAccent2" Background="{DynamicResource AccentBrush}" CornerRadius="2" Opacity="0" />
                             </Grid>
                             <Grid Margin="2">
-                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2.5" />
-                                <Border x:Name="LogoAccent3" Background="{DynamicResource AccentBrush}" CornerRadius="2.5" Opacity="1" />
+                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
+                                <Border x:Name="LogoAccent3" Background="{DynamicResource AccentBrush}" CornerRadius="2" Opacity="1" />
                             </Grid>
                         </UniformGrid>
                     </Border>
 
-                    <!-- Brand Wordmark & Version Readout -->
+                    <!-- Brand Wordmark & Version Readout (crisp typography, no offset shadow layer) -->
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <Grid x:Name="WordmarkContainer"
                               HorizontalAlignment="Left"
@@ -313,56 +311,32 @@
                                 <TranslateTransform x:Name="WordmarkTranslate" X="-10" />
                             </Grid.RenderTransform>
 
-                            <!-- Subtle Offset Depth Layer -->
                             <TextBlock Text="{x:Static res:Strings.App_Name}"
                                        FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
-                                       FontSize="36"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource AccentBrush}"
-                                       Opacity="0.22"
-                                       TextOptions.TextFormattingMode="Ideal"
-                                       IsHitTestVisible="False">
-                                <TextBlock.RenderTransform>
-                                    <TranslateTransform X="2" Y="2" />
-                                </TextBlock.RenderTransform>
-                            </TextBlock>
-
-                            <!-- Crisp Foreground Wordmark -->
-                            <TextBlock Text="{x:Static res:Strings.App_Name}"
-                                       FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
-                                       FontSize="36"
+                                       FontSize="34"
                                        FontWeight="Bold"
                                        Foreground="{DynamicResource TextPrimaryBrush}"
-                                       TextOptions.TextFormattingMode="Ideal">
-                                <TextBlock.Effect>
-                                    <DropShadowEffect BlurRadius="8"
-                                                      ShadowDepth="2"
-                                                      Direction="270"
-                                                      Color="#000000"
-                                                      Opacity="0.24"
-                                                      RenderingBias="Performance" />
-                                </TextBlock.Effect>
-                            </TextBlock>
+                                       TextOptions.TextFormattingMode="Ideal" />
                         </Grid>
 
                         <StackPanel x:Name="VersionContainer"
                                     Orientation="Horizontal"
                                     VerticalAlignment="Center"
-                                    Margin="0,5,0,0"
+                                    Margin="0,4,0,0"
                                     Opacity="0">
                             <StackPanel.RenderTransform>
                                 <TranslateTransform x:Name="VersionTranslate" Y="6" />
                             </StackPanel.RenderTransform>
 
-                            <Border Width="4"
-                                    Height="16"
-                                    CornerRadius="2"
+                            <Border Width="3"
+                                    Height="14"
+                                    CornerRadius="1.5"
                                     Background="{DynamicResource AccentBrush}"
-                                    Margin="1,0,9,0"
+                                    Margin="1,0,8,0"
                                     VerticalAlignment="Center" />
                             <TextBlock x:Name="VersionTextBlock"
                                        FontFamily="Cascadia Mono, Bahnschrift, Consolas, Segoe UI"
-                                       FontSize="15"
+                                       FontSize="14"
                                        FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        TextOptions.TextFormattingMode="Ideal"
@@ -372,13 +346,13 @@
                 </Grid>
 
                 <!-- Subtle Bottom Accent Reveal Bar -->
-                <Border Height="2.5"
-                        CornerRadius="1.25"
+                <Border Height="2"
+                        CornerRadius="1"
                         Background="{DynamicResource DividerStrokeBrush}"
                         Margin="0,18,0,0"
                         ClipToBounds="True">
                     <Border Background="{DynamicResource AccentBrush}"
-                            CornerRadius="1.25"
+                            CornerRadius="1"
                             RenderTransformOrigin="0,0.5">
                         <Border.RenderTransform>
                             <ScaleTransform x:Name="AccentRevealScale" ScaleX="0" />

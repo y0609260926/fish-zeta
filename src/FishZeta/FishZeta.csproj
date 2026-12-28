@@ -17,8 +17,8 @@
     <RootNamespace>FishZeta</RootNamespace>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <UICulture>zh-Hans</UICulture>
-    <Version>1.4.1</Version>
-    <AppBuildVersion>26A190</AppBuildVersion>
+    <Version>2.0.0</Version>
+    <AppBuildVersion>26A201</AppBuildVersion>
     <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -61,6 +61,11 @@
              CopyToPublishDirectory="PreserveNewest"
              ExcludeFromSingleFile="true" />
   </ItemGroup>
+
+  <Target Name="WarnIfConcertanteDllMissing" BeforeTargets="Build">
+    <Warning Condition="!Exists('..\FishZeta.Concertante\bin\$(Configuration)\x64\FishZeta.Concertante.dll')"
+             Text="FishZeta.Concertante.dll ($(Configuration) x64) is missing. Run '.\scripts\Build-Concertante.ps1 -Configuration $(Configuration)' before running or publishing FishZeta." />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.HighPerformance" Version="8.4.2" />

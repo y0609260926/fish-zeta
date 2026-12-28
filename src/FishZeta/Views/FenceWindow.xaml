@@ -94,10 +94,11 @@
         <Style x:Key="TabChipButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{Binding Data.TextBrush, Source={StaticResource VmProxy}}" />
+            <Setter Property="Opacity" Value="0.76" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Margin" Value="0,0,4,0" />
-            <Setter Property="Padding" Value="8,2.5" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Padding" Value="8,3,8,4" />
+            <Setter Property="FontSize" Value="11.5" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -110,6 +111,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="1.0" />
                                 <Setter TargetName="Bd" Property="Background" Value="{Binding Data.HeaderButtonHoverBrush, Source={StaticResource VmProxy}}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
@@ -226,7 +228,7 @@
             <Border HorizontalAlignment="Stretch"
                     Margin="2,1"
                     Padding="6,5,8,5"
-                    CornerRadius="6"
+                    CornerRadius="4"
                     AllowDrop="True"
                     Style="{StaticResource FenceItemBorderStyle}"
                     ToolTip="{Binding ToolTipText}"
@@ -243,9 +245,9 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <Border Grid.Column="0"
-                            Width="3"
+                            Width="2.5"
                             Height="14"
-                            CornerRadius="1.5"
+                            CornerRadius="1.25"
                             Margin="0,0,6,0"
                             VerticalAlignment="Center"
                             Background="{DynamicResource AccentBrush}">
@@ -291,25 +293,15 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Header Bar -->
+            <!-- Header Bar (tonal surface contrast separates header from body without a hard divider line) -->
             <Border x:Name="HeaderBar"
                     Grid.Row="0"
                     Background="{Binding HeaderBrush}"
-                    BorderBrush="{Binding HeaderDividerBrush}"
+                    BorderThickness="0"
                     MouseLeftButtonDown="HeaderBar_MouseLeftButtonDown"
                     MouseRightButtonUp="HeaderBar_MouseRightButtonUp">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Setter Property="BorderThickness" Value="0,0,0,1" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsBodyVisible}" Value="False">
-                                <Setter Property="BorderThickness" Value="0" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
 
-                    <Grid Margin="10,0,5,0">
+                    <Grid Margin="11,0,6,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -321,18 +313,18 @@
                             <TextBlock Margin="0,0,6,0"
                                        FontFamily="{StaticResource FluentIconFont}"
                                        Text="&#xE8B7;"
-                                       FontSize="12"
+                                       FontSize="11.5"
                                        Foreground="{Binding TextBrush}"
-                                       Opacity="0.72"
+                                       Opacity="0.65"
                                        VerticalAlignment="Center"
                                        ToolTip="{x:Static res:Strings.Fence_PortalBadge}"
                                        Visibility="{Binding IsPortal, Converter={StaticResource BoolToVis}}" />
                             <TextBlock Margin="0,0,6,0"
                                        FontFamily="{StaticResource FluentIconFont}"
                                        Text="&#xE71C;"
-                                       FontSize="12"
+                                       FontSize="11.5"
                                        Foreground="{Binding TextBrush}"
-                                       Opacity="0.72"
+                                       Opacity="0.65"
                                        VerticalAlignment="Center"
                                        ToolTip="{x:Static res:Strings.Fence_SmartBadge}"
                                        Visibility="{Binding IsSmartQuery, Converter={StaticResource BoolToVis}}" />
@@ -343,7 +335,7 @@
                             <TextBlock Text="{Binding Title}"
                                        Foreground="{Binding TextBrush}"
                                        FontFamily="{x:Static SystemFonts.CaptionFontFamily}"
-                                       FontSize="13"
+                                       FontSize="12.5"
                                        FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis"
                                        VerticalAlignment="Center">
@@ -473,12 +465,12 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                <!-- Tab Strip (shown when merged into multi-tab fence) -->
+                <!-- Tab Strip (borderless active indicator with bottom accent rail) -->
                 <Border Grid.Row="0"
                         Background="{Binding SubBarBackgroundBrush}"
                         BorderBrush="{Binding HeaderDividerBrush}"
                         BorderThickness="0,0,0,1"
-                        Padding="6,3"
+                        Padding="6,3,6,2"
                         Visibility="{Binding HasTabs, Converter={StaticResource BoolToVis}}">
                     <Grid x:Name="TabStripHost" SizeChanged="TabStripHost_SizeChanged">
                         <Border x:Name="ActiveTabIndicator"
@@ -486,13 +478,17 @@
                                 VerticalAlignment="Top"
                                 CornerRadius="4"
                                 Background="{DynamicResource AccentSubtleFillBrush}"
-                                BorderBrush="{DynamicResource AccentSubtleBorderBrush}"
-                                BorderThickness="1"
+                                BorderThickness="0"
                                 Visibility="Collapsed"
                                 IsHitTestVisible="False">
                             <Border.RenderTransform>
                                 <TranslateTransform x:Name="ActiveTabIndicatorTransform" />
                             </Border.RenderTransform>
+                            <Border Height="2"
+                                    Margin="6,0,6,0"
+                                    CornerRadius="1"
+                                    VerticalAlignment="Bottom"
+                                    Background="{DynamicResource AccentBrush}" />
                         </Border>
                         <ItemsControl x:Name="TabStripItems" ItemsSource="{Binding Tabs}">
                             <ItemsControl.ItemsPanel>
@@ -568,10 +564,9 @@
                                 Visibility="{Binding HasPortalExtensionFilter, Converter={StaticResource BoolToVis}}"
                                 Margin="6,0,0,0"
                                 Padding="6,1,2,1"
-                                CornerRadius="4"
+                                CornerRadius="3"
                                 Background="{DynamicResource AccentSubtleFillBrush}"
-                                BorderBrush="{DynamicResource AccentSubtleBorderBrush}"
-                                BorderThickness="1"
+                                BorderThickness="0"
                                 VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding PortalExtensionFilter}"
@@ -626,47 +621,53 @@
                               VerticalAlignment="Center"
                               Margin="2,0,6,0" />
                         <Border Grid.Column="1"
-                                CornerRadius="5"
+                                CornerRadius="4"
                                 Background="{Binding InlineInputBackgroundBrush}"
-                                BorderThickness="1"
-                                Padding="6,2">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="BorderBrush" Value="{Binding InlineInputBorderBrush}" />
-                                    <Style.Triggers>
-                                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                        </Trigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
+                                BorderThickness="0"
+                                ClipToBounds="True">
                             <Grid>
-                                <TextBox x:Name="FilterBox"
-                                         Style="{StaticResource FluentBorderlessTextBoxStyle}"
-                                         AutomationProperties.Name="{x:Static res:Strings.Fence_FilterPlaceholder}"
-                                         Foreground="{Binding TextBrush}"
-                                         CaretBrush="{Binding TextBrush}"
-                                         FontSize="12"
-                                         MinHeight="20"
-                                         TextChanged="FilterBox_TextChanged"
-                                         KeyDown="FilterBox_KeyDown" />
-                                <TextBlock Text="{x:Static res:Strings.Fence_FilterPlaceholder}"
-                                           Foreground="{Binding TextBrush}"
-                                           Opacity="0.42"
-                                           FontSize="12"
-                                           VerticalAlignment="Center"
-                                           IsHitTestVisible="False">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed" />
+                                <Grid Margin="7,2">
+                                    <TextBox x:Name="FilterBox"
+                                             Style="{StaticResource FluentBorderlessTextBoxStyle}"
+                                             AutomationProperties.Name="{x:Static res:Strings.Fence_FilterPlaceholder}"
+                                             Foreground="{Binding TextBrush}"
+                                             CaretBrush="{Binding TextBrush}"
+                                             FontSize="12"
+                                             MinHeight="20"
+                                             TextChanged="FilterBox_TextChanged"
+                                             KeyDown="FilterBox_KeyDown" />
+                                    <TextBlock Text="{x:Static res:Strings.Fence_FilterPlaceholder}"
+                                               Foreground="{Binding TextBrush}"
+                                               Opacity="0.45"
+                                               FontSize="12"
+                                               VerticalAlignment="Center"
+                                               IsHitTestVisible="False">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Text, ElementName=FilterBox}" Value="">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                                <Border Height="1.5"
+                                        VerticalAlignment="Bottom"
+                                        IsHitTestVisible="False">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="Transparent" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Text, ElementName=FilterBox}" Value="">
-                                                    <Setter Property="Visibility" Value="Visible" />
+                                                <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                    </Border.Style>
+                                </Border>
                             </Grid>
                         </Border>
                         <Button Grid.Column="2"
@@ -694,16 +695,13 @@
                       LostMouseCapture="Body_LostMouseCapture"
                       MouseRightButtonUp="Body_MouseRightButtonUp">
 
-                    <!-- Empty / Loading Hint -->
-                    <TextBlock Text="{Binding EmptyHint}"
-                               Foreground="{Binding TextBrush}"
-                               Opacity="0.48"
-                               FontSize="12"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               IsHitTestVisible="False">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
+                    <!-- Visual Empty / Loading Cue -->
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Margin="14,8"
+                                IsHitTestVisible="False">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsEmptyView}" Value="True">
@@ -711,8 +709,22 @@
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                        </StackPanel.Style>
+                        <TextBlock Text="{Binding EmptyStateGlyph}"
+                                   FontFamily="{StaticResource FluentIconFont}"
+                                   FontSize="18"
+                                   Foreground="{Binding TextBrush}"
+                                   Opacity="0.34"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,0,0,6" />
+                        <TextBlock Text="{Binding EmptyHint}"
+                                   Foreground="{Binding TextBrush}"
+                                   Opacity="0.52"
+                                   FontSize="11.5"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
 
                     <ItemsControl x:Name="ItemsList"
                                   ItemsSource="{Binding ItemsView}"

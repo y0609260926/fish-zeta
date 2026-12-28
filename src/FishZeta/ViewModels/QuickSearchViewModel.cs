@@ -11,6 +11,7 @@ public sealed record QuickSearchEntry(string FenceTitle, FenceItemViewModel Item
 {
     public string DisplayName => Item.DisplayName;
     public string FullPath => Item.FullPath;
+    public bool IsBroken => Item.IsKnownBroken || !Item.Exists;
     internal string[] DisplayNameInitials { get; } = PinyinSearchHelper.GetInitialVariants(Item.DisplayName);
     internal string[] FenceTitleInitials { get; } = PinyinSearchHelper.GetInitialVariants(FenceTitle);
 }

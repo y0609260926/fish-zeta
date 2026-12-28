@@ -105,60 +105,46 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Brand Header (echoing AboutWindow editorial header + animated 2x2 Brand Emblem) -->
-            <Grid Grid.Row="1" Margin="24,2,24,14">
+            <!-- Brand Header (clean typography, no offset drop-shadow, restrained 6px emblem) -->
+            <Grid Grid.Row="1" Margin="24,4,24,20">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                    <!-- Bold Geometric Display Wordmark -->
-                    <Grid HorizontalAlignment="Left">
-                        <!-- Subtle Offset Depth Layer -->
-                        <TextBlock Text="FishZeta"
-                                   FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
-                                   FontSize="36"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource AccentBrush}"
-                                   Opacity="0.22"
-                                   TextOptions.TextFormattingMode="Ideal"
-                                   IsHitTestVisible="False">
-                            <TextBlock.RenderTransform>
-                                <TranslateTransform X="2" Y="2" />
-                            </TextBlock.RenderTransform>
-                        </TextBlock>
-                        <!-- Crisp Foreground Wordmark -->
-                        <TextBlock Text="FishZeta"
-                                   FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
-                                   FontSize="36"
-                                   FontWeight="Bold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   TextOptions.TextFormattingMode="Ideal">
-                            <TextBlock.Effect>
-                                <DropShadowEffect BlurRadius="8"
-                                                  ShadowDepth="2"
-                                                  Direction="270"
-                                                  Color="#000000"
-                                                  Opacity="0.24" />
-                            </TextBlock.Effect>
-                        </TextBlock>
-                    </Grid>
+                    <TextBlock Text="FishZeta"
+                               FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
+                               FontSize="34"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               TextOptions.TextFormattingMode="Ideal" />
 
                     <TextBlock x:Name="SubtitleText"
-                               Margin="1,2,0,0"
-                               FontSize="12.5"
-                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                               Margin="1,3,0,0"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <Trigger Property="Text" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
 
-                    <!-- Inline Online Version Readout Pill (with loading pulse & retry) -->
+                    <!-- Inline Online Version Readout -->
                     <StackPanel x:Name="ReleaseBadgeBorder"
-                                Margin="0,7,0,0"
+                                Margin="0,8,0,0"
                                 Visibility="Collapsed">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Border x:Name="VersionAccentBar"
-                                    Width="3.5"
-                                    Height="15"
-                                    CornerRadius="1.75"
+                                    Width="3"
+                                    Height="14"
+                                    CornerRadius="1.5"
                                     Background="{DynamicResource AccentBrush}"
                                     Margin="1,0,8,0"
                                     VerticalAlignment="Center" />
@@ -188,15 +174,13 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- Clean Geometric Brand Emblem (exact AboutWindow clockwise accent cycle) -->
+                <!-- Clean Geometric Brand Emblem (restrained 6px radius, borderless surface) -->
                 <Border x:Name="BrandEmblemHost"
                         Grid.Column="1"
-                        Width="56"
-                        Height="56"
-                        CornerRadius="12"
-                        Background="{DynamicResource SurfaceCardBrush}"
-                        BorderBrush="{DynamicResource CardBorderBrush}"
-                        BorderThickness="1"
+                        Width="54"
+                        Height="54"
+                        CornerRadius="6"
+                        Background="{DynamicResource SurfaceSectionBrush}"
                         VerticalAlignment="Center"
                         Margin="16,0,0,0">
                     <Border.Resources>
@@ -293,11 +277,9 @@
             <!-- Dev Simulation / Sandbox Control Bar (hidden in normal Release) -->
             <Border x:Name="DevTestBar"
                     Grid.Row="2"
-                    Margin="24,0,24,12"
+                    Margin="24,0,24,14"
                     Background="{DynamicResource StatusWarningBgBrush}"
-                    BorderBrush="{DynamicResource CardBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="6"
                     Padding="12,9"
                     Visibility="Collapsed">
                 <StackPanel>
@@ -377,26 +359,24 @@
             <!-- Main Content Area -->
             <Grid Grid.Row="3" Margin="24,0,24,16">
 
-                <!-- 0. Startup Online Version Fetching Animation Panel -->
+                <!-- 0. Startup Online Version Fetching Panel (restrained radii, borderless surface) -->
                 <Border x:Name="StartupLoadingPanel"
-                        Background="{DynamicResource SurfaceCardBrush}"
-                        BorderBrush="{DynamicResource CardBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="10"
+                        Background="{DynamicResource SurfaceSectionBrush}"
+                        CornerRadius="6"
                         Padding="28,36"
                         Visibility="Collapsed">
                     <Border.RenderTransform>
                         <TranslateTransform Y="0" />
                     </Border.RenderTransform>
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <!-- Animated Pulsing Halo + 2x2 Emblem (1.2s fast clockwise cycle) -->
-                        <Grid Width="92" Height="92" HorizontalAlignment="Center" Margin="0,0,0,18">
+                        <!-- Animated Pulsing Halo + 2x2 Emblem (restrained 8px/6px radii) -->
+                        <Grid Width="88" Height="88" HorizontalAlignment="Center" Margin="0,0,0,18">
                             <Border x:Name="StartupHaloRing"
-                                    Width="72"
-                                    Height="72"
-                                    CornerRadius="18"
+                                    Width="70"
+                                    Height="70"
+                                    CornerRadius="8"
                                     BorderBrush="{DynamicResource AccentBrush}"
-                                    BorderThickness="2"
+                                    BorderThickness="1.5"
                                     Opacity="0"
                                     RenderTransformOrigin="0.5,0.5">
                                 <Border.RenderTransform>
@@ -405,12 +385,10 @@
                             </Border>
 
                             <Border x:Name="StartupEmblemHost"
-                                    Width="64"
-                                    Height="64"
-                                    CornerRadius="14"
+                                    Width="60"
+                                    Height="60"
+                                    CornerRadius="6"
                                     Background="{DynamicResource SurfaceWindowBrush}"
-                                    BorderBrush="{DynamicResource CardBorderBrush}"
-                                    BorderThickness="1"
                                     HorizontalAlignment="Center"
                                     VerticalAlignment="Center">
                                 <Border.Resources>
@@ -505,7 +483,7 @@
                         </Grid>
 
                         <TextBlock x:Name="StartupFetchingTitleText"
-                                   FontSize="15.5"
+                                   FontSize="15"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    HorizontalAlignment="Center"
@@ -514,54 +492,65 @@
                                    FontSize="12"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    HorizontalAlignment="Center"
-                                   Margin="0,0,0,18" />
+                                   Margin="0,0,0,14">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
 
                         <ProgressBar x:Name="StartupLoadingProgressBar"
                                      Style="{StaticResource FluentProgressBarStyle}"
-                                     Width="280"
+                                     Width="260"
                                      Minimum="0"
                                      Maximum="100"
                                      Value="0"
                                      IsIndeterminate="True"
+                                     Margin="0,6,0,0"
                                      HorizontalAlignment="Center" />
                     </StackPanel>
                 </Border>
 
-                <!-- 1. Install Setup Panel -->
+                <!-- 1. Install Setup Panel (Flat borderless sections, weighted hierarchy, intentional 20px section breaks) -->
                 <StackPanel x:Name="InstallSetupPanel" Visibility="Collapsed">
                     <StackPanel.RenderTransform>
                         <TranslateTransform Y="0" />
                     </StackPanel.RenderTransform>
-                    <!-- Environment Detection Card -->
-                    <Border Background="{DynamicResource SurfaceCardBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
+
+                    <!-- Primary Block: Environment Readiness Surface -->
+                    <Border Background="{DynamicResource SurfaceSectionBrush}"
+                            CornerRadius="6"
                             Padding="14,12"
-                            Margin="0,0,0,14">
+                            Margin="0,0,0,20">
                         <StackPanel>
                             <TextBlock x:Name="EnvSectionHeader"
                                        FontSize="12"
                                        FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                        Margin="0,0,0,8" />
                             <ItemsControl x:Name="EnvironmentChecksList">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="0,4">
+                                        <Grid Margin="0,4.5">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="22" />
-                                                <ColumnDefinition Width="128" />
+                                                <ColumnDefinition Width="124" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <Border Grid.Column="0"
                                                     Width="18"
                                                     Height="18"
-                                                    CornerRadius="9"
+                                                    CornerRadius="4"
                                                     Background="{Binding BadgeBackground}"
                                                     VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding Glyph}"
-                                                           FontFamily="Segoe MDL2 Assets"
+                                                           FontFamily="{StaticResource FluentIconFont}"
                                                            FontSize="9.5"
                                                            FontWeight="Bold"
                                                            Foreground="{Binding BadgeForeground}"
@@ -569,7 +558,7 @@
                                                            VerticalAlignment="Center" />
                                             </Border>
                                             <TextBlock Grid.Column="1"
-                                                       Margin="6,0,8,0"
+                                                       Margin="8,0,8,0"
                                                        Text="{Binding Title}"
                                                        FontWeight="SemiBold"
                                                        Foreground="{DynamicResource TextPrimaryBrush}"
@@ -586,90 +575,73 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Install Location Card -->
-                    <Border Background="{DynamicResource SurfaceCardBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="14,12"
-                            Margin="0,0,0,14">
-                        <StackPanel>
-                            <TextBlock x:Name="PathSectionHeader"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       Margin="0,0,0,8" />
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="8" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="InstallPathTextBox"
-                                         Grid.Column="0"
-                                         Style="{StaticResource FluentTextBoxStyle}"
-                                         TextChanged="InstallPathTextBox_TextChanged" />
-                                <Button x:Name="BrowseButton"
-                                        Grid.Column="2"
-                                        Style="{StaticResource FluentSecondaryButtonStyle}"
-                                        Click="BrowseButton_Click" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
+                    <!-- Secondary Block: Install Location (open layout, no extra card frame) -->
+                    <StackPanel Margin="0,0,0,18">
+                        <TextBlock x:Name="PathSectionHeader"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   Margin="0,0,0,6" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="InstallPathTextBox"
+                                     Grid.Column="0"
+                                     Style="{StaticResource FluentTextBoxStyle}"
+                                     TextChanged="InstallPathTextBox_TextChanged" />
+                            <Button x:Name="BrowseButton"
+                                    Grid.Column="2"
+                                    Style="{StaticResource FluentSecondaryButtonStyle}"
+                                    Click="BrowseButton_Click" />
+                        </Grid>
+                    </StackPanel>
 
-                    <!-- Setup Options -->
-                    <Border Background="{DynamicResource SurfaceCardBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="14,12">
-                        <StackPanel>
-                            <TextBlock x:Name="OptionsSectionHeader"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       Margin="0,0,0,8" />
-                            <WrapPanel Orientation="Horizontal">
-                                <CheckBox x:Name="DesktopShortcutCheckBox"
-                                          Style="{StaticResource FluentCheckBoxStyle}"
-                                          IsChecked="True"
-                                          Margin="0,0,22,8" />
-                                <CheckBox x:Name="StartMenuShortcutCheckBox"
-                                          Style="{StaticResource FluentCheckBoxStyle}"
-                                          IsChecked="True"
-                                          Margin="0,0,22,8" />
-                                <CheckBox x:Name="AutoStartCheckBox"
-                                          Style="{StaticResource FluentCheckBoxStyle}"
-                                          IsChecked="False"
-                                          Margin="0,0,0,2" />
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
+                    <!-- Tertiary Block: Compact Setup Options -->
+                    <StackPanel>
+                        <TextBlock x:Name="OptionsSectionHeader"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   Margin="0,0,0,8" />
+                        <WrapPanel Orientation="Horizontal">
+                            <CheckBox x:Name="DesktopShortcutCheckBox"
+                                      Style="{StaticResource FluentCheckBoxStyle}"
+                                      IsChecked="True"
+                                      Margin="0,0,22,8" />
+                            <CheckBox x:Name="StartMenuShortcutCheckBox"
+                                      Style="{StaticResource FluentCheckBoxStyle}"
+                                      IsChecked="True"
+                                      Margin="0,0,22,8" />
+                            <CheckBox x:Name="AutoStartCheckBox"
+                                      Style="{StaticResource FluentCheckBoxStyle}"
+                                      IsChecked="False"
+                                      Margin="0,0,0,2" />
+                        </WrapPanel>
+                    </StackPanel>
                 </StackPanel>
 
-                <!-- 2. Uninstall Confirm Panel -->
+                <!-- 2. Uninstall Confirm Panel (flat surface + borderless path well) -->
                 <StackPanel x:Name="UninstallConfirmPanel" Visibility="Collapsed">
                     <StackPanel.RenderTransform>
                         <TranslateTransform Y="0" />
                     </StackPanel.RenderTransform>
-                    <Border Background="{DynamicResource SurfaceCardBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
+                    <Border Background="{DynamicResource SurfaceSectionBrush}"
+                            CornerRadius="6"
                             Padding="16,14">
                         <StackPanel>
                             <TextBlock x:Name="UninstallHintText"
                                        TextWrapping="Wrap"
                                        Foreground="{DynamicResource TextPrimaryBrush}"
                                        Margin="0,0,0,12" />
-                            <Border Background="{DynamicResource SurfaceCardSecondaryBrush}"
-                                    BorderBrush="{DynamicResource CardBorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="6"
+                            <Border Background="{DynamicResource SurfaceWellBrush}"
+                                    CornerRadius="4"
                                     Padding="10,8"
                                     Margin="0,0,0,14">
                                 <TextBlock x:Name="UninstallTargetPathText"
-                                           FontFamily="Consolas, Segoe UI"
+                                           FontFamily="Cascadia Mono, Consolas, Segoe UI"
                                            FontSize="12"
                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                            TextWrapping="Wrap" />
@@ -686,12 +658,10 @@
                     <StackPanel.RenderTransform>
                         <TranslateTransform Y="0" />
                     </StackPanel.RenderTransform>
-                    <Border Background="{DynamicResource SurfaceCardBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
+                    <Border Background="{DynamicResource SurfaceSectionBrush}"
+                            CornerRadius="6"
                             Padding="16,14"
-                            Margin="0,0,0,14">
+                            Margin="0,0,0,16">
                         <StackPanel>
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
@@ -706,6 +676,8 @@
                                 <TextBlock x:Name="ProgressPercentText"
                                            Grid.Column="1"
                                            Margin="12,0,0,0"
+                                           FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                           Typography.NumeralAlignment="Tabular"
                                            FontWeight="SemiBold"
                                            Foreground="{DynamicResource AccentBrush}" />
                             </Grid>
@@ -722,12 +694,10 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- Step Checklist -->
+                    <!-- Step Checklist (borderless surface) -->
                     <Border x:Name="StepChecklistCard"
-                            Background="{DynamicResource SurfaceCardBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
+                            Background="{DynamicResource SurfaceSectionBrush}"
+                            CornerRadius="6"
                             Padding="14,10">
                         <ItemsControl x:Name="StepListControl">
                             <ItemsControl.ItemTemplate>
@@ -739,7 +709,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Grid.Column="0"
                                                    Text="{Binding Glyph}"
-                                                   FontFamily="Segoe MDL2 Assets"
+                                                   FontFamily="{StaticResource FluentIconFont}"
                                                    FontSize="12"
                                                    Foreground="{Binding GlyphBrush}"
                                                    VerticalAlignment="Center"
@@ -757,32 +727,30 @@
                     </Border>
                 </StackPanel>
 
-                <!-- 4. Result Panel -->
+                <!-- 4. Result Panel (restrained 6px squircle badge, borderless surface) -->
                 <StackPanel x:Name="ResultPanel" Visibility="Collapsed">
                     <StackPanel.RenderTransform>
                         <TranslateTransform Y="0" />
                     </StackPanel.RenderTransform>
-                    <Border Background="{DynamicResource SurfaceCardBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="20,22">
+                    <Border Background="{DynamicResource SurfaceSectionBrush}"
+                            CornerRadius="6"
+                            Padding="20,20">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
                                 <Border x:Name="ResultIconBadge"
-                                        Width="36"
-                                        Height="36"
-                                        CornerRadius="18"
-                                        Margin="0,0,14,0">
+                                        Width="32"
+                                        Height="32"
+                                        CornerRadius="6"
+                                        Margin="0,0,12,0">
                                     <TextBlock x:Name="ResultIconGlyph"
-                                               FontFamily="Segoe MDL2 Assets"
-                                               FontSize="16"
+                                               FontFamily="{StaticResource FluentIconFont}"
+                                               FontSize="15"
                                                FontWeight="Bold"
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center" />
                                 </Border>
                                 <TextBlock x:Name="ResultTitleText"
-                                           FontSize="18"
+                                           FontSize="17"
                                            FontWeight="SemiBold"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -796,7 +764,7 @@
 
                             <Border x:Name="RebootNoticeBanner"
                                     Background="{DynamicResource StatusWarningBgBrush}"
-                                    CornerRadius="6"
+                                    CornerRadius="4"
                                     Padding="12,8"
                                     Margin="0,4,0,10"
                                     Visibility="Collapsed">

@@ -12,7 +12,7 @@ namespace FishZeta.Bootstrapper.Services
 
         public static string WindowTitle => T("FishZeta Bootstrapper", "FishZeta Online Installer");
         public static string UninstallWindowTitle => T("卸载 FishZeta", "Uninstall FishZeta");
-        public static string SubtitleInstall => T("在线初始化与安装向导", "Desktop Fence Organizer · Online Setup & Bootstrapper");
+        public static string SubtitleInstall => string.Empty;
         public static string SubtitleUninstall => T("从您的计算机移除 FishZeta", "Remove FishZeta from your computer");
 
         public static string SectionEnvironment => T("运行环境", "Environment Check");
@@ -37,7 +37,7 @@ namespace FishZeta.Bootstrapper.Services
 
         public static string ManifestLoading => T("正在连接...", "Fetching latest release info...");
         public static string StartupFetchingTitle => T("正在连接...", "Fetching latest online version...");
-        public static string StartupFetchingSubtitle => T("正在连接服务器", "Connecting to release server and checking runtime environment");
+        public static string StartupFetchingSubtitle => string.Empty;
         public static string StartupSelfUpdatingTitleFmt => T("正在更新启动器至 v{0}...", "Updating launcher to v{0}...");
         public static string StartupSelfUpdatingSubtitle => T("正在下载新版启动器...", "Downloading latest launcher executable...");
         public static string StartupSelfUpdateVerifying => T("正在校验启动器完整性 (SHA-256)...", "Verifying launcher checksum (SHA-256)...");

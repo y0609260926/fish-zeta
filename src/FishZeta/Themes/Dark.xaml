@@ -9,9 +9,13 @@
     <SolidColorBrush x:Key="FlyoutFooterBrush" Color="#2C000000" po:Freeze="True" />
     <SolidColorBrush x:Key="SurfaceElevatedBrush" Color="#FA2B2B2B" po:Freeze="True" />
 
-    <!-- Stepped Surface Hierarchy: Window < Card < Control -->
+    <!-- Stepped Surface Hierarchy: Window < Section/Card < Control -->
     <SolidColorBrush x:Key="SurfaceCardBrush" Color="#14FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="SurfaceCardSecondaryBrush" Color="#0CFFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="SurfaceSectionBrush" Color="#0EFFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="SurfaceWellBrush" Color="#26000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="VisualChoiceHoverBrush" Color="#18FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="VisualChoiceSelectedBrush" Color="#2460CDFF" po:Freeze="True" />
     <SolidColorBrush x:Key="CardBorderBrush" Color="#20FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="CardTopHighlightBrush" Color="#18FFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="SolidCircleNeutralFillBrush" Color="#3A3A3A" po:Freeze="True" />

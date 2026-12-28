@@ -570,8 +570,81 @@ public sealed class ConfigAndViewModelTests
         Assert.Equal(vm.EnvironmentSummary, copied);
         Assert.Contains("FishZeta v1.2.3", copied);
         Assert.True(vm.IsInfoCopied);
+        Assert.Equal($"{vm.RuntimeBadgeText} · {vm.NativeRuntimeBadgeText} · {vm.ArchitectureBadgeText}", vm.EnvironmentInlineText);
         vm.Dispose();
         await copyTask;
+    }
+
+    [Fact]
+    public void FenceSettingsDialogViewModel_VisualChoiceBindingsSyncUnderlyingState()
+    {
+        var fenceVm = new FenceViewModel(new FenceModel { Title = "Work", Kind = FenceKind.SmartQuery }, isLocked: false);
+        var vm = new FenceSettingsDialogViewModel(fenceVm);
+
+        vm.IsCornerSquare = true;
+        Assert.Equal(FenceCornerStyle.DoNotRound, vm.CornerStyle);
+        Assert.False(vm.IsCornerRound);
+        Assert.False(vm.IsCornerSmall);
+
+        vm.IsCornerSmall = true;
+        Assert.Equal(FenceCornerStyle.RoundSmall, vm.CornerStyle);
+        Assert.True(vm.IsCornerSmall);
+
+        vm.IsDockRight = true;
+        Assert.Equal(2, vm.EdgeDockSideIndex);
+        Assert.False(vm.IsDockNone);
+        Assert.True(vm.IsDockRight);
+
+        vm.IsDockTop = true;
+        Assert.Equal(3, vm.EdgeDockSideIndex);
+
+        vm.IsSmartByExt = true;
+        Assert.Equal(2, vm.SmartQueryKindIndex);
+        Assert.True(vm.IsSmartByExt);
+
+        vm.InactiveOpacity = 0.6;
+        Assert.Equal("60%", vm.InactiveOpacityText);
+    }
+
+    [Fact]
+    public void RulesWindowViewModel_VisualThemeLanguageAndSnapSlidersSyncBidirectionally()
+    {
+        var cfg = new AppConfig { GridSnapSize = 12, EdgeSnapDistance = 14 };
+        var vm = new RulesWindowViewModel(cfg, _ => { });
+
+        vm.IsThemeDark = true;
+        Assert.Equal((int)ThemePreference.Dark, vm.ThemePreferenceIndex);
+        Assert.False(vm.IsThemeSystem);
+
+        vm.IsLanguageEn = true;
+        Assert.Equal(2, vm.LanguageIndex);
+        Assert.False(vm.IsLanguageZh);
+
+        vm.GridSnapValue = 24;
+        Assert.Equal("24", vm.GridSnapText);
+        Assert.Equal("24 px", vm.GridSnapDisplayText);
+
+        vm.EdgeSnapValue = 0;
+        Assert.Equal("0", vm.EdgeSnapText);
+        Assert.Equal("0 px", vm.EdgeSnapDisplayText);
+
+        Assert.True(vm.ApplyToConfig());
+        Assert.Equal(ThemePreference.Dark, cfg.ThemePreference);
+        Assert.Equal("en-US", cfg.Language);
+        Assert.Equal(24, cfg.GridSnapSize);
+        Assert.Equal(0, cfg.EdgeSnapDistance);
+    }
+
+    [Fact]
+    public void FenceViewModel_EmptyStateGlyphAndQuickSearchBrokenFlagTrackState()
+    {
+        var fenceVm = new FenceViewModel(new FenceModel { Title = "Drop" }, isLocked: false);
+        Assert.Equal("\uE896", fenceVm.EmptyStateGlyph);
+
+        var missingItem = new FenceItemViewModel(new FenceItemModel { Path = @"C:\DefinitelyMissing_FishZeta_Test\ghost.lnk" });
+        Assert.False(missingItem.Exists);
+        var entry = new QuickSearchEntry("Drop", missingItem, fenceVm.Id);
+        Assert.True(entry.IsBroken);
     }
 
     private sealed class FakeShellIconService(IconCacheStats stats) : IShellIconService

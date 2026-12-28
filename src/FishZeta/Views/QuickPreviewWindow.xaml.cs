@@ -62,11 +62,6 @@ public partial class QuickPreviewWindow : Window
         if (string.IsNullOrWhiteSpace(FileNameText.Text))
             FileNameText.Text = fullPath;
 
-        var ext = Path.GetExtension(fullPath);
-        KindBadgeText.Text = Directory.Exists(fullPath)
-            ? "DIR"
-            : (string.IsNullOrEmpty(ext) ? "FILE" : ext.TrimStart('.').ToUpperInvariant());
-
         MetadataText.Text = fullPath;
         LoadingText.Visibility = Visibility.Visible;
         ImagePreviewHost.Visibility = Visibility.Collapsed;

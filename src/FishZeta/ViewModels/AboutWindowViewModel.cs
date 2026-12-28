@@ -111,6 +111,8 @@ public sealed partial class AboutWindowViewModel : ObservableObject, IDisposable
 
     public string ArchitectureBadgeText { get; }
 
+    public string EnvironmentInlineText => $"{RuntimeBadgeText} · {NativeRuntimeBadgeText} · {ArchitectureBadgeText}";
+
     public string EnvironmentSummary =>
         $"FishZeta v{AppVersion} | {RuntimeInformation.FrameworkDescription.Trim()} | {RuntimeInformation.OSDescription.Trim()} ({RuntimeInformation.ProcessArchitecture})";
 

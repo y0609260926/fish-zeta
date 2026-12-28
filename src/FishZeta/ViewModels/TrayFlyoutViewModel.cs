@@ -8,6 +8,8 @@ using FishZeta.Services;
 
 namespace FishZeta.ViewModels;
 
+public sealed record DesktopPageSlot(int Index, string DisplayName, bool IsActive);
+
 public sealed partial class TrayFlyoutViewModel : ObservableObject
 {
     private readonly FenceManager _manager;
@@ -45,16 +47,29 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     public partial string StatusSummary { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string FenceCountSummary { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuickSearchTooltip))]
     public partial string QuickSearchHotkey { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VisibilityTileTooltip))]
     public partial string ToggleFencesHotkey { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RollUpTileTooltip))]
     public partial string ToggleRollUpAllHotkey { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LockTileTooltip))]
     public partial string ToggleLockHotkey { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PeekTileTooltip))]
+    public partial string PeekFencesHotkey { get; set; } = string.Empty;
+
+    public BatchObservableCollection<DesktopPageSlot> PageSlots { get; } = [];
 
     [ObservableProperty]
     public partial bool IsToolsExpanded { get; set; }
@@ -92,6 +107,15 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     public string RollUpTileLabel => AreAllFencesRolledUp ? Strings.Tray_TileAllRolledUp : Strings.Tray_TileRollUpAll;
     public string LockTileLabel => IsLocked ? Strings.Tray_TilePositionLocked : Strings.Tray_TileLockPosition;
 
+    public string QuickSearchTooltip => FormatActionTooltip(Strings.QuickSearch_WindowTitle, QuickSearchHotkey);
+    public string VisibilityTileTooltip => FormatActionTooltip(VisibilityTileLabel, ToggleFencesHotkey);
+    public string RollUpTileTooltip => FormatActionTooltip(RollUpTileLabel, ToggleRollUpAllHotkey);
+    public string LockTileTooltip => FormatActionTooltip(LockTileLabel, ToggleLockHotkey);
+    public string PeekTileTooltip => FormatActionTooltip(Strings.Tray_PeekFences, PeekFencesHotkey);
+
+    private static string FormatActionTooltip(string label, string hotkey)
+        => string.IsNullOrWhiteSpace(hotkey) ? label : $"{label} ({hotkey})";
+
     public TrayFlyoutViewModel(FenceManager manager, Action onExit)
     {
         _manager = manager;
@@ -119,8 +143,10 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
         ToggleFencesHotkey = cfg.ToggleFencesHotkey;
         ToggleRollUpAllHotkey = cfg.ToggleRollUpAllHotkey;
         ToggleLockHotkey = cfg.ToggleLockHotkey;
+        PeekFencesHotkey = cfg.PeekFencesHotkey;
         PageSummary = $"{_manager.ActivePageIndex + 1}/{_manager.PageCount}";
         CanRemovePage = _manager.PageCount > 1;
+        RebuildPageSlots(_manager.PageCount, _manager.ActivePageIndex);
         CanUndo = _manager.CanUndo;
         CanRedo = _manager.CanRedo;
         UndoTooltip = _manager.CanUndo && !string.IsNullOrWhiteSpace(_manager.PeekUndoLabel)
@@ -133,6 +159,7 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
         UpdateTooltip = _manager.HasAvailableUpdate && !string.IsNullOrWhiteSpace(_manager.AvailableUpdateVersion)
             ? string.Format(Strings.Tray_UpdateAvailableTooltipFormat, _manager.AvailableUpdateVersion)
             : Strings.Tray_CheckUpdates;
+        FenceCountSummary = string.Format(Strings.Tray_FenceCountFormat, FenceCount);
         StatusSummary = string.Format(
             Strings.Tray_StatusSummaryFormat,
             FenceCount,
@@ -141,6 +168,15 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
 
         if (collapseTools)
             IsToolsExpanded = false;
+    }
+
+    private void RebuildPageSlots(int pageCount, int activePageIndex)
+    {
+        var count = Math.Max(1, pageCount);
+        var slots = new List<DesktopPageSlot>(count);
+        for (var i = 0; i < count; i++)
+            slots.Add(new DesktopPageSlot(i, _manager.GetPageDisplayName(i), i == activePageIndex));
+        PageSlots.ReplaceAll(slots);
     }
 
     private void CloseAndRun(Action action)
@@ -178,6 +214,13 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     private void NextDesktopPage()
     {
         _manager.NextPage();
+        RefreshState();
+    }
+
+    [RelayCommand]
+    private void SwitchToPage(int pageIndex)
+    {
+        _manager.SwitchToPage(pageIndex);
         RefreshState();
     }
 

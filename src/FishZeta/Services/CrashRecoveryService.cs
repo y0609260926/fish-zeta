@@ -281,16 +281,16 @@ public static class CrashRecoveryService
         return true;
     }
 
+    /// <summary>
+    /// Standalone one-time legacy attribute cleanup CLI entry (<c>--restore</c>).
+    /// Strictly restores legacy disk <c>FileAttributes.Hidden/System</c> or registry <c>HideDesktopIcons</c>
+    /// entries from pre-Concertante versions without touching COM IFolderView coordinates or desktop visibility.
+    /// </summary>
     public static bool RunStandaloneRestore(
         string? customConfigPath = null,
         ILogger? logger = null,
-        IDesktopIconPositionProvider? positionProvider = null,
-        string? customUserDesktopDir = null,
-        string? customPublicDesktopDir = null,
         bool notifyShell = true,
-        bool skipIfLiveInstanceRunning = false,
-        string? customSessionSnapshotPath = null,
-        Func<MonitorTopologySnapshot>? getCurrentTopologyOverride = null)
+        bool skipIfLiveInstanceRunning = false)
     {
         if (skipIfLiveInstanceRunning && IsLiveInstanceRunning())
         {
@@ -300,156 +300,25 @@ public static class CrashRecoveryService
         }
 
         var configLogger = logger is not null ? new TypedLoggerAdapter<ConfigService>(logger) : null;
-        var controllerLogger = logger is not null ? new TypedLoggerAdapter<NativeDesktopIconController>(logger) : null;
-        var snapshotLogger = logger is not null ? new TypedLoggerAdapter<DesktopLayoutSnapshotService>(logger) : null;
         var configService = new ConfigService(customConfigPath, configLogger);
         var config = configService.Load();
 
-        var effectivePositionProvider = positionProvider ?? new ShellDesktopPositionService();
-        var snapshotService = new DesktopLayoutSnapshotService(
-            effectivePositionProvider,
-            logger: snapshotLogger,
-            customSessionSnapshotPath: customSessionSnapshotPath);
-        var savedSnapshot = snapshotService.LoadSessionSnapshot(out var savedSnapshotHashValid);
-
-        var hasHiddenIcons = config.NativeHiddenAttributes.Count > 0;
-        var hasPendingSnapshotRestore = savedSnapshot?.PendingRestoreAfterShutdown == true;
-        var shouldRestoreDesktopVisibility = notifyShell && !DesktopHostHelper.AreDesktopIconsVisible();
-        if (!hasHiddenIcons && !hasPendingSnapshotRestore && !shouldRestoreDesktopVisibility)
+        if (config.NativeHiddenAttributes.Count == 0)
         {
             if (logger is not null)
                 LogMessages.LogStandaloneRestoreCompleted(logger, false);
             return false;
         }
 
-        var currentTopology = getCurrentTopologyOverride?.Invoke() ?? MonitorHelper.GetDisplayTopologySnapshot();
-        var coordinatesTransformed = false;
-        DesktopShellSnapshot? startupShellSnapshot = null;
-
-        if (notifyShell && positionProvider is null)
-        {
-            var gate = new DesktopStartupGate(
-                captureShellSnapshot: () => effectivePositionProvider is IDesktopShellViewProvider shellProvider
-                    ? shellProvider.CaptureDesktopSnapshot()
-                    : new DesktopShellSnapshot(true, effectivePositionProvider.CapturePositions(), false, false),
-                getCurrentTopology: getCurrentTopologyOverride ?? MonitorHelper.GetDisplayTopologySnapshot,
-                shouldAbort: () => skipIfLiveInstanceRunning && IsLiveInstanceRunning());
-
-            var gateResult = gate.WaitForReady(
-                savedSnapshot,
-                savedSnapshotHashValid,
-                CancellationToken.None);
-
-            if (!gateResult.IsReady && skipIfLiveInstanceRunning && IsLiveInstanceRunning())
-            {
-                if (logger is not null)
-                    LogMessages.LogStandaloneRestoreCompleted(logger, false);
-                return false;
-            }
-
-            currentTopology = gateResult.CurrentTopology;
-            coordinatesTransformed = gateResult.CoordinatesTransformed;
-            startupShellSnapshot = gateResult.LiveSnapshot;
-
-            if (logger is not null)
-            {
-                var (mismatch, samples) = savedSnapshot?.Positions is { Count: > 0 } && savedSnapshotHashValid
-                    ? DesktopLifecycleTelemetry.ComputeMismatchSummary(
-                        savedSnapshot.Positions.Keys,
-                        beforePositions: null,
-                        afterPositions: gateResult.LiveSnapshot.Positions,
-                        expectedPositions: coordinatesTransformed
-                            ? MonitorHelper.TransformPositionsForTopology(savedSnapshot.Positions, savedSnapshot.DisplayTopology, currentTopology)
-                            : savedSnapshot.Positions,
-                        thresholdPx: DesktopLifecycleTelemetry.DefaultMismatchThresholdPx,
-                        maxSamples: DesktopLifecycleTelemetry.DefaultMaxDiffSamples)
-                    : (0, []);
-
-                DesktopLifecycleTelemetry.LogEvent(
-                    logger,
-                    DesktopLifecycleTelemetry.CreateRecord(
-                        phase: DesktopLifecyclePhase.StartupGate,
-                        shutdownReason: savedSnapshot?.ShutdownReason ?? DesktopShutdownReason.StandaloneRestore,
-                        snapshotVer: savedSnapshot?.SnapshotVersion ?? DesktopLayoutSnapshotService.CurrentSnapshotVersion,
-                        snapshotHash: savedSnapshot?.ContentHash ?? "none",
-                        displayTopology: currentTopology.ToLogString(),
-                        autoArrange: gateResult.LiveSnapshot.AutoArrange,
-                        iconCount: gateResult.LiveSnapshot.Positions.Count,
-                        mismatchCount: mismatch,
-                        sampleDiff: samples));
-            }
-        }
-        else if (savedSnapshot?.DisplayTopology is { MonitorCount: > 0 }
-                 && !string.Equals(savedSnapshot.DisplayTopology.Signature, currentTopology.Signature, StringComparison.OrdinalIgnoreCase))
-        {
-            coordinatesTransformed = true;
-        }
-
-        if (skipIfLiveInstanceRunning && IsLiveInstanceRunning())
-        {
-            if (logger is not null)
-                LogMessages.LogStandaloneRestoreCompleted(logger, false);
-            return false;
-        }
-
-        if (savedSnapshot?.Positions is { Count: > 0 } && savedSnapshotHashValid)
-        {
-            var effectivePositions = coordinatesTransformed
-                ? MonitorHelper.TransformPositionsForTopology(savedSnapshot.Positions, savedSnapshot.DisplayTopology, currentTopology)
-                : new Dictionary<string, DesktopIconPos>(savedSnapshot.Positions, StringComparer.OrdinalIgnoreCase);
-
-            if (coordinatesTransformed)
-            {
-                config.NativeIconPositions = MonitorHelper.TransformPositionsForTopology(
-                    config.NativeIconPositions,
-                    savedSnapshot.DisplayTopology,
-                    currentTopology);
-            }
-
-            foreach (var hiddenKey in config.NativeHiddenAttributes.Keys)
-            {
-                if (!config.NativeIconPositions.ContainsKey(hiddenKey)
-                    && effectivePositions.TryGetValue(hiddenKey, out var savedPos))
-                {
-                    config.NativeIconPositions[hiddenKey] = new DesktopIconPos { X = savedPos.X, Y = savedPos.Y };
-                }
-            }
-        }
-
-        var shutdownReason = savedSnapshot?.ShutdownReason ?? DesktopShutdownReason.StandaloneRestore;
-        using var controller = new NativeDesktopIconController(logger: controllerLogger, positionProvider: effectivePositionProvider);
-
-        var restored = controller.RestoreAllHiddenIcons(
-            config,
-            customUserDesktopDir,
-            customPublicDesktopDir,
-            notifyShell,
-            waitForPositionRestore: notifyShell,
-            shutdownReason: shutdownReason,
-            snapshotHash: savedSnapshot?.ContentHash,
-            snapshotVersion: savedSnapshot?.SnapshotVersion ?? DesktopLayoutSnapshotService.CurrentSnapshotVersion,
-            targetTopology: currentTopology);
-
-        if (shouldRestoreDesktopVisibility)
-        {
-            DesktopHostHelper.SetDesktopIconsVisible(true);
-        }
-
-        if (restored)
-        {
+        var restoredCount = LegacyHiddenAttributeMigration.CleanUpIfNeeded(config, logger, notifyShell);
+        if (restoredCount > 0)
             configService.Save(config);
-        }
 
-        if (hasPendingSnapshotRestore && (restored || !hasHiddenIcons))
-        {
-            snapshotService.ClearPendingShutdownRestore(DesktopLifecyclePhase.RestoreApply, shutdownReason);
-        }
-
+        var restoredAny = restoredCount > 0;
         if (logger is not null)
-            LogMessages.LogStandaloneRestoreCompleted(logger, restored);
+            LogMessages.LogStandaloneRestoreCompleted(logger, restoredAny);
 
-        _ = startupShellSnapshot;
-        return restored;
+        return restoredAny;
     }
 
     private sealed class TypedLoggerAdapter<T>(ILogger inner) : ILogger<T>

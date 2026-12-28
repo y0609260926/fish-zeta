@@ -30,10 +30,17 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
-        <Style x:Key="SettingsRowDivider" TargetType="Border">
-            <Setter Property="Height" Value="1" />
-            <Setter Property="Background" Value="{DynamicResource DividerStrokeBrush}" />
-            <Setter Property="Margin" Value="0,10" />
+
+        <!-- High-Signal Highlight for Exclude Rules inside DataGrid -->
+        <Style x:Key="RulesDataGridRowStyle" TargetType="DataGridRow" BasedOn="{StaticResource FluentDataGridRowStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsExclude}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource StatusDangerFgBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Enabled}" Value="False">
+                    <Setter Property="Opacity" Value="0.48" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
     </Window.Resources>
 
@@ -55,50 +62,15 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Subtle Ambient Accent Radial Glow -->
-            <Rectangle Grid.Row="0"
-                       Grid.RowSpan="2"
-                       Height="160"
-                       VerticalAlignment="Top"
-                       Fill="{DynamicResource AccentBrush}"
-                       IsHitTestVisible="False">
-                <Rectangle.OpacityMask>
-                    <RadialGradientBrush Center="0.82,0.06"
-                                         GradientOrigin="0.82,0.06"
-                                         RadiusX="0.76"
-                                         RadiusY="0.96">
-                        <GradientStop Color="#16FFFFFF" Offset="0.0" />
-                        <GradientStop Color="#07FFFFFF" Offset="0.55" />
-                        <GradientStop Color="#00FFFFFF" Offset="1.0" />
-                    </RadialGradientBrush>
-                </Rectangle.OpacityMask>
-            </Rectangle>
-
-            <!-- Custom Seamless Title Bar -->
+            <!-- Custom Seamless Title Bar (quiet window title, no decorative bubbles or glow) -->
             <Grid Grid.Row="0">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,150,0">
-                    <Border Width="18"
-                            Height="18"
-                            CornerRadius="9"
-                            Background="{DynamicResource AccentBrush}"
-                            BorderThickness="0"
-                            Margin="0,0,8,0"
-                            VerticalAlignment="Center">
-                        <Path Data="{StaticResource SharedIconSettingsSolid}"
-                              Width="10"
-                              Height="10"
-                              Stretch="Uniform"
-                              Fill="{DynamicResource AccentOnColorTextBrush}"
-                              HorizontalAlignment="Center"
-                              VerticalAlignment="Center"
-                              SnapsToDevicePixels="False" />
-                    </Border>
-                    <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
-                               FontSize="12"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" />
-                </StackPanel>
+                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                           FontSize="12"
+                           FontWeight="Medium"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"
+                           Margin="20,0,150,0"
+                           TextTrimming="CharacterEllipsis" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                     <Button Style="{StaticResource FluentCaptionButtonStyle}"
                             Content="&#xE921;"
@@ -133,28 +105,22 @@
             </Grid>
 
             <!-- Main Workspace -->
-            <Grid x:Name="WorkspaceGrid" Grid.Row="1" Margin="20,8,20,14">
+            <Grid x:Name="WorkspaceGrid" Grid.Row="1" Margin="20,6,20,16">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Header + Win11 Segmented Tab Switcher -->
-                <Grid Grid.Row="0" Margin="0,0,0,14">
+                <!-- Borderless Segmented Top Navigation (replaces redundant mismatched header + subtitle) -->
+                <Grid Grid.Row="0" Margin="0,0,0,18">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{x:Static res:Strings.Rules_HeaderTitle}" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock Text="{x:Static res:Strings.Rules_HeaderSubtitle}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
-                    </StackPanel>
 
-                    <Border Grid.Column="1"
-                            Background="{DynamicResource SurfaceCardSecondaryBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="7"
+                    <Border Grid.Column="0"
+                            Background="{DynamicResource SurfaceWellBrush}"
+                            CornerRadius="{StaticResource RadiusSurface}"
                             Padding="3"
                             VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
@@ -164,11 +130,7 @@
                                          Style="{StaticResource FluentSegmentedRadioStyle}"
                                          Padding="14,6">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE71C;"
-                                               FontSize="12"
-                                               Margin="0,0,6,0"
-                                               VerticalAlignment="Center" />
+                                    <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE71C;" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" />
                                     <TextBlock Text="{x:Static res:Strings.Rules_TabRules}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
@@ -176,13 +138,9 @@
                                          GroupName="RulesWindowTabs"
                                          Style="{StaticResource FluentSegmentedRadioStyle}"
                                          Padding="14,6"
-                                         Margin="4,0,0,0">
+                                         Margin="3,0,0,0">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock FontFamily="{StaticResource FluentIconFont}"
-                                               Text="&#xE713;"
-                                               FontSize="12"
-                                               Margin="0,0,6,0"
-                                               VerticalAlignment="Center" />
+                                    <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE713;" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" />
                                     <TextBlock Text="{x:Static res:Strings.Rules_TabGeneral}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
@@ -200,7 +158,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                    <Grid Grid.Row="0" Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -242,33 +200,31 @@
                     </Grid>
 
                     <Border Grid.Row="1"
-                            CornerRadius="8"
-                            Background="{DynamicResource SurfaceCardBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1"
-                            Padding="1"
+                            CornerRadius="{StaticResource RadiusSurface}"
+                            Background="{DynamicResource SurfaceSectionBrush}"
                             ClipToBounds="True">
                         <DataGrid x:Name="RulesGrid"
                                   ItemsSource="{Binding Rules}"
                                   SelectedItem="{Binding SelectedRule, Mode=TwoWay}"
-                                  Style="{StaticResource FluentDataGridStyle}">
+                                  Style="{StaticResource FluentDataGridStyle}"
+                                  RowStyle="{StaticResource RulesDataGridRowStyle}">
                             <DataGrid.Columns>
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColEnabled}" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="52" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColEnabled}" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="50" />
                                 <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColPriority}" Binding="{Binding Priority, UpdateSourceTrigger=PropertyChanged}" Width="58" />
-                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColName}" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="128" />
+                                <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColName}" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="126" />
                                 <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColTargetFence}" Binding="{Binding TargetFenceTitle, UpdateSourceTrigger=PropertyChanged}" Width="96" />
                                 <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColExtensions}" Binding="{Binding Extensions, UpdateSourceTrigger=PropertyChanged}" Width="*" MinWidth="120" />
                                 <DataGridTextColumn Header="{x:Static res:Strings.Rules_ColNamePattern}" Binding="{Binding NamePattern, UpdateSourceTrigger=PropertyChanged}" Width="92" />
-                                <DataGridCheckBoxColumn Header="AND" Binding="{Binding MatchAllConditions, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="48" />
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColMatchFolders}" Binding="{Binding MatchFolders, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="62" />
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColExclude}" Binding="{Binding IsExclude, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="52" />
-                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColFallback}" Binding="{Binding MatchAllFallback, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="52" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColMatchAll}" Binding="{Binding MatchAllConditions, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="54" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColMatchFolders}" Binding="{Binding MatchFolders, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="60" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColExclude}" Binding="{Binding IsExclude, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="50" />
+                                <DataGridCheckBoxColumn Header="{x:Static res:Strings.Rules_ColFallback}" Binding="{Binding MatchAllFallback, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource FluentDataGridReadOnlyCheckBoxStyle}" EditingElementStyle="{StaticResource FluentCompactCheckBoxStyle}" Width="50" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
                 </Grid>
 
-                <!-- Tab 2: General & Hotkeys (Win11 SettingsCard Groups) -->
+                <!-- Tab 2: General & Hotkeys (Flat Rhythm, Visual Controls, Zero Row Divider Spam) -->
                 <ScrollViewer Grid.Row="1"
                               Visibility="{Binding IsChecked, ElementName=GeneralTabRadio, Converter={StaticResource BoolToVis}}"
                               views:FluentMotion.AnimateOnVisible="True"
@@ -280,231 +236,297 @@
                         <Style TargetType="ScrollBar" BasedOn="{StaticResource FenceSlimScrollBar}" />
                     </ScrollViewer.Resources>
 
-                    <StackPanel Margin="0,0,6,4">
-                        <!-- Card 1: Desktop Interaction & Layout -->
-                        <Border Style="{StaticResource FluentCardStyle}" Margin="0,0,0,10">
+                    <StackPanel Margin="0,0,8,8">
+                        <!-- Section 1: Desktop Interaction & Snap Sliders -->
+                        <TextBlock Style="{StaticResource FluentSectionHeadingStyle}" Text="{x:Static res:Strings.Rules_SectionDesktop}" />
+                        <Border Style="{StaticResource FluentSectionSurfaceStyle}" Margin="0,0,0,24">
                             <StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                    <Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource AccentBrush}" BorderThickness="0" Margin="0,0,9,0" VerticalAlignment="Center">
-                                        <Path Data="{StaticResource SharedIconDesktopSolid}" Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="False" />
-                                    </Border>
-                                    <TextBlock Text="{x:Static res:Strings.Rules_SectionDesktop}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                </StackPanel>
-
                                 <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
                                           IsChecked="{Binding HideFencedNativeIcons, Mode=TwoWay}"
                                           Content="{x:Static res:Strings.Rules_CheckHideFencedNative}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
 
                                 <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
-                                          IsEnabled="{Binding HideFencedNativeIcons}"
-                                          IsChecked="{Binding EnableLabFencesLayoutEngine, Mode=TwoWay}"
-                                          Content="{x:Static res:Strings.Rules_CheckLabFencesLayout}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          Margin="0,11,0,0"
                                           IsChecked="{Binding AutoOrganizeEnabled, Mode=TwoWay}"
                                           Content="{x:Static res:Strings.Rules_CheckAutoOrganize}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
 
                                 <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          Margin="0,11,0,0"
                                           IsChecked="{Binding DoubleClickDesktopToHide, Mode=TwoWay}"
                                           Content="{x:Static res:Strings.Rules_CheckDoubleClickHide}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
 
-                                <Grid>
+                                <!-- Visual Grid & Edge Snap Sliders (replaces error-prone numeric text boxes) -->
+                                <Grid Margin="0,16,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="24" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Static res:Strings.Rules_LabelGridSnap}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                        <TextBox Width="72" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" TextAlignment="Right" Padding="8,4" VerticalAlignment="Center" Text="{Binding GridSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+
+                                    <StackPanel Grid.Column="0">
+                                        <Grid Margin="0,0,0,4">
+                                            <TextBlock Text="{x:Static res:Strings.Rules_LabelGridSnap}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding GridSnapDisplayText}"
+                                                       FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AccentTextBrush}"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                        <Slider Style="{StaticResource FluentSliderStyle}"
+                                                Minimum="1" Maximum="64" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Value="{Binding GridSnapValue, Mode=TwoWay}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Static res:Strings.Rules_LabelEdgeSnap}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                        <TextBox Width="72" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" TextAlignment="Right" Padding="8,4" VerticalAlignment="Center" Text="{Binding EdgeSnapText, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+
+                                    <StackPanel Grid.Column="2">
+                                        <Grid Margin="0,0,0,4">
+                                            <TextBlock Text="{x:Static res:Strings.Rules_LabelEdgeSnap}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding EdgeSnapDisplayText}"
+                                                       FontFamily="Cascadia Mono, Consolas, Segoe UI"
+                                                       Typography.NumeralAlignment="Tabular"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AccentTextBrush}"
+                                                       HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                        <Slider Style="{StaticResource FluentSliderStyle}"
+                                                Minimum="0" Maximum="48" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Value="{Binding EdgeSnapValue, Mode=TwoWay}" />
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
-                        <!-- Card 2: Global Hotkeys -->
-                        <Border Style="{StaticResource FluentCardStyle}" Margin="0,0,0,10">
+                        <!-- Section 2: Appearance & Language (Visual Theme Cards + Language Segmented Control) -->
+                        <TextBlock Style="{StaticResource FluentSectionHeadingStyle}" Text="{x:Static res:Strings.Rules_SectionAppearance}" />
+                        <Border Style="{StaticResource FluentSectionSurfaceStyle}" Margin="0,0,0,24">
                             <StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                    <Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource AccentBrush}" BorderThickness="0" Margin="0,0,9,0" VerticalAlignment="Center">
-                                        <Path Data="{StaticResource SharedIconKeyboardSolid}" Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="False" />
-                                    </Border>
-                                    <TextBlock Text="{x:Static res:Strings.Rules_SectionHotkeys}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="16" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="10" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="10" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="10" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
+                                <TextBlock Text="{x:Static res:Strings.Settings_ThemeLabel}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,8" />
+                                <UniformGrid Columns="3" Margin="-4,0">
+                                    <!-- System Split-Tone Preview -->
+                                    <RadioButton GroupName="AppThemeVisualGroup"
+                                                 Style="{StaticResource FluentVisualChoiceRadioStyle}"
+                                                 Margin="4,0" Padding="10,9"
+                                                 IsChecked="{Binding IsThemeSystem, Mode=TwoWay}">
+                                        <StackPanel>
+                                            <Border Height="42" CornerRadius="4" ClipToBounds="True" Margin="0,0,0,7">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" Background="#F0F2F5" Padding="6,6,3,6">
+                                                        <StackPanel>
+                                                            <Border Height="5" Width="28" CornerRadius="1.5" Background="#222222" Opacity="0.75" HorizontalAlignment="Left" />
+                                                            <Border Height="14" CornerRadius="2.5" Background="#FFFFFF" Margin="0,5,0,0" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <Border Grid.Column="1" Background="#1D1D1D" Padding="3,6,6,6">
+                                                        <StackPanel>
+                                                            <Border Height="5" Width="24" CornerRadius="1.5" Background="#FFFFFF" Opacity="0.75" HorizontalAlignment="Left" />
+                                                            <Border Height="14" CornerRadius="2.5" Background="#2D2D2D" Margin="0,5,0,0" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
+                                            <TextBlock Text="{x:Static res:Strings.Settings_ThemeSystem}" FontSize="12" HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
 
-                                    <Grid Grid.Row="0" Grid.Column="0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyToggleFences}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleFencesHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                                    </Grid>
+                                    <!-- Light Preview -->
+                                    <RadioButton GroupName="AppThemeVisualGroup"
+                                                 Style="{StaticResource FluentVisualChoiceRadioStyle}"
+                                                 Margin="4,0" Padding="10,9"
+                                                 IsChecked="{Binding IsThemeLight, Mode=TwoWay}">
+                                        <StackPanel>
+                                            <Border Height="42" CornerRadius="4" Background="#F0F2F5" Padding="8,6" Margin="0,0,0,7">
+                                                <StackPanel>
+                                                    <Border Height="5" Width="42" CornerRadius="1.5" Background="#1E1E1E" Opacity="0.72" HorizontalAlignment="Left" />
+                                                    <UniformGrid Columns="2" Margin="0,5,0,0">
+                                                        <Border Height="14" CornerRadius="2.5" Background="#FFFFFF" Margin="0,0,3,0" />
+                                                        <Border Height="14" CornerRadius="2.5" Background="#FFFFFF" Margin="3,0,0,0" />
+                                                    </UniformGrid>
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock Text="{x:Static res:Strings.Settings_ThemeLight}" FontSize="12" HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
 
-                                    <Grid Grid.Row="0" Grid.Column="2">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyQuickSearch}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding QuickSearchHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                                    </Grid>
+                                    <!-- Dark Preview -->
+                                    <RadioButton GroupName="AppThemeVisualGroup"
+                                                 Style="{StaticResource FluentVisualChoiceRadioStyle}"
+                                                 Margin="4,0" Padding="10,9"
+                                                 IsChecked="{Binding IsThemeDark, Mode=TwoWay}">
+                                        <StackPanel>
+                                            <Border Height="42" CornerRadius="4" Background="#1C1C1C" Padding="8,6" Margin="0,0,0,7">
+                                                <StackPanel>
+                                                    <Border Height="5" Width="42" CornerRadius="1.5" Background="#FFFFFF" Opacity="0.72" HorizontalAlignment="Left" />
+                                                    <UniformGrid Columns="2" Margin="0,5,0,0">
+                                                        <Border Height="14" CornerRadius="2.5" Background="#2C2C2C" Margin="0,0,3,0" />
+                                                        <Border Height="14" CornerRadius="2.5" Background="#2C2C2C" Margin="3,0,0,0" />
+                                                    </UniformGrid>
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock Text="{x:Static res:Strings.Settings_ThemeDark}" FontSize="12" HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </RadioButton>
+                                </UniformGrid>
 
-                                    <Grid Grid.Row="2" Grid.Column="0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyRollUpAll}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleRollUpAllHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                                    </Grid>
-
-                                    <Grid Grid.Row="2" Grid.Column="2">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyToggleLock}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleLockHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                                    </Grid>
-
-                                    <Grid Grid.Row="4" Grid.Column="0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_HotkeyNextPage}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding NextPageHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                                    </Grid>
-
-                                    <Grid Grid.Row="4" Grid.Column="2">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_HotkeyPrevPage}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding PrevPageHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                                    </Grid>
-
-                                    <Grid Grid.Row="6" Grid.Column="0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_HotkeyPeekFences}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBox Grid.Column="1" Width="154" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding PeekFencesHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
-                                    </Grid>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Card 3: System & Performance -->
-                        <Border Style="{StaticResource FluentCardStyle}">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                                    <Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource AccentBrush}" BorderThickness="0" Margin="0,0,9,0" VerticalAlignment="Center">
-                                        <Path Data="{StaticResource SharedIconSettingsSolid}" Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource AccentOnColorTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" SnapsToDevicePixels="False" />
-                                    </Border>
-                                    <TextBlock Text="{x:Static res:Strings.Rules_SectionSystem}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                </StackPanel>
-
-                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
-                                          IsChecked="{Binding RunAtStartup, Mode=TwoWay}"
-                                          Content="{x:Static res:Strings.Rules_CheckRunAtStartup}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
-                                          IsChecked="{Binding AutoCheckUpdatesEnabled, Mode=TwoWay}"
-                                          Content="{x:Static res:Strings.Update_AutoCheckLabel}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
-                                          IsChecked="{Binding IncludePublicDesktop, Mode=TwoWay}"
-                                          Content="{x:Static res:Strings.Rules_CheckIncludePublicDesktop}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
-                                          IsChecked="{Binding PauseInFullScreen, Mode=TwoWay}"
-                                          Content="{x:Static res:Strings.Rules_CheckPauseInFullScreen}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
-                                          IsChecked="{Binding EnableDiskThumbnailCache, Mode=TwoWay}"
-                                          Content="{x:Static res:Strings.Rules_CheckEnableDiskCache}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
-                                          IsChecked="{Binding EnableMonitorProfiles, Mode=TwoWay}"
-                                          Content="{x:Static res:Strings.Rules_CheckMonitorProfiles}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
-                                          IsChecked="{Binding ShowStartupSplash, Mode=TwoWay}"
-                                          Content="{x:Static res:Strings.Settings_ShowStartupSplash}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
-                                          IsChecked="{Binding EnableQuickLookIntegration, Mode=TwoWay}"
-                                          Content="{x:Static res:Strings.Settings_EnableQuickLook}" />
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Settings_ThemeLabel}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                    <ComboBox Grid.Column="1" Width="180" Style="{StaticResource FluentComboBoxStyle}" SelectedIndex="{Binding ThemePreferenceIndex, Mode=TwoWay}">
-                                        <ComboBoxItem Content="{x:Static res:Strings.Settings_ThemeSystem}" />
-                                        <ComboBoxItem Content="{x:Static res:Strings.Settings_ThemeLight}" />
-                                        <ComboBoxItem Content="{x:Static res:Strings.Settings_ThemeDark}" />
-                                    </ComboBox>
-                                </Grid>
-                                <Border Style="{StaticResource SettingsRowDivider}" />
-
-                                <Grid>
+                                <!-- Language 3-way Segmented Picker -->
+                                <Grid Margin="0,16,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Settings_LanguageLabel}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                    <ComboBox Grid.Column="1" Width="180" Style="{StaticResource FluentComboBoxStyle}" SelectedIndex="{Binding LanguageIndex, Mode=TwoWay}">
-                                        <ComboBoxItem Content="{x:Static res:Strings.Settings_LanguageSystem}" />
-                                        <ComboBoxItem Content="简体中文 (zh-CN)" />
-                                        <ComboBoxItem Content="English (en-US)" />
-                                    </ComboBox>
+                                    <Border Grid.Column="1" Background="{DynamicResource SurfaceWellBrush}" CornerRadius="{StaticResource RadiusSurface}" Padding="3">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton GroupName="AppLanguageGroup" Style="{StaticResource FluentSegmentedRadioStyle}" Padding="11,5" FontSize="12" Content="{x:Static res:Strings.Settings_LanguageSystem}" IsChecked="{Binding IsLanguageSystem, Mode=TwoWay}" />
+                                            <RadioButton GroupName="AppLanguageGroup" Style="{StaticResource FluentSegmentedRadioStyle}" Padding="11,5" FontSize="12" Margin="2,0,0,0" Content="简体中文" IsChecked="{Binding IsLanguageZh, Mode=TwoWay}" />
+                                            <RadioButton GroupName="AppLanguageGroup" Style="{StaticResource FluentSegmentedRadioStyle}" Padding="11,5" FontSize="12" Margin="2,0,0,0" Content="English" IsChecked="{Binding IsLanguageEn, Mode=TwoWay}" />
+                                        </StackPanel>
+                                    </Border>
                                 </Grid>
-                                <Border Style="{StaticResource SettingsRowDivider}" />
+                            </StackPanel>
+                        </Border>
 
-                                <Grid>
+                        <!-- Section 3: Global Hotkeys (Clean 2-Column Alignment Table) -->
+                        <TextBlock Style="{StaticResource FluentSectionHeadingStyle}" Text="{x:Static res:Strings.Rules_SectionHotkeys}" />
+                        <Border Style="{StaticResource FluentSectionSurfaceStyle}" Margin="0,0,0,24">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="20" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="10" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="10" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="10" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Grid.Column="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyToggleFences}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox Grid.Column="1" Width="148" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleFencesHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                </Grid>
+
+                                <Grid Grid.Row="0" Grid.Column="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyQuickSearch}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox Grid.Column="1" Width="148" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding QuickSearchHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                </Grid>
+
+                                <Grid Grid.Row="2" Grid.Column="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyRollUpAll}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox Grid.Column="1" Width="148" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleRollUpAllHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                </Grid>
+
+                                <Grid Grid.Row="2" Grid.Column="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_LabelHotkeyToggleLock}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox Grid.Column="1" Width="148" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding ToggleLockHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                </Grid>
+
+                                <Grid Grid.Row="4" Grid.Column="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_HotkeyNextPage}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox Grid.Column="1" Width="148" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding NextPageHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                </Grid>
+
+                                <Grid Grid.Row="4" Grid.Column="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_HotkeyPrevPage}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox Grid.Column="1" Width="148" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding PrevPageHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                </Grid>
+
+                                <Grid Grid.Row="6" Grid.Column="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Rules_HotkeyPeekFences}" FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <TextBox Grid.Column="1" Width="148" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" FontWeight="SemiBold" FontSize="11.5" TextAlignment="Center" Padding="8,4" VerticalAlignment="Center" ToolTip="{x:Static res:Strings.Rules_HotkeyRecordHint}" PreviewKeyDown="HotkeyBox_PreviewKeyDown" Text="{Binding PeekFencesHotkey, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <!-- Section 4: System & Performance -->
+                        <TextBlock Style="{StaticResource FluentSectionHeadingStyle}" Text="{x:Static res:Strings.Rules_SectionSystem}" />
+                        <Border Style="{StaticResource FluentSectionSurfaceStyle}">
+                            <StackPanel>
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          IsChecked="{Binding RunAtStartup, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckRunAtStartup}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          Margin="0,11,0,0"
+                                          IsChecked="{Binding AutoCheckUpdatesEnabled, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Update_AutoCheckLabel}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          Margin="0,11,0,0"
+                                          IsChecked="{Binding IncludePublicDesktop, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckIncludePublicDesktop}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          Margin="0,11,0,0"
+                                          IsChecked="{Binding PauseInFullScreen, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckPauseInFullScreen}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          Margin="0,11,0,0"
+                                          IsChecked="{Binding EnableDiskThumbnailCache, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckEnableDiskCache}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          Margin="0,11,0,0"
+                                          IsChecked="{Binding EnableMonitorProfiles, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Rules_CheckMonitorProfiles}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          Margin="0,11,0,0"
+                                          IsChecked="{Binding ShowStartupSplash, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Settings_ShowStartupSplash}" />
+
+                                <CheckBox Style="{StaticResource FluentCheckBoxSwitchStyle}"
+                                          Margin="0,11,0,0"
+                                          IsChecked="{Binding EnableQuickLookIntegration, Mode=TwoWay}"
+                                          Content="{x:Static res:Strings.Settings_EnableQuickLook}" />
+
+                                <Grid Margin="0,14,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{x:Static res:Strings.Settings_BackupRetention}" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                    <TextBox Grid.Column="1" Width="80" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" TextAlignment="Right" Padding="8,4" VerticalAlignment="Center" Text="{Binding BackupMaxRetentionText, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBox Grid.Column="1" Width="76" Style="{StaticResource FluentTextBoxStyle}" FontFamily="Cascadia Mono, Consolas, Segoe UI" TextAlignment="Right" Padding="8,4" VerticalAlignment="Center" Text="{Binding BackupMaxRetentionText, UpdateSourceTrigger=PropertyChanged}" />
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -539,7 +561,7 @@
                     <StackPanel Grid.Column="2" Orientation="Horizontal">
                         <Button Content="{x:Static res:Strings.Common_Cancel}"
                                 Width="82"
-                                Margin="0,0,10,0"
+                                Margin="0,0,8,0"
                                 Style="{StaticResource FluentSecondaryButtonStyle}"
                                 IsCancel="True" />
                         <Button Content="{x:Static res:Strings.Rules_SaveAndApply}"
@@ -553,14 +575,7 @@
             </Border>
         </Grid>
 
-        <!-- Top 1px Specular Highlight -->
-        <Border Height="1"
-                Margin="1,1,1,0"
-                VerticalAlignment="Top"
-                Background="{DynamicResource OuterRimTopHighlightBrush}"
-                IsHitTestVisible="False" />
-
-        <!-- 1px Outer Rim (Windows 10 compatibility & crisp Mica edge) -->
+        <!-- 1px Outer Rim -->
         <Border BorderBrush="{DynamicResource OuterRimBorderBrush}"
                 BorderThickness="1"
                 Background="Transparent"

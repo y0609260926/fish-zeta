@@ -29,7 +29,6 @@ public partial class App : System.Windows.Application
     private TrayIconService? _trayService;
     private ThemeService? _themeService;
     private SingleInstanceIpcService? _ipcService;
-    private WatchdogHost? _watchdogHost;
     private StartupSplashHost? _startupSplash;
     private SessionEndMonitor? _sessionEndMonitor;
     private FileLoggerProvider? _auxiliaryLoggerProvider;
@@ -189,12 +188,8 @@ public partial class App : System.Windows.Application
         _sessionEndMonitor = new SessionEndMonitor(OnSessionEndedMessage, HandleSessionEndingQuery, HandleSessionEndCancelled);
         var pendingCrashReport = CrashWarningService.TryConsumePendingCrashReport();
         CrashWarningService.TryWriteActiveSession(Environment.ProcessId);
-        // Concertante's OwnerWatchThreadProc automatically detaches and restores desktop icons if FishZeta
-        // terminates abnormally, so only spawn the resident watchdog process when legacy disk-hidden
-        // attributes still need crash protection or Concertante DLL is absent.
-        var shellHookClient = _serviceProvider.GetRequiredService<NativeDesktopShellHookClient>();
-        if (_fenceManager.Config.NativeHiddenAttributes.Count > 0 || !shellHookClient.IsHookDllAvailable)
-            _watchdogHost = WatchdogHost.TryStart(_logger);
+        // Concertante's OwnerWatchThreadProc inside explorer.exe automatically detaches and restores desktop
+        // icons if FishZeta terminates abnormally, so no resident watchdog process is required for icon safety.
         _trayService = _serviceProvider.GetRequiredService<TrayIconService>();
         var splashReadySignaled = 0;
         void SignalSplashReadyOnce()
@@ -255,10 +250,8 @@ public partial class App : System.Windows.Application
         services.AddSingleton<LayoutUndoService>();
         services.AddSingleton<ThumbnailDiskCache>();
         services.AddSingleton<PortalWatcherService>();
-        services.AddSingleton<DesktopDoubleClickHook>();
-        services.AddSingleton<IDesktopIconPositionProvider, ShellDesktopPositionService>();
-        services.AddSingleton<NativeDesktopIconController>();
         services.AddSingleton<NativeDesktopShellHookClient>();
+        services.AddSingleton<IDesktopIconPositionProvider>(sp => sp.GetRequiredService<NativeDesktopShellHookClient>());
         services.AddSingleton<DesktopLayoutSnapshotService>();
         services.AddSingleton<GlobalHotkeyService>();
         services.AddSingleton<IShellIconService, ShellIconServiceInstance>();
@@ -374,13 +367,13 @@ public partial class App : System.Windows.Application
         var cleanupSucceeded = false;
         try
         {
-            _fenceManager?.RestoreNativeDesktopIfHiddenByUs(waitForPositionRestore: true);
+            _fenceManager?.RestoreNativeDesktopIfHiddenByUs();
             _fenceManager?.SaveImmediate();
             cleanupSucceeded = true;
         }
         catch
         {
-            // Leave cleanupSucceeded = false so the watchdog also runs standalone recovery
+            // Concertante's in-process OwnerWatchThreadProc still restores desktop icons on process exit.
         }
 
         CrashReport? report = null;
@@ -404,38 +397,33 @@ public partial class App : System.Windows.Application
             // Ignore flush errors on crash path
         }
 
-        // If the watchdog is still alive, let it display the warning cleanly after this process exits.
-        // If the watchdog exited prematurely or failed to start, spawn a one-shot crash-warning helper
-        // (or fall back to an in-process UI dialog if spawning fails on the UI thread).
-        if (_watchdogHost?.IsAlive != true)
+        // Spawn a one-shot crash-warning helper (or fall back to an in-process UI dialog if spawning fails on the UI thread).
+        var helperLaunched = CrashWarningService.TryLaunchCrashWarningHelper(Environment.ProcessId);
+        if (!helperLaunched && report is not null && Dispatcher.CheckAccess())
         {
-            var helperLaunched = CrashWarningService.TryLaunchCrashWarningHelper(Environment.ProcessId);
-            if (!helperLaunched && report is not null && Dispatcher.CheckAccess())
+            try
             {
-                try
-                {
-                    report.ImmediateWarningShown = true;
-                    CrashWarningService.TryWriteReport(report);
+                report.ImmediateWarningShown = true;
+                CrashWarningService.TryWriteReport(report);
 
-                    var message = CrashWarningService.FormatWarningMessage(report, isStartupReminder: false);
-                    var selected = FluentMessageBox.ShowActions(
-                        message,
-                        Strings.Crash_WarningTitle,
-                        MessageBoxImage.Error,
-                        [
-                            new FluentDialogAction("close", Strings.Crash_ActionClose, IsCancel: true),
-                            new FluentDialogAction("open_logs", Strings.Crash_ActionOpenLogs, CloseOnClick: false, OnClick: () => CrashWarningService.OpenLogDirectory()),
-                            new FluentDialogAction("restart", Strings.Crash_ActionRestart, IsPrimary: true, IsDefault: true)
-                        ],
-                        showInTaskbar: true);
+                var message = CrashWarningService.FormatWarningMessage(report, isStartupReminder: false);
+                var selected = FluentMessageBox.ShowActions(
+                    message,
+                    Strings.Crash_WarningTitle,
+                    MessageBoxImage.Error,
+                    [
+                        new FluentDialogAction("close", Strings.Crash_ActionClose, IsCancel: true),
+                        new FluentDialogAction("open_logs", Strings.Crash_ActionOpenLogs, CloseOnClick: false, OnClick: () => CrashWarningService.OpenLogDirectory()),
+                        new FluentDialogAction("restart", Strings.Crash_ActionRestart, IsPrimary: true, IsDefault: true)
+                    ],
+                    showInTaskbar: true);
 
-                    if (selected == "restart")
-                        CrashWarningService.TryRelaunchApp(waitForParentPid: Environment.ProcessId);
-                }
-                catch
-                {
-                    // Never throw while handling a fatal crash
-                }
+                if (selected == "restart")
+                    CrashWarningService.TryRelaunchApp(waitForParentPid: Environment.ProcessId);
+            }
+            catch
+            {
+                // Never throw while handling a fatal crash
             }
         }
     }
@@ -544,7 +532,6 @@ public partial class App : System.Windows.Application
         if (Interlocked.Exchange(ref _sessionCleanupRan, 1) != 0)
             return;
 
-        _watchdogHost?.SetRestartSuppressed(true);
         if (_logger is not null)
             LogMessages.LogSessionEnding(_logger, reason);
 
@@ -612,7 +599,6 @@ public partial class App : System.Windows.Application
                 LogMessages.LogSessionEndingStepFailed(_logger, ex, nameof(FenceManager.ConfirmSessionEnding));
         }
 
-        _watchdogHost?.SignalGracefulExit();
         _fileLoggerProvider?.Flush(timeoutMs: 500);
     }
 
@@ -635,7 +621,6 @@ public partial class App : System.Windows.Application
 
         Volatile.Write(ref _sessionEndingFlag, 0);
         CrashWarningService.TryWriteActiveSession(Environment.ProcessId);
-        _watchdogHost?.SetRestartSuppressed(false);
 
         try
         {
@@ -663,7 +648,6 @@ public partial class App : System.Windows.Application
         if (Volatile.Read(ref _crashCleanupRan) == 0)
         {
             CrashWarningService.TryClearActiveSession();
-            _watchdogHost?.SignalGracefulExit();
         }
         _sessionEndMonitor?.Dispose();
         _sessionEndMonitor = null;
@@ -679,7 +663,6 @@ public partial class App : System.Windows.Application
         _fileLoggerProvider?.Flush();
         _fileLoggerProvider?.Dispose();
         _fileLoggerProvider = null;
-        _watchdogHost?.Dispose();
         _auxiliaryLoggerProvider?.Flush();
         _auxiliaryLoggerProvider?.Dispose();
         _singleInstanceMutex?.Dispose();

@@ -44,6 +44,8 @@ public sealed class DiagnosticsExportService
         var hotkeys = _hotkeyService.ActiveBindings
             .ToDictionary(kv => kv.Key.ToString(), kv => kv.Value, StringComparer.OrdinalIgnoreCase);
 
+        var hookDiag = _shellHookClient?.GetDiagnosticsSnapshot();
+
         return new DiagnosticsReport
         {
             AppVersion = version,
@@ -60,9 +62,19 @@ public sealed class DiagnosticsExportService
             DiskThumbBytes = stats.DiskThumbBytes,
             MonitorWorkAreas = workAreas,
             ActiveHotkeys = hotkeys,
-            ConcertanteDllAvailable = _shellHookClient?.IsHookDllAvailable ?? false,
+            ConcertanteDllAvailable = hookDiag?.DllAvailable ?? false,
             ConcertanteAttached = _shellHookClient?.IsAttached ?? false,
-            ConcertanteProtocolVersion = NativeDesktopShellHookClient.ProtocolVersion
+            ConcertanteProtocolVersion = NativeDesktopShellHookClient.ProtocolVersion,
+            ConcertanteState = hookDiag?.State.ToString() ?? nameof(HookLifecycleState.Detached),
+            ConcertanteFailureStage = hookDiag?.LastFailureStage.ToString() ?? nameof(HookFailureStage.None),
+            ConcertanteLastWin32Error = hookDiag?.LastWin32Error ?? 0u,
+            ConcertanteLastHResult = hookDiag?.LastComHResult ?? 0,
+            ConcertanteManagedAutoArrange = hookDiag?.ManagedAutoArrange ?? false,
+            ConcertanteDropTargetProxyInstalled = hookDiag?.DropTargetProxyInstalled ?? false,
+            ConcertanteParkedIconCount = hookDiag?.ParkedIconCount ?? 0u,
+            IsElevated = hookDiag?.IsElevated ?? NativeDesktopShellHookClient.IsCurrentProcessElevated(),
+            ProcessArchitecture = hookDiag?.ProcessArchitecture ?? System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
+            ExplorerArchitecture = hookDiag?.ExplorerArchitecture ?? "Unknown"
         };
     }
 

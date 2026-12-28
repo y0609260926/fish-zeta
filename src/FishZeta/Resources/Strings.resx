@@ -247,7 +247,7 @@
     <value>搜索名称、路径或栅栏…</value>
   </data>
   <data name="QuickSearch_FooterHint" xml:space="preserve">
-    <value>↑↓ 选择 · Enter 打开 · Shift+Enter 显示位置 · Esc 关闭</value>
+    <value>Enter 打开 · Ctrl+Enter 定位栅栏 · Shift+Enter 位置 · Ctrl+C 复制路径</value>
   </data>
   <data name="Tray_WindowTitle" xml:space="preserve">
     <value>FishZeta</value>
@@ -576,7 +576,7 @@
     <value>{0} px（列表 {1} px）</value>
   </data>
   <data name="FenceSettings_LabelCornerStyle" xml:space="preserve">
-    <value>窗口圆角：</value>
+    <value>窗口圆角</value>
   </data>
   <data name="FenceSettings_CornerRound" xml:space="preserve">
     <value>标准圆角</value>
@@ -702,7 +702,7 @@
     <value>隐藏已归入栅栏的桌面图标</value>
   </data>
   <data name="Rules_CheckLabFencesLayout" xml:space="preserve">
-    <value>实验室：Fences 风格桌面布局接管（自动释放空位并紧凑排列）</value>
+    <value>实验性：桌面布局接管</value>
   </data>
   <data name="Rules_CheckAutoOrganize" xml:space="preserve">
     <value>自动归类桌面新增项目</value>
@@ -723,22 +723,22 @@
     <value>启用磁盘缩略图缓存</value>
   </data>
   <data name="Rules_LabelGridSnap" xml:space="preserve">
-    <value>网格对齐间距（1–64 px）：</value>
+    <value>网格对齐间距</value>
   </data>
   <data name="Rules_LabelEdgeSnap" xml:space="preserve">
-    <value>边缘吸附距离（0–48 px）：</value>
+    <value>边缘吸附距离</value>
   </data>
   <data name="Rules_LabelHotkeyToggleFences" xml:space="preserve">
-    <value>显示或隐藏栅栏：</value>
+    <value>显示或隐藏栅栏</value>
   </data>
   <data name="Rules_LabelHotkeyQuickSearch" xml:space="preserve">
-    <value>快速搜索：</value>
+    <value>快速搜索</value>
   </data>
   <data name="Rules_LabelHotkeyRollUpAll" xml:space="preserve">
-    <value>收起或展开全部：</value>
+    <value>收起或展开全部</value>
   </data>
   <data name="Rules_LabelHotkeyToggleLock" xml:space="preserve">
-    <value>锁定栅栏位置：</value>
+    <value>锁定栅栏位置</value>
   </data>
   <data name="Rules_ResetDefaults" xml:space="preserve">
     <value>还原默认规则</value>
@@ -1608,5 +1608,32 @@
   </data>
   <data name="Tray_CreateWeatherWidgetShort" xml:space="preserve">
     <value>天气组件</value>
+  </data>
+  <data name="Tray_FenceCountFormat" xml:space="preserve">
+    <value>{0} 个栅栏</value>
+  </data>
+  <data name="FenceSettings_DockShortNone" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="FenceSettings_DockShortLeft" xml:space="preserve">
+    <value>左侧</value>
+  </data>
+  <data name="FenceSettings_DockShortRight" xml:space="preserve">
+    <value>右侧</value>
+  </data>
+  <data name="FenceSettings_DockShortTop" xml:space="preserve">
+    <value>顶部</value>
+  </data>
+  <data name="Rules_ColMatchAll" xml:space="preserve">
+    <value>全匹配</value>
+  </data>
+  <data name="Rules_SectionAppearance" xml:space="preserve">
+    <value>外观与语言</value>
+  </data>
+  <data name="Rules_CheckLabFencesLayoutTooltip" xml:space="preserve">
+    <value>自动释放已收纳图标留下的桌面空位并紧凑排列剩余图标</value>
+  </data>
+  <data name="QuickSearch_BrokenBadge" xml:space="preserve">
+    <value>失效</value>
   </data>
 </root>

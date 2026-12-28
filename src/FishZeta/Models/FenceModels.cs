@@ -318,6 +318,16 @@ public sealed class DiagnosticsReport
     public bool ConcertanteDllAvailable { get; set; }
     public bool ConcertanteAttached { get; set; }
     public uint ConcertanteProtocolVersion { get; set; }
+    public string ConcertanteState { get; set; } = string.Empty;
+    public string ConcertanteFailureStage { get; set; } = string.Empty;
+    public uint ConcertanteLastWin32Error { get; set; }
+    public int ConcertanteLastHResult { get; set; }
+    public bool ConcertanteManagedAutoArrange { get; set; }
+    public bool ConcertanteDropTargetProxyInstalled { get; set; }
+    public uint ConcertanteParkedIconCount { get; set; }
+    public bool IsElevated { get; set; }
+    public string ProcessArchitecture { get; set; } = string.Empty;
+    public string ExplorerArchitecture { get; set; } = string.Empty;
 }
 
 public sealed record IpcCommandRequest(string Command, string? Arg = null);

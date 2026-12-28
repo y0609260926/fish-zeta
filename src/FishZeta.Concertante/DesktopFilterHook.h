@@ -4,10 +4,13 @@
 
 namespace FishZeta::Concertante
 {
-    void InitializeGlobals(HMODULE selfModule) noexcept;
+    void SetSelfModule(HMODULE selfModule) noexcept;
+    void EnsureGlobalsInitialized() noexcept;
+
     UINT GetAttachMessage() noexcept;
     UINT GetSyncMessage() noexcept;
     UINT GetDetachMessage() noexcept;
+    UINT GetSnapshotMessage() noexcept;
 
     bool AttachToDesktop(HWND defViewHwnd, HWND listViewHwnd, DWORD ownerPid) noexcept;
     void DetachFromDesktop(bool scheduleUnload) noexcept;

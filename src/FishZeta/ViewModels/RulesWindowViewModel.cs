@@ -26,9 +26,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     private bool _hideFencedNativeIcons;
 
     [ObservableProperty]
-    private bool _enableLabFencesLayoutEngine;
-
-    [ObservableProperty]
     private bool _autoOrganizeEnabled;
 
     [ObservableProperty]
@@ -59,9 +56,15 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     private bool _enableQuickLookIntegration;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsThemeSystem))]
+    [NotifyPropertyChangedFor(nameof(IsThemeLight))]
+    [NotifyPropertyChangedFor(nameof(IsThemeDark))]
     private int _themePreferenceIndex;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLanguageSystem))]
+    [NotifyPropertyChangedFor(nameof(IsLanguageZh))]
+    [NotifyPropertyChangedFor(nameof(IsLanguageEn))]
     private int _languageIndex;
 
     [ObservableProperty]
@@ -70,12 +73,79 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
     [ObservableProperty]
     [NotifyDataErrorInfo]
     [CustomValidation(typeof(RulesWindowViewModel), nameof(ValidateGridSnapText))]
+    [NotifyPropertyChangedFor(nameof(GridSnapValue))]
+    [NotifyPropertyChangedFor(nameof(GridSnapDisplayText))]
     private string _gridSnapText = "12";
 
     [ObservableProperty]
     [NotifyDataErrorInfo]
     [CustomValidation(typeof(RulesWindowViewModel), nameof(ValidateEdgeSnapText))]
+    [NotifyPropertyChangedFor(nameof(EdgeSnapValue))]
+    [NotifyPropertyChangedFor(nameof(EdgeSnapDisplayText))]
     private string _edgeSnapText = "14";
+
+    public bool IsThemeSystem
+    {
+        get => ThemePreferenceIndex == 0;
+        set { if (value) ThemePreferenceIndex = 0; }
+    }
+
+    public bool IsThemeLight
+    {
+        get => ThemePreferenceIndex == 1;
+        set { if (value) ThemePreferenceIndex = 1; }
+    }
+
+    public bool IsThemeDark
+    {
+        get => ThemePreferenceIndex == 2;
+        set { if (value) ThemePreferenceIndex = 2; }
+    }
+
+    public bool IsLanguageSystem
+    {
+        get => LanguageIndex == 0;
+        set { if (value) LanguageIndex = 0; }
+    }
+
+    public bool IsLanguageZh
+    {
+        get => LanguageIndex == 1;
+        set { if (value) LanguageIndex = 1; }
+    }
+
+    public bool IsLanguageEn
+    {
+        get => LanguageIndex == 2;
+        set { if (value) LanguageIndex = 2; }
+    }
+
+    public int GridSnapValue
+    {
+        get => int.TryParse(GridSnapText, out var val) ? Math.Clamp(val, 1, 64) : 12;
+        set
+        {
+            var clamped = Math.Clamp(value, 1, 64);
+            var text = clamped.ToString();
+            if (GridSnapText != text)
+                GridSnapText = text;
+        }
+    }
+
+    public int EdgeSnapValue
+    {
+        get => int.TryParse(EdgeSnapText, out var val) ? Math.Clamp(val, 0, 48) : 14;
+        set
+        {
+            var clamped = Math.Clamp(value, 0, 48);
+            var text = clamped.ToString();
+            if (EdgeSnapText != text)
+                EdgeSnapText = text;
+        }
+    }
+
+    public string GridSnapDisplayText => $"{GridSnapValue} px";
+    public string EdgeSnapDisplayText => $"{EdgeSnapValue} px";
 
     [ObservableProperty]
     [NotifyDataErrorInfo]
@@ -140,7 +210,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
             }));
 
         _hideFencedNativeIcons = config.HideFencedNativeIcons;
-        _enableLabFencesLayoutEngine = config.EnableLabFencesLayoutEngine;
         _autoOrganizeEnabled = config.AutoOrganizeEnabled;
         _doubleClickDesktopToHide = config.DoubleClickDesktopToHide;
         _initialRunAtStartup = StartupService.IsEnabled();
@@ -309,8 +378,7 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
 
     public string BuildOrganizePreviewText()
     {
-        var includePublic = NativeDesktopIconController.ShouldIncludePublicDesktopForOrganize(IncludePublicDesktop);
-        var entries = AutoRuleEngine.ScanDesktopEntries(includePublic, _config.NativeHiddenAttributes);
+        var entries = AutoRuleEngine.ScanDesktopEntries(IncludePublicDesktop, _config.NativeHiddenAttributes);
         var preview = AutoRuleEngine.PreviewOrganize(entries, _config, Rules.OrderBy(r => r.Priority).ToList());
         if (preview.Count == 0)
             return Strings.Rules_PreviewEmpty;
@@ -346,7 +414,6 @@ public sealed partial class RulesWindowViewModel : ValidatableViewModelBase
         _config.Rules = Rules.OrderBy(r => r.Priority).ToList();
         _config.CustomRulesConfigured = true;
         _config.HideFencedNativeIcons = HideFencedNativeIcons;
-        _config.EnableLabFencesLayoutEngine = EnableLabFencesLayoutEngine;
         _config.AutoOrganizeEnabled = AutoOrganizeEnabled;
         _config.DoubleClickDesktopToHide = DoubleClickDesktopToHide;
         _config.IncludePublicDesktop = IncludePublicDesktop;

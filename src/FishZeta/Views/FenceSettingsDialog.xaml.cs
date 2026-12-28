@@ -74,38 +74,73 @@ public partial class FenceSettingsDialog : Window
         ColorPresetPanel.Children.Clear();
         _presetButtons.Clear();
 
-        var chipStyle = (Style)FindResource("PresetChipButtonStyle");
+        var swatchStyle = (Style)FindResource("PresetSwatchButtonStyle");
         foreach (var preset in FenceSettingsDialogViewModel.Presets)
         {
-            var dot = new System.Windows.Shapes.Ellipse
+            var headerBrush = BrushHelper.CreateSolidBrush(preset.HeaderHex, System.Windows.Media.Color.FromRgb(39, 39, 39));
+            var bgBrush = BrushHelper.CreateSolidBrush(preset.BgHex, System.Windows.Media.Color.FromRgb(32, 32, 32));
+            var textBrush = BrushHelper.CreateSolidBrush(preset.TextHex, System.Windows.Media.Colors.White);
+
+            var miniFence = new Grid();
+            miniFence.RowDefinitions.Add(new RowDefinition { Height = new GridLength(11) });
+            miniFence.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+            var miniHeader = new Border
             {
-                Width = 10,
-                Height = 10,
-                Fill = BrushHelper.CreateSolidBrush(preset.BgHex, System.Windows.Media.Color.FromRgb(27, 32, 40)),
-                Stroke = BrushHelper.CreateSolidBrush(preset.BorderHex, System.Windows.Media.Colors.White),
-                StrokeThickness = 1.2,
-                Margin = new Thickness(0, 0, 6, 0),
+                Background = headerBrush,
+                CornerRadius = new CornerRadius(3, 3, 0, 0),
+                Padding = new Thickness(5, 0, 5, 0)
+            };
+            miniHeader.Child = new Border
+            {
+                Height = 2.5,
+                Width = 22,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                CornerRadius = new CornerRadius(1),
+                Background = textBrush,
+                Opacity = 0.78
+            };
+            Grid.SetRow(miniHeader, 0);
+
+            var miniBody = new Border
+            {
+                Background = bgBrush,
+                CornerRadius = new CornerRadius(0, 0, 3, 3),
+                Padding = new Thickness(5, 4, 5, 4)
+            };
+            var dots = new StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            var label = new TextBlock
+            for (var i = 0; i < 3; i++)
             {
-                Text = preset.Name,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            var content = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
-            content.Children.Add(dot);
-            content.Children.Add(label);
+                dots.Children.Add(new Border
+                {
+                    Width = 8,
+                    Height = 8,
+                    CornerRadius = new CornerRadius(2),
+                    Margin = new Thickness(0, 0, 4, 0),
+                    Background = textBrush,
+                    Opacity = i == 0 ? 0.42 : 0.22
+                });
+            }
+            miniBody.Child = dots;
+            Grid.SetRow(miniBody, 1);
+
+            miniFence.Children.Add(miniHeader);
+            miniFence.Children.Add(miniBody);
 
             var btn = new System.Windows.Controls.Button
             {
-                Style = chipStyle,
-                Content = content,
-                Foreground = BrushHelper.CreateSolidBrush(preset.TextHex, System.Windows.Media.Colors.White),
-                Background = BrushHelper.CreateSolidBrush(preset.HeaderHex, System.Windows.Media.Color.FromRgb(39, 39, 39)),
-                BorderThickness = new Thickness(1.5),
+                Style = swatchStyle,
+                Content = miniFence,
+                ToolTip = preset.Name,
                 Command = _vm.ApplyPresetCommand,
                 CommandParameter = preset
             };
+            System.Windows.Automation.AutomationProperties.SetName(btn, preset.Name);
             btn.SetResourceReference(BorderBrushProperty, "CardBorderBrush");
 
             _presetButtons.Add((btn, preset));
@@ -118,6 +153,7 @@ public partial class FenceSettingsDialog : Window
         foreach (var (btn, preset) in _presetButtons)
         {
             var isSelected = _vm.IsPresetSelected(preset);
+            btn.BorderThickness = isSelected ? new Thickness(2) : new Thickness(1);
             btn.SetResourceReference(BorderBrushProperty, isSelected ? "AccentBrush" : "CardBorderBrush");
         }
     }

@@ -36,6 +36,9 @@ public sealed partial class FenceSettingsDialogViewModel : ValidatableViewModelB
     private bool _portalShowHidden;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSmartRecent))]
+    [NotifyPropertyChangedFor(nameof(IsSmartBroken))]
+    [NotifyPropertyChangedFor(nameof(IsSmartByExt))]
     private int _smartQueryKindIndex;
 
     [ObservableProperty]
@@ -51,12 +54,17 @@ public sealed partial class FenceSettingsDialogViewModel : ValidatableViewModelB
     private bool _smartQueryRecursive;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDockNone))]
+    [NotifyPropertyChangedFor(nameof(IsDockLeft))]
+    [NotifyPropertyChangedFor(nameof(IsDockRight))]
+    [NotifyPropertyChangedFor(nameof(IsDockTop))]
     private int _edgeDockSideIndex;
 
     [ObservableProperty]
     private bool _fadeWhenInactive;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InactiveOpacityText))]
     private double _inactiveOpacity = 0.45;
 
     [ObservableProperty]
@@ -116,6 +124,9 @@ public sealed partial class FenceSettingsDialogViewModel : ValidatableViewModelB
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CornerStyleIndex))]
+    [NotifyPropertyChangedFor(nameof(IsCornerRound))]
+    [NotifyPropertyChangedFor(nameof(IsCornerSmall))]
+    [NotifyPropertyChangedFor(nameof(IsCornerSquare))]
     [NotifyPropertyChangedFor(nameof(PreviewOuterCornerRadius))]
     [NotifyPropertyChangedFor(nameof(PreviewHeaderCornerRadius))]
     [NotifyPropertyChangedFor(nameof(PreviewBodyCornerRadius))]
@@ -214,8 +225,69 @@ public sealed partial class FenceSettingsDialogViewModel : ValidatableViewModelB
         }
     }
 
+    public bool IsCornerRound
+    {
+        get => CornerStyle == FenceCornerStyle.Round;
+        set { if (value) CornerStyle = FenceCornerStyle.Round; }
+    }
+
+    public bool IsCornerSmall
+    {
+        get => CornerStyle == FenceCornerStyle.RoundSmall;
+        set { if (value) CornerStyle = FenceCornerStyle.RoundSmall; }
+    }
+
+    public bool IsCornerSquare
+    {
+        get => CornerStyle == FenceCornerStyle.DoNotRound;
+        set { if (value) CornerStyle = FenceCornerStyle.DoNotRound; }
+    }
+
+    public bool IsDockNone
+    {
+        get => EdgeDockSideIndex == 0;
+        set { if (value) EdgeDockSideIndex = 0; }
+    }
+
+    public bool IsDockLeft
+    {
+        get => EdgeDockSideIndex == 1;
+        set { if (value) EdgeDockSideIndex = 1; }
+    }
+
+    public bool IsDockRight
+    {
+        get => EdgeDockSideIndex == 2;
+        set { if (value) EdgeDockSideIndex = 2; }
+    }
+
+    public bool IsDockTop
+    {
+        get => EdgeDockSideIndex == 3;
+        set { if (value) EdgeDockSideIndex = 3; }
+    }
+
+    public bool IsSmartRecent
+    {
+        get => SmartQueryKindIndex == 0;
+        set { if (value) SmartQueryKindIndex = 0; }
+    }
+
+    public bool IsSmartBroken
+    {
+        get => SmartQueryKindIndex == 1;
+        set { if (value) SmartQueryKindIndex = 1; }
+    }
+
+    public bool IsSmartByExt
+    {
+        get => SmartQueryKindIndex == 2;
+        set { if (value) SmartQueryKindIndex = 2; }
+    }
+
     public string PreviewTitle => string.IsNullOrWhiteSpace(Title) ? Strings.FenceSettings_PreviewDefaultTitle : Title.Trim();
     public string OpacityText => $"{(int)Math.Round(Opacity * 100)}%";
+    public string InactiveOpacityText => $"{(int)Math.Round(InactiveOpacity * 100)}%";
     public string IconSizeText => IsListView
         ? string.Format(Strings.FenceSettings_IconSizeListFormat, IconSize, Math.Clamp((int)Math.Round(IconSize * 0.42), 16, 28))
         : string.Format(Strings.FenceSettings_IconSizeFormat, IconSize);

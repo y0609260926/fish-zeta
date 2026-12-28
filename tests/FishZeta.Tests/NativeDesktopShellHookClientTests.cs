@@ -1,7 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
-using FishZeta.Concertante.Laboratories;
 using FishZeta.Interop;
 using FishZeta.Models;
 using Xunit;
@@ -14,13 +13,16 @@ public sealed class NativeDesktopShellHookClientTests
     public void DesktopSharedHeaders_SizesMatchNativeCppLayout()
     {
         Assert.Equal("FishZeta.Concertante.dll", NativeDesktopShellHookClient.DllFileName);
-        Assert.Equal(2u, NativeDesktopShellHookClient.ProtocolVersion);
+        Assert.Equal(3u, NativeDesktopShellHookClient.ProtocolVersion);
         Assert.Equal(68, Marshal.SizeOf<DesktopFilterSharedHeader>());
-        Assert.Equal(40, Marshal.SizeOf<DesktopEventSharedHeader>());
+        Assert.Equal(96, Marshal.SizeOf<DesktopEventSharedHeader>());
+        Assert.Equal(40, Marshal.SizeOf<DesktopSnapshotSharedHeader>());
+        Assert.Equal(12, Marshal.SizeOf<DesktopSnapshotItemRecordHeader>());
+        Assert.Equal(28, Marshal.SizeOf<FishZetaInstallDiagnostics>());
     }
 
     [Fact]
-    public void WriteAndReadSharedBuffer_RoundTripsV2FlagsCallbackAndRepositionPayload()
+    public void WriteAndReadSharedBuffer_RoundTripsV3FlagsCallbackAndRepositionPayload()
     {
         var buffer = new byte[4096];
         var keys = new[]
@@ -50,7 +52,7 @@ public sealed class NativeDesktopShellHookClientTests
             extraFlags: extraFlags,
             callbackHwnd: new IntPtr(0x202BF),
             repositionSeq: 7u,
-            repositionX: 640,
+            repositionX: -640,
             repositionY: 420,
             repositionRawKeys: repositionKeys);
 
@@ -66,7 +68,7 @@ public sealed class NativeDesktopShellHookClientTests
         Assert.Equal(0x101AEul, header.ListViewHwnd);
         Assert.Equal(0x202BFul, header.CallbackHwnd);
         Assert.Equal(7u, header.RepositionSeq);
-        Assert.Equal(640, header.RepositionX);
+        Assert.Equal(-640, header.RepositionX);
         Assert.Equal(420, header.RepositionY);
         Assert.Contains(@"c:\users\test\desktop\report.pdf", parsed);
         Assert.Contains(@"c:\users\test\desktop\folder", parsed);
@@ -98,7 +100,7 @@ public sealed class NativeDesktopShellHookClientTests
     }
 
     [Fact]
-    public void TryReadEventBuffer_RoundTripsRectAndCapturedPathsAndRejectsOddGeneration()
+    public void TryReadEventBuffer_RoundTripsRectDiagnosticsAndCapturedPathsAndRejectsOddGeneration()
     {
         var buffer = new byte[2048];
         var headerSize = Marshal.SizeOf<DesktopEventSharedHeader>();
@@ -128,7 +130,22 @@ public sealed class NativeDesktopShellHookClientTests
             RectRight = 280,
             RectBottom = 520,
             EntryCount = 2u,
-            PayloadBytes = (uint)offset
+            PayloadBytes = (uint)offset,
+            HookState = (uint)HookLifecycleState.Attached,
+            LastAppliedGeneration = 12u,
+            AppliedHiddenCount = 5u,
+            ParkedIconCount = 5u,
+            DiagFlags = NativeDesktopShellHookClient.DiagManagedAutoArrange
+                        | NativeDesktopShellHookClient.DiagDropTargetProxyInstalled
+                        | NativeDesktopShellHookClient.DiagFolderViewCached
+                        | NativeDesktopShellHookClient.DiagLayoutEngineActive,
+            ExplorerPid = 4321u,
+            AttachedDefViewHwnd = 0x101ACul,
+            AttachedListViewHwnd = 0x101AEul,
+            LastFailureStage = (uint)HookFailureStage.None,
+            LastWin32Error = 0u,
+            LastComHResult = 0,
+            SyncAckSeq = 12u
         };
         MemoryMarshal.Write(buffer, in evHeader);
 
@@ -138,6 +155,14 @@ public sealed class NativeDesktopShellHookClientTests
         Assert.Equal(100, parsedHeader.RectTop);
         Assert.Equal(280, parsedHeader.RectRight);
         Assert.Equal(520, parsedHeader.RectBottom);
+        Assert.Equal((uint)HookLifecycleState.Attached, parsedHeader.HookState);
+        Assert.Equal(12u, parsedHeader.LastAppliedGeneration);
+        Assert.Equal(5u, parsedHeader.AppliedHiddenCount);
+        Assert.Equal(5u, parsedHeader.ParkedIconCount);
+        Assert.Equal(4321u, parsedHeader.ExplorerPid);
+        Assert.Equal(0x101ACul, parsedHeader.AttachedDefViewHwnd);
+        Assert.Equal(0x101AEul, parsedHeader.AttachedListViewHwnd);
+        Assert.Equal(12u, parsedHeader.SyncAckSeq);
         Assert.Equal(items, parsedPaths);
 
         evHeader.Generation = 5u;
@@ -146,15 +171,67 @@ public sealed class NativeDesktopShellHookClientTests
     }
 
     [Fact]
-    public void SyncHiddenDesktopItems_WhenDllMissing_DegradesGracefullyWithoutThrowing()
+    public void SnapshotBuffer_WriteApplyAndReadCapture_RoundTripsCoordinatesIncludingNegativeMonitorCoords()
+    {
+        var buffer = new byte[4096];
+        var input = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
+        {
+            [@"C:\Users\Test\Desktop\LeftMonitor.lnk"] = new() { X = -1420, Y = 180 },
+            [@"C:\Users\Test\Desktop\Primary.txt"] = new() { X = 320, Y = 540 },
+            [$"{SystemShellIcons.ShellPrefix}{SystemShellIcons.RecycleBinClsid}"] = new() { X = 40, Y = 40 }
+        };
+
+        var written = NativeDesktopShellHookClient.WriteSnapshotApplyBuffer(buffer, commandSeq: 17u, input);
+        Assert.Equal(3, written);
+
+        // Simulate native Concertante completing a Capture command with the same item record format
+        var header = MemoryMarshal.Read<DesktopSnapshotSharedHeader>(buffer);
+        Assert.Equal(NativeDesktopShellHookClient.ProtocolMagic, header.Magic);
+        Assert.Equal(NativeDesktopShellHookClient.ProtocolVersion, header.Version);
+        Assert.Equal(17u, header.CommandSeq);
+        Assert.Equal((uint)SnapshotCommandKind.Apply, header.CommandKind);
+
+        header.ResultSeq = 17u;
+        header.ResultHResult = 0;
+        header.ResultFlags = NativeDesktopShellHookClient.SnapshotFlagAutoArrange
+                             | NativeDesktopShellHookClient.SnapshotFlagSnapToGrid;
+        MemoryMarshal.Write(buffer, in header);
+
+        Assert.True(NativeDesktopShellHookClient.TryReadSnapshotCaptureBuffer(buffer, expectedSeq: 17u, out var resultHeader, out var parsed));
+        Assert.Equal(NativeDesktopShellHookClient.SnapshotFlagAutoArrange | NativeDesktopShellHookClient.SnapshotFlagSnapToGrid, resultHeader.ResultFlags);
+        Assert.Equal(3, parsed.Count);
+        Assert.Equal(-1420, parsed[@"C:\Users\Test\Desktop\LeftMonitor.lnk"].X);
+        Assert.Equal(180, parsed[@"C:\Users\Test\Desktop\LeftMonitor.lnk"].Y);
+        Assert.Equal(320, parsed[@"C:\Users\Test\Desktop\Primary.txt"].X);
+        Assert.Equal(540, parsed[@"C:\Users\Test\Desktop\Primary.txt"].Y);
+
+        // Mismatched ResultSeq or failure HRESULT must be rejected
+        Assert.False(NativeDesktopShellHookClient.TryReadSnapshotCaptureBuffer(buffer, expectedSeq: 18u, out _, out _));
+
+        header.ResultHResult = unchecked((int)0x80004005); // E_FAIL
+        MemoryMarshal.Write(buffer, in header);
+        Assert.False(NativeDesktopShellHookClient.TryReadSnapshotCaptureBuffer(buffer, expectedSeq: 17u, out _, out _));
+    }
+
+    [Fact]
+    public void SyncHiddenDesktopItems_WhenDllMissing_TransitionsToFaultedWithStructuredDiagnostics()
     {
         var missingDll = Path.Combine(Path.GetTempPath(), $"missing_{Guid.NewGuid():N}.dll");
         using var client = new NativeDesktopShellHookClient(customDllPath: missingDll);
 
         Assert.False(client.IsHookDllAvailable);
         Assert.False(client.IsAttached);
+        Assert.Equal(HookLifecycleState.Detached, client.LifecycleState);
+
         Assert.False(client.SyncHiddenDesktopItems([@"C:\Users\Test\Desktop\A.lnk"], enabled: true));
         Assert.False(client.IsAttached);
+        Assert.Equal(HookLifecycleState.Faulted, client.LifecycleState);
+
+        var diag = client.GetDiagnosticsSnapshot();
+        Assert.Equal(HookLifecycleState.Faulted, diag.State);
+        Assert.Equal(HookFailureStage.LoadDll, diag.LastFailureStage);
+        Assert.False(diag.DllAvailable);
+        Assert.Equal(3u, diag.ProtocolVersion);
     }
 
     [Fact]
@@ -176,33 +253,22 @@ public sealed class NativeDesktopShellHookClientTests
     }
 
     [Fact]
-    public void FencesLayoutLab_ResolvesModeAndRoundTripsLabProtocolFlag()
+    public void DesktopHostHelper_IsExplorerImagePath_MatchesExplorerCaseInsensitively()
     {
-        var cfg = new AppConfig();
-        Assert.False(cfg.EnableLabFencesLayoutEngine);
-        Assert.Equal(DesktopHookEngineMode.NativeStandard, FencesLayoutLab.ResolveMode(cfg));
-        Assert.Equal(0u, FencesLayoutLab.BuildProtocolFlags(hideFencedIcons: true, enableLabFencesLayout: false));
-        Assert.Equal(0u, FencesLayoutLab.BuildProtocolFlags(hideFencedIcons: false, enableLabFencesLayout: true));
+        Assert.True(DesktopHostHelper.IsExplorerImagePath(@"C:\Windows\explorer.exe"));
+        Assert.True(DesktopHostHelper.IsExplorerImagePath(@"C:\WINDOWS\EXPLORER.EXE"));
+        Assert.False(DesktopHostHelper.IsExplorerImagePath(@"C:\Windows\System32\notepad.exe"));
+        Assert.False(DesktopHostHelper.IsExplorerImagePath(null));
+        Assert.False(DesktopHostHelper.IsExplorerImagePath(""));
+    }
 
-        cfg.EnableLabFencesLayoutEngine = true;
-        Assert.Equal(DesktopHookEngineMode.FencesLab, FencesLayoutLab.ResolveMode(cfg));
-        Assert.Equal(
-            NativeDesktopShellHookClient.FlagLabFencesLayout,
-            FencesLayoutLab.BuildProtocolFlags(hideFencedIcons: true, enableLabFencesLayout: true));
-
-        var buffer = new byte[1024];
-        var flags = NativeDesktopShellHookClient.FlagDoubleClickNotify | FencesLayoutLab.FlagLabFencesLayout;
-        NativeDesktopShellHookClient.WriteSharedBuffer(
-            buffer,
-            ownerPid: 42u,
-            generation: 1u,
-            enabled: true,
-            defViewHwnd: new IntPtr(0x1111),
-            listViewHwnd: new IntPtr(0x2222),
-            rawKeys: [@"C:\Users\Test\Desktop\Doc.txt"],
-            extraFlags: flags);
-
-        Assert.True(NativeDesktopShellHookClient.TryReadSharedBuffer(buffer, out var header, out _));
-        Assert.Equal(NativeDesktopShellHookClient.FlagEnabled | flags, header.Flags);
+    [Fact]
+    public void MonitorHelper_ConvertPhysicalRectToDips_PreservesNegativeOriginSignAndPositiveExtent()
+    {
+        var rect = MonitorHelper.ConvertPhysicalRectToDips(-960, -240, 480, 320);
+        Assert.True(rect.X < 0);
+        Assert.True(rect.Y < 0);
+        Assert.True(rect.Width > 0);
+        Assert.True(rect.Height > 0);
     }
 }

@@ -44,122 +44,54 @@ public sealed class ShutdownRestoreArchitectureTests
         };
 
     [Fact]
-    public void SessionSnapshot_AtomicWrite_RoundTripsVersionHashTopologyAndFlags()
+    public void ManualSnapshot_AtomicSaveAndRestore_RoundTripsAndRespectsShutdownIsolation()
     {
-        var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_sess_snap_{Guid.NewGuid():N}");
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_manual_snap_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
-        var sessionPath = Path.Combine(tempRoot, "session-layout-snapshot.json");
         var manualPath = Path.Combine(tempRoot, "desktop-positions.json");
 
         try
         {
-            var provider = new MockShellViewProvider();
-            var topology = MakeTopology(2560, 1440, 1392, 125);
-            var svc = new DesktopLayoutSnapshotService(provider, manualPath, customSessionSnapshotPath: sessionPath);
-
-            var live = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
+            var provider = new MockShellViewProvider
             {
-                [@"C:\Desktop\Keep.txt"] = new() { X = 120, Y = 240 }
+                AutoArrange = false,
+                SnapToGrid = true
             };
-            var parked = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
-            {
-                [@"C:\Desktop\Fenced.pdf"] = new() { X = 900, Y = 500 }
-            };
+            provider.LivePositions[@"C:\Desktop\Keep.txt"] = new() { X = 120, Y = 240 };
+            provider.LivePositions[@"C:\Desktop\Fenced.pdf"] = new() { X = 900, Y = 500 };
 
-            var saved = svc.SaveSessionSnapshotNormal(
-                live,
-                parked,
-                hiddenKeys: [@"C:\Desktop\Fenced.pdf"],
-                topology: topology,
-                autoArrange: false,
-                snapToGrid: true,
-                isSessionEnding: false);
+            var svc = new DesktopLayoutSnapshotService(provider, manualPath);
 
-            Assert.NotNull(saved);
-            Assert.Equal(2, saved.SnapshotVersion);
-            Assert.NotNull(saved.ContentHash);
-            Assert.Equal(12, saved.ContentHash.Length);
-            Assert.Matches("^[0-9a-f]{12}$", saved.ContentHash);
-            Assert.Equal(DesktopLifecyclePhase.NormalSave, saved.Phase);
-            Assert.False(saved.AutoArrange);
-            Assert.True(saved.SnapToGrid);
-            Assert.Equal(topology.Signature, saved.DisplayTopology?.Signature);
+            // Normal save succeeds and records v2 package
+            var savedCount = svc.SaveCurrentLayout(isSessionEnding: false);
+            Assert.Equal(2, savedCount);
+            Assert.True(svc.HasSavedLayout());
 
-            var loaded = svc.LoadSessionSnapshot(out var hashValid);
-            Assert.True(hashValid);
-            Assert.NotNull(loaded);
-            Assert.Equal(saved.ContentHash, loaded.ContentHash);
-            Assert.Equal(2, loaded.Positions.Count);
-            Assert.Equal(900, loaded.Positions[@"C:\Desktop\Fenced.pdf"].X);
-            Assert.Equal(500, loaded.Positions[@"C:\Desktop\Fenced.pdf"].Y);
-            Assert.Single(loaded.PendingShutdownHiddenKeys);
-        }
-        finally
-        {
-            if (Directory.Exists(tempRoot))
-                Directory.Delete(tempRoot, recursive: true);
-        }
-    }
+            var pkg = JsonSerializer.Deserialize(
+                File.ReadAllBytes(manualPath),
+                FishZetaJsonContext.Default.DesktopLayoutSnapshotPackage);
+            Assert.NotNull(pkg);
+            Assert.Equal(2, pkg.SnapshotVersion);
+            Assert.NotNull(pkg.ContentHash);
+            Assert.Equal(12, pkg.ContentHash.Length);
+            Assert.Matches("^[0-9a-f]{12}$", pkg.ContentHash);
+            Assert.False(pkg.AutoArrange);
+            Assert.True(pkg.SnapToGrid);
 
-    [Fact]
-    public void SessionSnapshot_ShutdownIsolation_BlocksRuntimeOverwriteDuringSessionEnding()
-    {
-        var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_shut_iso_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempRoot);
-        var sessionPath = Path.Combine(tempRoot, "session-layout-snapshot.json");
-        var manualPath = Path.Combine(tempRoot, "desktop-positions.json");
-
-        try
-        {
-            var provider = new MockShellViewProvider();
-            provider.LivePositions[@"C:\Desktop\A.lnk"] = new() { X = 600, Y = 300 };
-            var topology = MakeTopology(1920, 1080, 1040, 100);
-            var svc = new DesktopLayoutSnapshotService(provider, manualPath, customSessionSnapshotPath: sessionPath);
-
-            // Initial valid save
-            var initial = svc.SaveSessionSnapshotNormal(
-                provider.LivePositions,
-                new Dictionary<string, DesktopIconPos>(),
-                hiddenKeys: [@"C:\Desktop\A.lnk"],
-                topology,
-                autoArrange: false,
-                snapToGrid: false,
-                isSessionEnding: false);
-            Assert.NotNull(initial);
-            Assert.Equal(1, svc.SaveCurrentLayout(isSessionEnding: false));
-
-            // Simulate Explorer scrambling coordinates during shutdown
-            provider.LivePositions[@"C:\Desktop\A.lnk"] = new() { X = 0, Y = 0 };
-
-            // Shutdown isolation: both normal save and manual save refuse writes
-            Assert.Null(svc.SaveSessionSnapshotNormal(
-                provider.LivePositions,
-                new Dictionary<string, DesktopIconPos>(),
-                hiddenKeys: [],
-                topology,
-                autoArrange: false,
-                snapToGrid: false,
-                isSessionEnding: true));
+            // Simulate Explorer scrambling coordinates during shutdown: save must refuse while session is ending
+            provider.LivePositions[@"C:\Desktop\Keep.txt"] = new() { X = 0, Y = 0 };
+            provider.LivePositions[@"C:\Desktop\Fenced.pdf"] = new() { X = 0, Y = 80 };
             Assert.Equal(0, svc.SaveCurrentLayout(isSessionEnding: true));
+            Assert.Equal(1, provider.CaptureCallCount);
 
-            // Freeze preserves last valid coordinates without reading live scrambled Explorer
-            var frozen = svc.FreezeSessionSnapshotForShutdown(
-                preservedParkedPositions: new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
-                {
-                    [@"C:\Desktop\A.lnk"] = new() { X = 600, Y = 300 }
-                },
-                hiddenKeys: [@"C:\Desktop\A.lnk"],
-                fallbackTopology: topology,
-                fallbackAutoArrange: false,
-                fallbackSnapToGrid: false,
-                shutdownReason: DesktopShutdownReason.Shutdown,
-                pendingRestoreAfterShutdown: true);
-
-            Assert.Equal(DesktopLifecyclePhase.QueryEndSession, frozen.Phase);
-            Assert.True(frozen.PendingRestoreAfterShutdown);
-            Assert.Equal(600, frozen.Positions[@"C:\Desktop\A.lnk"].X);
-            Assert.Equal(300, frozen.Positions[@"C:\Desktop\A.lnk"].Y);
-            Assert.Equal(0, provider.CaptureCallCount - 1); // Only initial manual save captured live
+            // Restore replays the saved coordinates through the single IDesktopIconPositionProvider
+            var (applied, saved) = svc.RestoreSavedLayout();
+            Assert.Equal(2, saved);
+            Assert.Equal(2, applied);
+            Assert.Equal(120, provider.LivePositions[@"C:\Desktop\Keep.txt"].X);
+            Assert.Equal(240, provider.LivePositions[@"C:\Desktop\Keep.txt"].Y);
+            Assert.Equal(900, provider.LivePositions[@"C:\Desktop\Fenced.pdf"].X);
+            Assert.Equal(500, provider.LivePositions[@"C:\Desktop\Fenced.pdf"].Y);
         }
         finally
         {
@@ -195,256 +127,41 @@ public sealed class ShutdownRestoreArchitectureTests
     }
 
     [Fact]
-    public async Task DesktopStartupGate_WaitsForAvailabilityAndTwoConsecutiveStableEnumerations()
+    public void LegacyMigration_OneShotCleanup_ClearsHiddenAttributesAndLegacyPositionsWithoutShellPolling()
     {
-        var topology = MakeTopology();
-        var round = 0;
-        (bool WindowReady, bool ShellAvailable, string[] Keys)[] steps =
-        [
-            (false, false, []),
-            (true, false, []),
-            (true, true, ["a.lnk"]),
-            (true, true, ["a.lnk", "b.lnk"]),
-            (true, true, ["a.lnk", "b.lnk"])
-        ];
-        var deterministicGate = new DesktopStartupGate(
-            areDesktopWindowsReady: () =>
-            {
-                var idx = Math.Min(round, steps.Length - 1);
-                var ready = steps[idx].WindowReady;
-                if (!ready) round++;
-                return ready;
-            },
-            captureShellSnapshot: () =>
-            {
-                var idx = Math.Min(round++, steps.Length - 1);
-                var step = steps[idx];
-                var pos = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase);
-                foreach (var k in step.Keys)
-                    pos[k] = new DesktopIconPos { X = 100, Y = 200 };
-                return new DesktopShellSnapshot(step.ShellAvailable, pos, false, false);
-            },
-            getCurrentTopology: () => topology,
-            subscribeDisplayEvents: false);
-
-        var saved = new DesktopLayoutSnapshotPackage
-        {
-            SnapshotVersion = 2,
-            DisplayTopology = topology,
-            Positions = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["a.lnk"] = new() { X = 100, Y = 200 },
-                ["b.lnk"] = new() { X = 200, Y = 200 }
-            }
-        };
-
-        var result = await deterministicGate.WaitForReadyAsync(
-            saved,
-            savedSnapshotHashValid: true,
-            CancellationToken.None,
-            maxWait: TimeSpan.FromSeconds(2),
-            checkInterval: TimeSpan.FromMilliseconds(5));
-
-        Assert.True(result.IsReady);
-        Assert.True(result.TopologyMatched);
-        Assert.False(result.CoordinatesTransformed);
-        Assert.Equal(5, result.StabilizationRounds);
-        Assert.Equal(2, result.LiveSnapshot.Positions.Count);
-    }
-
-    [Fact]
-    public async Task DesktopStartupGate_DetectsTopologyMismatchAndMarksTransformRequired()
-    {
-        var savedTopology = MakeTopology(1920, 1080, 1040, 100);
-        var bootTopology = MakeTopology(2560, 1440, 1392, 125);
-
-        var gate = new DesktopStartupGate(
-            areDesktopWindowsReady: () => true,
-            captureShellSnapshot: () => new DesktopShellSnapshot(
-                IsAvailable: true,
-                Positions: new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["a.lnk"] = new() { X = 0, Y = 0 }
-                },
-                AutoArrange: false,
-                SnapToGrid: false),
-            getCurrentTopology: () => bootTopology,
-            topologySettleWindow: TimeSpan.FromMilliseconds(20),
-            subscribeDisplayEvents: false);
-
-        var saved = new DesktopLayoutSnapshotPackage
-        {
-            SnapshotVersion = 2,
-            DisplayTopology = savedTopology,
-            Positions = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["a.lnk"] = new() { X = 800, Y = 400 }
-            }
-        };
-
-        var result = await gate.WaitForReadyAsync(
-            saved,
-            savedSnapshotHashValid: true,
-            CancellationToken.None,
-            maxWait: TimeSpan.FromSeconds(2),
-            checkInterval: TimeSpan.FromMilliseconds(5));
-
-        Assert.True(result.IsReady);
-        Assert.False(result.TopologyMatched);
-        Assert.True(result.CoordinatesTransformed);
-    }
-
-    [Fact]
-    public void DirectRestartSimulation_AutoStartOff_RunOnceRestoreConvergesWithZeroMismatch()
-    {
-        var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_sim_off_{Guid.NewGuid():N}");
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_legacy_mig_{Guid.NewGuid():N}");
         var fakeDesktop = Path.Combine(tempRoot, "Desktop");
-        var fakePublic = Path.Combine(tempRoot, "PublicDesktop");
-        var configPath = Path.Combine(tempRoot, "config.json");
-        var sessionPath = Path.Combine(tempRoot, "session-layout-snapshot.json");
-        var manualPath = Path.Combine(tempRoot, "desktop-positions.json");
         Directory.CreateDirectory(fakeDesktop);
-        Directory.CreateDirectory(fakePublic);
 
         try
         {
-            var filePath = Path.Combine(fakeDesktop, "Deck.pptx");
-            File.WriteAllText(filePath, "slides");
-            var origAttrs = File.GetAttributes(filePath);
-            var topology = MakeTopology();
+            var normalFile = Path.Combine(fakeDesktop, "Deck.pptx");
+            var alreadyHiddenFile = Path.Combine(fakeDesktop, "Secret.txt");
+            var deletedFile = Path.Combine(fakeDesktop, "Removed.lnk");
 
-            var provider = new MockShellViewProvider();
-            provider.LivePositions[filePath] = new() { X = 1120, Y = 460 };
+            File.WriteAllText(normalFile, "slides");
+            File.WriteAllText(alreadyHiddenFile, "secret");
 
-            var configService = new ConfigService(configPath);
-            var config = ConfigService.CreateDefaultConfig();
-            config.NativeHiddenAttributes[filePath] = (int)origAttrs;
-            config.NativeIconPositions[filePath] = new DesktopIconPos { X = 1120, Y = 460 };
-            File.SetAttributes(filePath, origAttrs | FileAttributes.Hidden);
-            configService.Save(config);
+            var normalOrig = File.GetAttributes(normalFile);
+            File.SetAttributes(normalFile, normalOrig | FileAttributes.Hidden);
 
-            var snapshotSvc = new DesktopLayoutSnapshotService(provider, manualPath, customSessionSnapshotPath: sessionPath);
-            var frozen = snapshotSvc.FreezeSessionSnapshotForShutdown(
-                config.NativeIconPositions,
-                config.NativeHiddenAttributes.Keys,
-                topology,
-                fallbackAutoArrange: false,
-                fallbackSnapToGrid: false,
-                shutdownReason: DesktopShutdownReason.Shutdown,
-                pendingRestoreAfterShutdown: true);
-
-            // Simulate reboot where Explorer placed the icon at (0, 0)
-            provider.LivePositions[filePath] = new() { X = 0, Y = 0 };
-            var captureLogger = new CapturingLogger();
-
-            var restored = CrashRecoveryService.RunStandaloneRestore(
-                customConfigPath: configPath,
-                logger: captureLogger,
-                positionProvider: provider,
-                customUserDesktopDir: fakeDesktop,
-                customPublicDesktopDir: fakePublic,
-                notifyShell: true,
-                customSessionSnapshotPath: sessionPath,
-                getCurrentTopologyOverride: () => topology);
-
-            Assert.True(restored);
-            Assert.True((File.GetAttributes(filePath) & FileAttributes.Hidden) == 0);
-            Assert.Equal(1120, provider.LivePositions[filePath].X);
-            Assert.Equal(460, provider.LivePositions[filePath].Y);
-
-            var afterSnapshot = snapshotSvc.LoadSessionSnapshot(out var hashValid);
-            Assert.True(hashValid);
-            Assert.NotNull(afterSnapshot);
-            Assert.False(afterSnapshot.PendingRestoreAfterShutdown);
-
-            var records = captureLogger.ParseLifecycleRecords();
-            var unfence = Assert.Single(records, r => r.Phase == DesktopLifecyclePhase.UnfenceRelease);
-            var restore = Assert.Single(records, r => r.Phase == DesktopLifecyclePhase.RestoreApply);
-            Assert.Equal(frozen.ContentHash, unfence.SnapshotHash);
-            Assert.Equal(frozen.ContentHash, restore.SnapshotHash);
-            Assert.Equal(0, restore.MismatchCount);
-            Assert.Empty(restore.SampleDiff);
-        }
-        finally
-        {
-            if (Directory.Exists(tempRoot))
-                Directory.Delete(tempRoot, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void DirectRestartSimulation_AutoStartOn_KeepsParkedAcrossShutdownAndNormalExitRestoresExactPositions()
-    {
-        var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_sim_on_{Guid.NewGuid():N}");
-        var fakeDesktop = Path.Combine(tempRoot, "Desktop");
-        var fakePublic = Path.Combine(tempRoot, "PublicDesktop");
-        var sessionPath = Path.Combine(tempRoot, "session-layout-snapshot.json");
-        var manualPath = Path.Combine(tempRoot, "desktop-positions.json");
-        Directory.CreateDirectory(fakeDesktop);
-        Directory.CreateDirectory(fakePublic);
-
-        try
-        {
-            var filePath = Path.Combine(fakeDesktop, "Project.docx");
-            File.WriteAllText(filePath, "doc");
-            var origAttrs = File.GetAttributes(filePath);
-            var topology = MakeTopology();
-
-            var provider = new MockShellViewProvider();
-            provider.LivePositions[filePath] = new() { X = 740, Y = 380 };
+            var hiddenOrig = File.GetAttributes(alreadyHiddenFile) | FileAttributes.Hidden;
+            File.SetAttributes(alreadyHiddenFile, hiddenOrig);
 
             var config = ConfigService.CreateDefaultConfig();
-            config.NativeHiddenAttributes[filePath] = (int)origAttrs;
-            config.NativeIconPositions[filePath] = new DesktopIconPos { X = 740, Y = 380 };
-            File.SetAttributes(filePath, origAttrs | FileAttributes.Hidden);
+            config.NativeHiddenAttributes[normalFile] = (int)normalOrig;
+            config.NativeHiddenAttributes[alreadyHiddenFile] = (int)hiddenOrig;
+            config.NativeHiddenAttributes[deletedFile] = (int)FileAttributes.Normal;
+            config.NativeIconPositions[normalFile] = new DesktopIconPos { X = 1120, Y = 460 };
+            config.NativeIconPositions[deletedFile] = new DesktopIconPos { X = 320, Y = 240 };
 
-            // Freeze snapshot across shutdown while keeping file hidden so Explorer never scrambles it
-            var snapshotSvc = new DesktopLayoutSnapshotService(provider, manualPath, customSessionSnapshotPath: sessionPath);
-            var frozen = snapshotSvc.FreezeSessionSnapshotForShutdown(
-                config.NativeIconPositions,
-                config.NativeHiddenAttributes.Keys,
-                topology,
-                fallbackAutoArrange: false,
-                fallbackSnapToGrid: false,
-                shutdownReason: DesktopShutdownReason.Shutdown,
-                pendingRestoreAfterShutdown: true);
+            var restored = LegacyHiddenAttributeMigration.CleanUpIfNeeded(config, logger: null, notifyShell: false);
 
-            Assert.True((File.GetAttributes(filePath) & FileAttributes.Hidden) != 0);
-            Assert.True(frozen.PendingRestoreAfterShutdown);
-
-            // Simulate next boot where icon stays parked, then user exits FishZeta normally
-            provider.LivePositions[filePath] = new() { X = 0, Y = 0 };
-            var logger = new CapturingLogger();
-            using var controller = new NativeDesktopIconController(
-                logger: new TypedCapturingLogger<NativeDesktopIconController>(logger),
-                provider,
-                useDeferredShellWait: true,
-                pollIntervalMs: 5,
-                verifyDelayMs: 5,
-                maxWaitAttempts: 5);
-
-            var restored = controller.RestoreAllHiddenIcons(
-                config,
-                fakeDesktop,
-                fakePublic,
-                notifyShell: true,
-                waitForPositionRestore: true,
-                shutdownReason: DesktopShutdownReason.NormalExit,
-                snapshotHash: frozen.ContentHash,
-                snapshotVersion: frozen.SnapshotVersion,
-                targetTopology: topology);
-
-            Assert.True(restored);
-            Assert.True((File.GetAttributes(filePath) & FileAttributes.Hidden) == 0);
-            Assert.Equal(740, provider.LivePositions[filePath].X);
-            Assert.Equal(380, provider.LivePositions[filePath].Y);
+            Assert.Equal(2, restored);
+            Assert.True((File.GetAttributes(normalFile) & FileAttributes.Hidden) == 0);
+            Assert.True((File.GetAttributes(alreadyHiddenFile) & FileAttributes.Hidden) != 0);
             Assert.Empty(config.NativeHiddenAttributes);
             Assert.Empty(config.NativeIconPositions);
-
-            var restoreRecord = Assert.Single(logger.ParseLifecycleRecords(), r => r.Phase == DesktopLifecyclePhase.RestoreApply);
-            Assert.Equal(DesktopShutdownReason.NormalExit, restoreRecord.ShutdownReason);
-            Assert.Equal(0, restoreRecord.MismatchCount);
-            Assert.Equal(frozen.ContentHash, restoreRecord.SnapshotHash);
         }
         finally
         {
@@ -536,73 +253,6 @@ public sealed class ShutdownRestoreArchitectureTests
         }
     }
 
-    [Fact]
-    public async Task NativeDesktopIconController_ConcurrentRehideDuringAsyncRestore_DoesNotThrowCollectionModified()
-    {
-        var tempRoot = Path.Combine(Path.GetTempPath(), $"fishzeta_rehide_race_{Guid.NewGuid():N}");
-        var fakeDesktop = Path.Combine(tempRoot, "Desktop");
-        var fakePublic = Path.Combine(tempRoot, "PublicDesktop");
-        Directory.CreateDirectory(fakeDesktop);
-        Directory.CreateDirectory(fakePublic);
-
-        try
-        {
-            var files = Enumerable.Range(0, 6)
-                .Select(i =>
-                {
-                    var p = Path.Combine(fakeDesktop, $"Item{i}.txt");
-                    File.WriteAllText(p, "x");
-                    return p;
-                })
-                .ToList();
-
-            var provider = new MockShellViewProvider();
-            foreach (var f in files)
-                provider.LivePositions[f] = new DesktopIconPos { X = 300, Y = 300 };
-
-            var config = ConfigService.CreateDefaultConfig();
-            config.Fences =
-            [
-                new FenceModel
-                {
-                    Title = "Docs",
-                    Items = files.Select(f => new FenceItemModel { Path = f }).ToList()
-                }
-            ];
-
-            var logger = new CapturingLogger();
-            using var controller = new NativeDesktopIconController(
-                logger: new TypedCapturingLogger<NativeDesktopIconController>(logger),
-                provider,
-                useDeferredShellWait: true,
-                pollIntervalMs: 5,
-                verifyDelayMs: 15,
-                maxWaitAttempts: 10);
-
-            // Seed legacy hidden state directly (SyncFencedIcons no longer hides files on disk)
-            foreach (var f in files)
-            {
-                var origAttrs = File.GetAttributes(f);
-                File.SetAttributes(f, origAttrs | FileAttributes.Hidden);
-                config.NativeHiddenAttributes[f] = (int)origAttrs;
-                config.NativeIconPositions[f] = new DesktopIconPos { X = 300, Y = 300 };
-            }
-
-            // Release all legacy hidden icons via async path, then call SyncFencedIcons concurrently
-            Assert.True(controller.RestoreAllHiddenIcons(config, fakeDesktop, fakePublic, notifyShell: false));
-            Assert.False(controller.SyncFencedIcons(config, fakeDesktop, fakePublic, notifyShell: false));
-
-            await Task.Delay(120);
-            Assert.DoesNotContain(logger.Lines, l => l.Contains(nameof(InvalidOperationException), StringComparison.Ordinal));
-            Assert.All(files, f => Assert.True((File.GetAttributes(f) & FileAttributes.Hidden) == 0));
-        }
-        finally
-        {
-            if (Directory.Exists(tempRoot))
-                Directory.Delete(tempRoot, recursive: true);
-        }
-    }
-
     private sealed class MockShellViewProvider : IDesktopShellViewProvider
     {
         public Dictionary<string, DesktopIconPos> LivePositions { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -653,28 +303,5 @@ public sealed class ShutdownRestoreArchitectureTests
                 text += " | " + exception.GetType().Name + ": " + exception.Message;
             _lines.Enqueue(text);
         }
-
-        public List<DesktopLifecycleEventRecord> ParseLifecycleRecords()
-        {
-            var list = new List<DesktopLifecycleEventRecord>();
-            foreach (var line in _lines)
-            {
-                const string prefix = "DESKTOP_LIFECYCLE ";
-                if (!line.StartsWith(prefix, StringComparison.Ordinal))
-                    continue;
-                var rec = JsonSerializer.Deserialize(line[prefix.Length..], FishZetaCompactJsonContext.Default.DesktopLifecycleEventRecord);
-                if (rec is not null)
-                    list.Add(rec);
-            }
-            return list;
-        }
-    }
-
-    private sealed class TypedCapturingLogger<T>(ILogger inner) : ILogger<T>
-    {
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => inner.BeginScope(state);
-        public bool IsEnabled(LogLevel logLevel) => inner.IsEnabled(logLevel);
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => inner.Log(logLevel, eventId, state, exception, formatter);
     }
 }

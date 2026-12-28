@@ -22,71 +22,42 @@
         SourceInitialized="Window_SourceInitialized"
         KeyDown="Window_KeyDown">
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="42"
+        <WindowChrome CaptionHeight="38"
                       ResizeBorderThickness="6"
-                      CornerRadius="12"
-                      GlassFrameThickness="0"
+                      CornerRadius="0"
+                      GlassFrameThickness="-1"
                       UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
 
-    <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+    <Grid>
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="42" />
+                <RowDefinition Height="38" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Caption Header -->
-            <Border Grid.Row="0"
-                    Background="{DynamicResource SurfaceCardBrush}"
-                    BorderBrush="{DynamicResource DividerStrokeBrush}"
-                    BorderThickness="0,0,0,1"
-                    Padding="14,0,8,0">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+            <!-- Quiet Seamless Caption Header (no default KindBadge pill) -->
+            <Grid Grid.Row="0">
+                <TextBlock x:Name="FileNameText"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"
+                           Margin="16,0,50,0" />
+                <Button Style="{StaticResource FluentCaptionCloseButtonStyle}"
+                        Content="&#xE8BB;"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        WindowChrome.IsHitTestVisibleInChrome="True"
+                        AutomationProperties.Name="{x:Static res:Strings.Common_Close}"
+                        ToolTip="{x:Static res:Strings.Common_Close}"
+                        Click="CloseButton_Click" />
+            </Grid>
 
-                    <TextBlock x:Name="FileNameText"
-                               Grid.Column="0"
-                               FontSize="13.5"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}"
-                               TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center" />
-
-                    <Border x:Name="KindBadge"
-                            Grid.Column="1"
-                            Margin="10,0,8,0"
-                            Padding="7,2"
-                            CornerRadius="4"
-                            VerticalAlignment="Center"
-                            Background="{DynamicResource AccentSubtleFillBrush}"
-                            BorderBrush="{DynamicResource AccentSubtleBorderBrush}"
-                            BorderThickness="1">
-                        <TextBlock x:Name="KindBadgeText"
-                                   FontSize="11"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource AccentTextBrush}" />
-                    </Border>
-
-                    <Button Grid.Column="2"
-                            Style="{StaticResource FluentCaptionCloseButtonStyle}"
-                            Content="&#xE8BB;"
-                            Width="34"
-                            Height="30"
-                            WindowChrome.IsHitTestVisibleInChrome="True"
-                            AutomationProperties.Name="{x:Static res:Strings.Common_Close}"
-                            ToolTip="{x:Static res:Strings.Common_Close}"
-                            Click="CloseButton_Click" />
-                </Grid>
-            </Border>
-
-            <!-- Preview Content Host -->
-            <Grid Grid.Row="1" Margin="14,12,14,10">
+            <!-- Flat Borderless Preview Surface (no box-in-box borders) -->
+            <Grid Grid.Row="1" Margin="16,4,16,12">
                 <!-- Loading indicator -->
                 <TextBlock x:Name="LoadingText"
                            Text="{x:Static res:Strings.QuickPreview_Loading}"
@@ -99,11 +70,9 @@
                 <!-- Image preview -->
                 <Border x:Name="ImagePreviewHost"
                         Visibility="Collapsed"
-                        CornerRadius="8"
-                        Background="{DynamicResource SurfaceCardBrush}"
-                        BorderBrush="{DynamicResource CardBorderBrush}"
-                        BorderThickness="1"
-                        Padding="10">
+                        CornerRadius="{StaticResource RadiusSurface}"
+                        Background="{DynamicResource SurfaceWellBrush}"
+                        Padding="12">
                     <Image x:Name="PreviewImage"
                            Stretch="Uniform"
                            RenderOptions.BitmapScalingMode="HighQuality"
@@ -117,24 +86,21 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
+                    <!-- High-signal truncation warning (shown only when truncated) -->
                     <Border x:Name="TruncatedBanner"
                             Grid.Row="0"
                             Visibility="Collapsed"
                             Margin="0,0,0,8"
                             Padding="10,6"
-                            CornerRadius="6"
-                            Background="{DynamicResource AccentSubtleFillBrush}"
-                            BorderBrush="{DynamicResource AccentSubtleBorderBrush}"
-                            BorderThickness="1">
+                            CornerRadius="4"
+                            Background="{DynamicResource StatusWarningBgBrush}">
                         <TextBlock Text="{x:Static res:Strings.QuickPreview_TruncatedNotice}"
                                    FontSize="11.5"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                   Foreground="{DynamicResource StatusWarningFgBrush}" />
                     </Border>
                     <Border Grid.Row="1"
-                            CornerRadius="8"
-                            Background="{DynamicResource SurfaceCardBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}"
-                            BorderThickness="1">
+                            CornerRadius="{StaticResource RadiusSurface}"
+                            Background="{DynamicResource SurfaceWellBrush}">
                         <TextBox x:Name="PreviewTextBox"
                                  IsReadOnly="True"
                                  IsReadOnlyCaretVisible="False"
@@ -152,18 +118,16 @@
                     </Border>
                 </Grid>
 
-                <!-- PDF / Shell Thumbnail / Unsupported Summary Card -->
+                <!-- PDF / Shell Thumbnail / Unsupported Summary -->
                 <Border x:Name="SummaryPreviewHost"
                         Visibility="Collapsed"
-                        CornerRadius="10"
-                        Background="{DynamicResource SurfaceCardBrush}"
-                        BorderBrush="{DynamicResource CardBorderBrush}"
-                        BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusSurface}"
+                        Background="{DynamicResource SurfaceWellBrush}"
                         Padding="24">
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="520">
                         <Image x:Name="SummaryImage"
-                               MaxWidth="240"
-                               MaxHeight="240"
+                               MaxWidth="220"
+                               MaxHeight="220"
                                Stretch="Uniform"
                                RenderOptions.BitmapScalingMode="HighQuality"
                                HorizontalAlignment="Center"
@@ -173,7 +137,7 @@
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    TextWrapping="Wrap"
                                    TextAlignment="Center"
-                                   Margin="0,0,0,12" />
+                                   Margin="0,0,0,8" />
                         <TextBlock x:Name="SummaryPathText"
                                    FontSize="11.5"
                                    Foreground="{DynamicResource TextMutedBrush}"
@@ -183,28 +147,25 @@
                 </Border>
             </Grid>
 
-            <!-- Footer -->
+            <!-- Focused Footer (metadata left, direct actions right; no redundant hotkey prose) -->
             <Border Grid.Row="2"
-                    Background="{DynamicResource SurfaceCardBrush}"
+                    Background="{DynamicResource FlyoutFooterBrush}"
                     BorderBrush="{DynamicResource DividerStrokeBrush}"
                     BorderThickness="0,1,0,0"
-                    Padding="14,9">
+                    Padding="16,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                        <TextBlock x:Name="MetadataText"
-                                   FontSize="12"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{x:Static res:Strings.QuickPreview_FooterHint}"
-                                   FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="0,2,0,0" />
-                    </StackPanel>
+                    <TextBlock x:Name="MetadataText"
+                               Grid.Column="0"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center"
+                               Margin="0,0,12,0" />
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Style="{StaticResource FluentSecondaryButtonStyle}"
@@ -222,5 +183,12 @@
                 </Grid>
             </Border>
         </Grid>
-    </Border>
+
+        <!-- Unified 1px Outer Rim -->
+        <Border BorderBrush="{DynamicResource OuterRimBorderBrush}"
+                BorderThickness="1"
+                Background="Transparent"
+                IsHitTestVisible="False"
+                SnapsToDevicePixels="True" />
+    </Grid>
 </Window>

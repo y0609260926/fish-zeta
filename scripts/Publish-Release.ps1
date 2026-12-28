@@ -460,6 +460,14 @@ if ([string]::IsNullOrWhiteSpace($notesText) -and -not [string]::IsNullOrWhiteSp
     $notesText = Get-Content -Path $ReleaseNotesFile -Raw -Encoding UTF8
 }
 if ([string]::IsNullOrWhiteSpace($notesText)) {
+    $getNotesScript = Join-Path $PSScriptRoot "Get-ReleaseNotes.ps1"
+    if (Test-Path -LiteralPath $getNotesScript) {
+        $resolvedNotes = & $getNotesScript -Version $cleanVersion -BuildVersion $cleanBuildVersion -TagName $resolvedTag
+        $notesText = $resolvedNotes.Notes
+        Write-Host "Release notes resolved via Get-ReleaseNotes.ps1 (source=$($resolvedNotes.Source))."
+    }
+}
+if ([string]::IsNullOrWhiteSpace($notesText)) {
     $notesText = "FishZeta $resolvedTag ($cleanBuildVersion)"
 }
 

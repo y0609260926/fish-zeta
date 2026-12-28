@@ -54,8 +54,6 @@ public sealed class FenceManager :
     private readonly ConfigService _configService;
     private readonly LayoutBackupService _backupService;
     private readonly PortalWatcherService _watcherService;
-    private readonly DesktopDoubleClickHook _doubleClickHook;
-    private readonly NativeDesktopIconController _nativeIconController;
     private readonly NativeDesktopShellHookClient _shellHookClient;
     private readonly DesktopLayoutSnapshotService _snapshotService;
     private readonly GlobalHotkeyService _hotkeyService;
@@ -71,7 +69,6 @@ public sealed class FenceManager :
     private readonly WidgetHostManager? _widgetHostManager;
     private FishZetaWidgetHostContext? _widgetHostContext;
     private readonly CancellationTokenSource _updateCheckCts = new();
-    private readonly CancellationTokenSource _startupGateCts = new();
     private readonly FileLoggerProvider? _fileLoggerProvider;
     private readonly string _logDirectory;
     private readonly ILogger<FenceManager> _logger;
@@ -92,9 +89,6 @@ public sealed class FenceManager :
     private static readonly TimeSpan StartupRevealTimeout = TimeSpan.FromSeconds(4);
     private UpdateStage _lastNotifiedUpdateStage = UpdateStage.Idle;
     private string _currentTopologySignature = "default";
-    private string? _lastFrozenSnapshotHash;
-    private DesktopLayoutSnapshotPackage? _lastFrozenSnapshot;
-    private volatile bool _startupGatePassed;
     private volatile bool _isSessionEnding;
     private volatile bool _disposed;
 
@@ -133,8 +127,6 @@ public sealed class FenceManager :
         ConfigService configService,
         LayoutBackupService backupService,
         PortalWatcherService watcherService,
-        DesktopDoubleClickHook doubleClickHook,
-        NativeDesktopIconController nativeIconController,
         DesktopLayoutSnapshotService snapshotService,
         GlobalHotkeyService hotkeyService,
         IShellIconService iconService,
@@ -154,8 +146,6 @@ public sealed class FenceManager :
         _configService = configService;
         _backupService = backupService;
         _watcherService = watcherService;
-        _doubleClickHook = doubleClickHook;
-        _nativeIconController = nativeIconController;
         _shellHookClient = shellHookClient ?? new NativeDesktopShellHookClient();
         _snapshotService = snapshotService;
         _hotkeyService = hotkeyService;
@@ -206,7 +196,6 @@ public sealed class FenceManager :
 
             LogMessages.LogExplorerRestarted(_logger);
             _iconService.InvalidateIcons();
-            EnsureNativeDesktopVisible();
             foreach (var w in _windows)
             {
                 DesktopHostHelper.AttachToDesktopLayer(w);
@@ -214,13 +203,21 @@ public sealed class FenceManager :
             }
             _widgetHostManager?.OnExplorerRestarted();
 
-            // Re-attach Concertante immediately if Explorer's desktop SysListView32 is already recreated;
-            // fall back to gated retry only if still unavailable or legacy hidden attributes remain.
-            SyncNativeIconsAndSave(DesktopShutdownReason.ExplorerRestart);
-            if (!_shellHookClient.IsAttached || Config.NativeHiddenAttributes.Count > 0)
+            // Re-attach Concertante immediately against the new Explorer desktop window.
+            // If Explorer is still finalizing desktop creation on TaskbarCreated, schedule a single
+            // ApplicationIdle retry on the UI dispatcher (event-driven, zero sleep/polling).
+            SyncNativeIconsAndSave();
+            if (!_shellHookClient.IsAttached && NeedsNativeDesktopHook())
             {
-                RunExplorerRestartGateAndSyncAsync(_startupGateCts.Token)
-                    .SafeFireAndForget(_logger, "ExplorerRestartGate");
+                _ = _dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+                {
+                    if (_disposed || _isSessionEnding || _shellHookClient.IsAttached)
+                        return;
+                    foreach (var w in _windows)
+                        DesktopHostHelper.AttachToDesktopLayer(w);
+                    _widgetHostManager?.OnExplorerRestarted();
+                    SyncNativeIconsAndSave();
+                });
             }
         });
     }
@@ -438,12 +435,13 @@ public sealed class FenceManager :
         _iconService.PauseInFullScreen = Config.PauseInFullScreen;
         _iconService.EnableDiskThumbnailCache = Config.EnableDiskThumbnailCache;
 
-        var migrated = LegacyVaultMigration.MigrateBackToDesktopIfNeeded(Config);
-        if (migrated > 0)
-        {
-            LogMessages.LogLegacyVaultMigrated(_logger, migrated);
+        var migratedVault = LegacyVaultMigration.MigrateBackToDesktopIfNeeded(Config);
+        if (migratedVault > 0)
+            LogMessages.LogLegacyVaultMigrated(_logger, migratedVault);
+
+        var cleanedLegacyAttrs = LegacyHiddenAttributeMigration.CleanUpIfNeeded(Config, _logger);
+        if (migratedVault > 0 || cleanedLegacyAttrs > 0)
             _configService.Save(Config);
-        }
 
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         if (ThemeService.Current is not null)
@@ -454,7 +452,6 @@ public sealed class FenceManager :
             MonitorProfileService.TryApplyTopologyLayout(Config, _currentTopologySignature, out _);
 
         ClampAllFencesToVisibleMonitors();
-        EnsureNativeDesktopVisible();
 
         // Initialize Concertante callback sink and attach immediately so fenced icons never flash on startup.
         _shellHookClient.EnsureCallbackSink();
@@ -474,11 +471,6 @@ public sealed class FenceManager :
             _widgetHostManager.Initialize(_widgetHostContext, Config.Widgets);
         }
 
-        _doubleClickHook.ShouldSuppress = () => Config.PauseInFullScreen && FullScreenMonitorHelper.IsFullScreenAppRunning();
-        _doubleClickHook.DesktopDoubleClicked += OnDesktopDoubleClicked;
-        SyncDoubleClickFallbackHook();
-        _doubleClickHook.Start();
-
         _ = _dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
         {
             if (!_disposed)
@@ -491,13 +483,11 @@ public sealed class FenceManager :
 
         ConfigureDesktopWatchers();
 
-        // Defer destructive desktop organization and icon hiding until DesktopStartupGate
-        // confirms Explorer desktop enumeration has stabilized and topology is matched/transformed.
         StartupService.RepairStalePathIfNeeded(_logger);
         StartupService.ClearOneTimeRestore(_logger);
 
-        RunStartupGateAndSyncAsync(_startupGateCts.Token)
-            .SafeFireAndForget(_logger, "DesktopStartupGate");
+        if (Config.AutoOrganizeEnabled)
+            OrganizeDesktopNow();
 
         LogMessages.LogManagerInitialized(_logger, Config.Fences.Count, Config.HideFencedNativeIcons);
         LogMessages.LogOperationTiming(_logger, "FenceManager.Initialize", sw.Elapsed.TotalMilliseconds);
@@ -659,264 +649,6 @@ public sealed class FenceManager :
         StateUpdated?.Invoke();
     }
 
-    private async Task RunStartupGateAndSyncAsync(CancellationToken cancellationToken)
-    {
-        var savedSnapshot = _snapshotService.LoadSessionSnapshot(out var hashValid);
-        var needsStartupGate = savedSnapshot?.PendingRestoreAfterShutdown == true
-                               || Config.NativeHiddenAttributes.Count > 0
-                               || Config.AutoOrganizeEnabled
-                               || !_shellHookClient.IsAttached;
-
-        if (!needsStartupGate)
-        {
-            await _dispatcher.InvokeAsync(() =>
-            {
-                if (_disposed || _isSessionEnding)
-                    return;
-
-                _startupGatePassed = true;
-                SyncNativeIconsAndSave();
-            }, DispatcherPriority.Normal, cancellationToken);
-            return;
-        }
-
-        var gate = new DesktopStartupGate(
-            captureShellSnapshot: () => _nativeIconController.CaptureDesktopSnapshot(),
-            getCurrentTopology: MonitorHelper.GetDisplayTopologySnapshot,
-            shouldAbort: () => _disposed || _isSessionEnding);
-
-        StartupGateResult gateResult;
-        try
-        {
-            gateResult = await gate.WaitForReadyAsync(savedSnapshot, hashValid, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        if (_disposed || _isSessionEnding || cancellationToken.IsCancellationRequested)
-            return;
-
-        Dictionary<string, DesktopIconPos>? effectiveExpected = null;
-        var topology = gateResult.CurrentTopology;
-        if (savedSnapshot?.Positions is { Count: > 0 } && hashValid)
-        {
-            effectiveExpected = gateResult.CoordinatesTransformed
-                ? MonitorHelper.TransformPositionsForTopology(
-                    savedSnapshot.Positions,
-                    savedSnapshot.DisplayTopology,
-                    topology)
-                : new Dictionary<string, DesktopIconPos>(savedSnapshot.Positions, StringComparer.OrdinalIgnoreCase);
-        }
-
-        var visibleKeysToCheck = effectiveExpected is not null
-            ? effectiveExpected.Keys.Except(Config.NativeHiddenAttributes.Keys, StringComparer.OrdinalIgnoreCase).ToList()
-            : [];
-
-        var (mismatchCount, samples) = effectiveExpected is not null
-            ? DesktopLifecycleTelemetry.ComputeMismatchSummary(
-                visibleKeysToCheck,
-                beforePositions: null,
-                afterPositions: gateResult.LiveSnapshot.Positions,
-                expectedPositions: effectiveExpected,
-                thresholdPx: DesktopLifecycleTelemetry.DefaultMismatchThresholdPx,
-                maxSamples: DesktopLifecycleTelemetry.DefaultMaxDiffSamples)
-            : (0, []);
-
-        DesktopLifecycleTelemetry.LogEvent(
-            _logger,
-            DesktopLifecycleTelemetry.CreateRecord(
-                phase: DesktopLifecyclePhase.StartupGate,
-                shutdownReason: savedSnapshot?.ShutdownReason ?? DesktopShutdownReason.None,
-                snapshotVer: savedSnapshot?.SnapshotVersion ?? DesktopLayoutSnapshotService.CurrentSnapshotVersion,
-                snapshotHash: savedSnapshot?.ContentHash ?? "none",
-                displayTopology: topology.ToLogString(),
-                autoArrange: gateResult.LiveSnapshot.AutoArrange,
-                iconCount: gateResult.LiveSnapshot.Positions.Count,
-                mismatchCount: mismatchCount,
-                sampleDiff: samples));
-
-        await _dispatcher.InvokeAsync(() =>
-        {
-            if (_disposed || _isSessionEnding)
-                return;
-
-            _startupGatePassed = true;
-            EnsureNativeDesktopVisible();
-            foreach (var w in _windows)
-                DesktopHostHelper.AttachToDesktopLayer(w);
-
-            if (effectiveExpected is not null)
-            {
-                if (gateResult.CoordinatesTransformed)
-                {
-                    var transformedParked = MonitorHelper.TransformPositionsForTopology(
-                        Config.NativeIconPositions,
-                        savedSnapshot?.DisplayTopology,
-                        topology);
-                    Config.NativeIconPositions = transformedParked;
-                }
-
-                // Backfill missing coordinates for currently parked keys from the verified session snapshot
-                foreach (var hiddenKey in Config.NativeHiddenAttributes.Keys)
-                {
-                    if (!Config.NativeIconPositions.ContainsKey(hiddenKey)
-                        && effectiveExpected.TryGetValue(hiddenKey, out var savedPos))
-                    {
-                        Config.NativeIconPositions[hiddenKey] = new DesktopIconPos { X = savedPos.X, Y = savedPos.Y };
-                    }
-                }
-            }
-
-            if (savedSnapshot?.PendingRestoreAfterShutdown == true)
-            {
-                var reason = savedSnapshot.ShutdownReason ?? DesktopShutdownReason.Shutdown;
-                if (!Config.HideFencedNativeIcons)
-                {
-                    _nativeIconController.RestoreAllHiddenIcons(
-                        Config,
-                        notifyShell: true,
-                        waitForPositionRestore: false,
-                        persistAfterPositionRestore: ScheduleSave,
-                        shutdownReason: reason,
-                        snapshotHash: savedSnapshot.ContentHash,
-                        snapshotVersion: savedSnapshot.SnapshotVersion,
-                        targetTopology: topology);
-                    _snapshotService.ClearPendingShutdownRestore(DesktopLifecyclePhase.RestoreApply, reason);
-                }
-                else
-                {
-                    if (!gateResult.LiveSnapshot.AutoArrange
-                        && effectiveExpected is not null
-                        && mismatchCount > 0)
-                    {
-                        var visibleTargets = new Dictionary<string, DesktopIconPos>(StringComparer.OrdinalIgnoreCase);
-                        foreach (var k in visibleKeysToCheck)
-                        {
-                            if (effectiveExpected.TryGetValue(k, out var pos))
-                                visibleTargets[k] = pos;
-                        }
-
-                        if (visibleTargets.Count > 0)
-                        {
-                            _nativeIconController.ApplyPositions(visibleTargets);
-                            var afterApply = _nativeIconController.CaptureDesktopSnapshot();
-                            var (postMismatch, postSamples) = DesktopLifecycleTelemetry.ComputeMismatchSummary(
-                                visibleTargets.Keys,
-                                gateResult.LiveSnapshot.Positions,
-                                afterApply.Positions,
-                                visibleTargets,
-                                thresholdPx: DesktopLifecycleTelemetry.DefaultMismatchThresholdPx,
-                                maxSamples: DesktopLifecycleTelemetry.DefaultMaxDiffSamples);
-                            DesktopLifecycleTelemetry.LogEvent(
-                                _logger,
-                                DesktopLifecycleTelemetry.CreateRecord(
-                                    phase: DesktopLifecyclePhase.RestoreApply,
-                                    shutdownReason: reason,
-                                    snapshotVer: savedSnapshot.SnapshotVersion,
-                                    snapshotHash: savedSnapshot.ContentHash,
-                                    displayTopology: topology.ToLogString(),
-                                    autoArrange: afterApply.AutoArrange,
-                                    iconCount: visibleTargets.Count,
-                                    mismatchCount: postMismatch,
-                                    sampleDiff: postSamples));
-                        }
-                    }
-
-                    _snapshotService.ClearPendingShutdownRestore(DesktopLifecyclePhase.StartupGate, reason);
-                }
-            }
-
-            var organizedCount = 0;
-            if (Config.AutoOrganizeEnabled)
-                organizedCount = OrganizeDesktopNow();
-
-            if (organizedCount == 0)
-            {
-                SyncNativeIconsAndSave();
-            }
-
-            SaveNormalSessionSnapshot(gateResult.LiveSnapshot, topology);
-        }, DispatcherPriority.Normal, cancellationToken);
-    }
-
-    private async Task RunExplorerRestartGateAndSyncAsync(CancellationToken cancellationToken)
-    {
-        var savedSnapshot = _snapshotService.LoadSessionSnapshot(out var hashValid);
-        var gate = new DesktopStartupGate(
-            captureShellSnapshot: () => _nativeIconController.CaptureDesktopSnapshot(),
-            getCurrentTopology: MonitorHelper.GetDisplayTopologySnapshot,
-            shouldAbort: () => _disposed || _isSessionEnding);
-
-        StartupGateResult gateResult;
-        try
-        {
-            gateResult = await gate.WaitForReadyAsync(savedSnapshot, hashValid, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        if (_disposed || _isSessionEnding || cancellationToken.IsCancellationRequested)
-            return;
-
-        DesktopLifecycleTelemetry.LogEvent(
-            _logger,
-            DesktopLifecycleTelemetry.CreateRecord(
-                phase: DesktopLifecyclePhase.StartupGate,
-                shutdownReason: DesktopShutdownReason.ExplorerRestart,
-                snapshotVer: savedSnapshot?.SnapshotVersion ?? DesktopLayoutSnapshotService.CurrentSnapshotVersion,
-                snapshotHash: savedSnapshot?.ContentHash ?? "none",
-                displayTopology: gateResult.CurrentTopology.ToLogString(),
-                autoArrange: gateResult.LiveSnapshot.AutoArrange,
-                iconCount: gateResult.LiveSnapshot.Positions.Count,
-                mismatchCount: 0,
-                sampleDiff: []));
-
-        await _dispatcher.InvokeAsync(() =>
-        {
-            if (_disposed || _isSessionEnding)
-                return;
-
-            _startupGatePassed = true;
-            EnsureNativeDesktopVisible();
-            SyncNativeIconsAndSave(DesktopShutdownReason.ExplorerRestart);
-        }, DispatcherPriority.Normal, cancellationToken);
-    }
-
-    private void SaveNormalSessionSnapshot(DesktopShellSnapshot shellSnapshot, MonitorTopologySnapshot topology)
-    {
-        if (_disposed || _isSessionEnding || !shellSnapshot.IsAvailable)
-            return;
-
-        var saved = _snapshotService.SaveSessionSnapshotNormal(
-            shellSnapshot.Positions,
-            Config.NativeIconPositions,
-            Config.NativeHiddenAttributes.Keys,
-            topology,
-            shellSnapshot.AutoArrange,
-            shellSnapshot.SnapToGrid,
-            isSessionEnding: _isSessionEnding);
-
-        if (saved is not null)
-        {
-            DesktopLifecycleTelemetry.LogEvent(
-                _logger,
-                DesktopLifecycleTelemetry.CreateRecord(
-                    phase: DesktopLifecyclePhase.NormalSave,
-                    shutdownReason: DesktopShutdownReason.None,
-                    snapshotVer: saved.SnapshotVersion,
-                    snapshotHash: saved.ContentHash,
-                    displayTopology: topology.ToLogString(),
-                    autoArrange: shellSnapshot.AutoArrange,
-                    iconCount: saved.Positions.Count,
-                    mismatchCount: 0,
-                    sampleDiff: []));
-        }
-    }
-
     private async Task RunDelayedStartupUpdateCheckAsync(CancellationToken cancellationToken)
     {
         if (_updateService is null)
@@ -962,13 +694,6 @@ public sealed class FenceManager :
         }
     }
 
-    private void OnDesktopDoubleClicked()
-        => _ = _dispatcher.BeginInvoke(() =>
-        {
-            if (!_disposed)
-                ToggleFencesVisibility();
-        });
-
     private void OnNativeDesktopDoubleClicked(int screenX, int screenY)
     {
         if (_disposed || !Config.DoubleClickDesktopToHide)
@@ -1001,16 +726,18 @@ public sealed class FenceManager :
         if (screenRect.Width < 48 && screenRect.Height < 48 && capturedPaths.Count == 0)
             return;
 
-        var (scaleX, scaleY) = MonitorHelper.GetPrimaryMonitorDpiScale();
-        var dipX = screenRect.Left / scaleX;
-        var dipY = screenRect.Top / scaleY;
-        var dipW = Math.Max(FenceViewModel.MinWidth, Math.Max(240.0, screenRect.Width / scaleX));
-        var dipH = Math.Max(FenceViewModel.MinExpandedHeight, Math.Max(180.0, screenRect.Height / scaleY));
+        var converted = MonitorHelper.ConvertPhysicalRectToDips(
+            screenRect.Left,
+            screenRect.Top,
+            screenRect.Width,
+            screenRect.Height);
+        var dipW = Math.Max(FenceViewModel.MinWidth, Math.Max(240.0, converted.Width));
+        var dipH = Math.Max(FenceViewModel.MinExpandedHeight, Math.Max(180.0, converted.Height));
 
         var workAreas = MonitorHelper.GetAllMonitorWorkAreasInDips();
         var clamped = workAreas.Count > 0
-            ? SnapLayoutEngine.ClampToVisibleBounds(new RectBox(dipX, dipY, dipW, dipH), workAreas)
-            : new RectBox(dipX, dipY, dipW, dipH);
+            ? SnapLayoutEngine.ClampToVisibleBounds(new RectBox(converted.X, converted.Y, dipW, dipH), workAreas)
+            : new RectBox(converted.X, converted.Y, dipW, dipH);
 
         CreateVirtualFenceFromRect(clamped, capturedPaths);
     }
@@ -1065,12 +792,8 @@ public sealed class FenceManager :
         return window;
     }
 
-    private void SyncDoubleClickFallbackHook()
-    {
-        // When Concertante is attached, Explorer's SysListView32 delivers WM_LBUTTONDBLCLK directly
-        // without a system-wide WH_MOUSE_LL hook or cross-process VirtualAllocEx hit-testing.
-        _doubleClickHook.Enabled = Config.DoubleClickDesktopToHide && !_shellHookClient.IsAttached;
-    }
+    private bool NeedsNativeDesktopHook()
+        => Config.HideFencedNativeIcons || Config.DoubleClickDesktopToHide || !Config.IsLocked;
 
     private void OnHotkeyPressed(HotkeyAction action)
     {
@@ -1150,8 +873,7 @@ public sealed class FenceManager :
             foreach (var win in _windows)
                 win.ViewModel.RefreshIconResolution();
             ApplyPageAndVisibilityToWindows();
-            if (_startupGatePassed)
-                SyncNativeIconsAndSave();
+            SyncNativeIconsAndSave();
         });
     }
 
@@ -1208,61 +930,24 @@ public sealed class FenceManager :
             ScheduleSave();
     }
 
-    private void EnsureNativeDesktopVisible()
-    {
-        if (Config.NativeHiddenAttributes.Count > 0
-            && _nativeIconController.RestoreAllHiddenIcons(Config, persistAfterPositionRestore: ScheduleSave))
-        {
-            SaveImmediate();
-        }
-
-        if (!DesktopHostHelper.AreDesktopIconsVisible())
-            DesktopHostHelper.SetDesktopIconsVisible(true);
-    }
-
     public void PrepareForSessionEnding(ReasonSessionEnding reason = ReasonSessionEnding.Shutdown)
     {
         _isSessionEnding = true;
         _saveTimer.Stop();
-        try { _startupGateCts.Cancel(); } catch (ObjectDisposedException) { }
-        _nativeIconController.CancelPendingPositionRestore();
         _shellHookClient.DisableOrDetach();
+        StartupService.ClearOneTimeRestore(_logger);
 
         var shutdownReason = DesktopShutdownReason.FromSessionEnding(reason);
-        var fallbackTopology = _nativeIconController.LastValidTopology ?? MonitorHelper.GetDisplayTopologySnapshot();
-        var fallbackAutoArrange = _nativeIconController.LastValidShellSnapshot?.AutoArrange ?? false;
-        var fallbackSnapToGrid = _nativeIconController.LastValidShellSnapshot?.SnapToGrid ?? false;
-        var pendingRestore = Config.NativeHiddenAttributes.Count > 0;
-
-        // Zero COM calls: freeze last valid layout snapshot and keep hidden tracking intact across shutdown
-        // so Explorer does not scramble fenced icons before FishZeta (or RunOnce --restore) takes over.
-        var frozen = _snapshotService.FreezeSessionSnapshotForShutdown(
-            Config.NativeIconPositions,
-            Config.NativeHiddenAttributes.Keys,
-            fallbackTopology,
-            fallbackAutoArrange,
-            fallbackSnapToGrid,
-            shutdownReason,
-            pendingRestoreAfterShutdown: pendingRestore);
-
-        _lastFrozenSnapshot = frozen;
-        _lastFrozenSnapshotHash = frozen.ContentHash;
-
-        if (pendingRestore && !StartupService.IsEnabled(_logger))
-            StartupService.ScheduleOneTimeRestore(_logger);
-        else
-            StartupService.ClearOneTimeRestore(_logger);
-
         DesktopLifecycleTelemetry.LogEvent(
             _logger,
             DesktopLifecycleTelemetry.CreateRecord(
                 phase: DesktopLifecyclePhase.QueryEndSession,
                 shutdownReason: shutdownReason,
-                snapshotVer: frozen.SnapshotVersion,
-                snapshotHash: frozen.ContentHash,
-                displayTopology: (frozen.DisplayTopology ?? fallbackTopology).ToLogString(),
-                autoArrange: frozen.AutoArrange,
-                iconCount: frozen.Positions.Count,
+                snapshotVer: DesktopLayoutSnapshotService.CurrentSnapshotVersion,
+                snapshotHash: "none",
+                displayTopology: MonitorHelper.GetDisplayTopologySnapshot().ToLogString(),
+                autoArrange: false,
+                iconCount: 0,
                 mismatchCount: 0,
                 sampleDiff: []));
     }
@@ -1270,20 +955,16 @@ public sealed class FenceManager :
     public void ConfirmSessionEnding(ReasonSessionEnding reason = ReasonSessionEnding.Shutdown)
     {
         var shutdownReason = DesktopShutdownReason.FromSessionEnding(reason);
-        var frozen = _lastFrozenSnapshot;
-        var topologyStr = frozen?.DisplayTopology?.ToLogString()
-                          ?? (_nativeIconController.LastValidTopology ?? MonitorHelper.GetDisplayTopologySnapshot()).ToLogString();
-
         DesktopLifecycleTelemetry.LogEvent(
             _logger,
             DesktopLifecycleTelemetry.CreateRecord(
                 phase: DesktopLifecyclePhase.EndSession,
                 shutdownReason: shutdownReason,
-                snapshotVer: frozen?.SnapshotVersion ?? DesktopLayoutSnapshotService.CurrentSnapshotVersion,
-                snapshotHash: _lastFrozenSnapshotHash ?? frozen?.ContentHash ?? "none",
-                displayTopology: topologyStr,
-                autoArrange: frozen?.AutoArrange ?? _nativeIconController.LastValidShellSnapshot?.AutoArrange ?? false,
-                iconCount: frozen?.Positions.Count ?? Config.NativeIconPositions.Count,
+                snapshotVer: DesktopLayoutSnapshotService.CurrentSnapshotVersion,
+                snapshotHash: "none",
+                displayTopology: MonitorHelper.GetDisplayTopologySnapshot().ToLogString(),
+                autoArrange: false,
+                iconCount: 0,
                 mismatchCount: 0,
                 sampleDiff: []));
     }
@@ -1294,51 +975,19 @@ public sealed class FenceManager :
             return;
 
         _isSessionEnding = false;
-        _lastFrozenSnapshot = null;
-        _lastFrozenSnapshotHash = null;
         StartupService.ClearOneTimeRestore(_logger);
-        _snapshotService.ClearPendingShutdownRestore(
-            DesktopLifecyclePhase.EndSession,
-            DesktopShutdownReason.SessionEndCancelled);
-        EnsureNativeDesktopVisible();
         SyncNativeIconsAndSave();
     }
 
-    public void RestoreNativeDesktopIfHiddenByUs(
-        bool waitForPositionRestore = false,
-        bool notifyShell = true,
-        string shutdownReason = DesktopShutdownReason.NormalExit)
+    public void RestoreNativeDesktopIfHiddenByUs()
     {
         _shellHookClient.DisableOrDetach();
-
-        if (waitForPositionRestore)
-            _nativeIconController.FlushPendingPositionRestore();
-
-        if (_nativeIconController.RestoreAllHiddenIcons(
-            Config,
-            notifyShell: notifyShell,
-            waitForPositionRestore: waitForPositionRestore,
-            shutdownReason: shutdownReason))
-        {
-            LogMessages.LogRestoredHiddenIcons(_logger);
-        }
     }
 
-    private void SyncNativeIconsAndSave() => SyncNativeIconsAndSave(DesktopShutdownReason.None);
-
-    private void SyncNativeIconsAndSave(string shutdownReason)
+    private void SyncNativeIconsAndSave()
     {
         if (_disposed || _isSessionEnding)
             return;
-
-        if (Config.NativeHiddenAttributes.Count > 0
-            && _nativeIconController.RestoreAllHiddenIcons(
-                Config,
-                persistAfterPositionRestore: ScheduleSave,
-                shutdownReason: shutdownReason))
-        {
-            ScheduleSave();
-        }
 
         var reposition = _pendingDropReposition;
         _pendingDropReposition = null;
@@ -1348,10 +997,7 @@ public sealed class FenceManager :
             hideFencedIcons: Config.HideFencedNativeIcons,
             notifyDoubleClick: Config.DoubleClickDesktopToHide,
             enableRightDragCreateFence: !Config.IsLocked,
-            reposition: reposition,
-            enableLabFencesLayout: Config.EnableLabFencesLayoutEngine);
-
-        SyncDoubleClickFallbackHook();
+            reposition: reposition);
     }
 
     public void SyncNativeIconsNow()
@@ -1359,14 +1005,11 @@ public sealed class FenceManager :
 
     public void RestoreAllParkedNativeIconsNow()
     {
-        var restoredLegacy = _nativeIconController.RestoreAllHiddenIcons(Config, persistAfterPositionRestore: ScheduleSave);
-        if (restoredLegacy)
+        var cleaned = LegacyHiddenAttributeMigration.CleanUpIfNeeded(Config, _logger);
+        if (cleaned > 0)
             SaveImmediate();
 
         _shellHookClient.DisableOrDetach();
-        if (!DesktopHostHelper.AreDesktopIconsVisible())
-            DesktopHostHelper.SetDesktopIconsVisible(true);
-
         StateUpdated?.Invoke();
     }
 
@@ -2113,8 +1756,7 @@ public sealed class FenceManager :
         if (recordUndo)
             _undoService.PushUndoPoint(Config, "RestoreConfig");
 
-        _nativeIconController.FlushPendingPositionRestore();
-        _nativeIconController.RestoreAllHiddenIcons(Config, waitForPositionRestore: true);
+        _shellHookClient.DisableOrDetach();
 
         Config = ConfigService.Normalize(restored, clearRuntimeHiddenState: true);
         ClampAllFencesToVisibleMonitors();
@@ -2124,7 +1766,6 @@ public sealed class FenceManager :
         _hotkeyService.ReloadBindings(Config);
         ThemeService.Current?.SetPreference(Config.ThemePreference);
 
-        EnsureNativeDesktopVisible();
         RebuildAllFenceWindows();
         if (_widgetHostManager is not null)
         {
@@ -2238,7 +1879,7 @@ public sealed class FenceManager :
         {
             _ = _dispatcher.BeginInvoke(() =>
             {
-                if (_disposed || _isSessionEnding || !_startupGatePassed)
+                if (_disposed || _isSessionEnding)
                     return;
 
                 var organizedCount = 0;
@@ -2781,30 +2422,13 @@ public sealed class FenceManager :
             _updateService.StateChanged -= OnUpdateStateChanged;
         _updateCheckCts.Cancel();
         _updateCheckCts.Dispose();
-        _startupGateCts.Cancel();
-        _startupGateCts.Dispose();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
 
-        if (!_isSessionEnding)
-        {
-            RestoreNativeDesktopIfHiddenByUs(
-                waitForPositionRestore: true,
-                notifyShell: true,
-                shutdownReason: DesktopShutdownReason.NormalExit);
-            _snapshotService.ClearPendingShutdownRestore(
-                DesktopLifecyclePhase.RestoreApply,
-                DesktopShutdownReason.NormalExit);
-        }
-        else
-        {
-            _nativeIconController.CancelPendingPositionRestore();
-            _shellHookClient.DisableOrDetach();
-        }
+        _shellHookClient.DisableOrDetach();
         SaveImmediate();
 
         _hotkeyService.HotkeyPressed -= OnHotkeyPressed;
         _hotkeyService.RegistrationConflictsDetected -= OnHotkeyConflictsDetected;
-        _doubleClickHook.DesktopDoubleClicked -= OnDesktopDoubleClicked;
         _shellHookClient.DesktopDoubleClicked -= OnNativeDesktopDoubleClicked;
         _shellHookClient.RightDragUpdated -= OnNativeRightDragUpdated;
         _shellHookClient.RightDragCompleted -= OnNativeRightDragCompleted;

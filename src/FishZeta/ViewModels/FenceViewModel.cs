@@ -75,6 +75,7 @@ public sealed partial class FenceViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EmptyHint))]
+    [NotifyPropertyChangedFor(nameof(EmptyStateGlyph))]
     private bool _isLoading;
 
     public FenceModel Model { get; }
@@ -311,6 +312,7 @@ public sealed partial class FenceViewModel : ObservableObject
         }
         OnPropertyChanged(nameof(IsEmptyView));
         OnPropertyChanged(nameof(EmptyHint));
+        OnPropertyChanged(nameof(EmptyStateGlyph));
     }
 
     private bool FilterPredicate(object obj)
@@ -368,6 +370,14 @@ public sealed partial class FenceViewModel : ObservableObject
             : IsPortal
                 ? (_portalDirectoryExists ? Strings.Fence_EmptyPortalFolder : Strings.Fence_EmptyPortalMissing)
                 : Strings.Fence_EmptyDropHint;
+
+    public string EmptyStateGlyph => IsLoading
+        ? "\uE895"
+        : (HasFilter && Items.Count > 0)
+            ? "\uE721"
+            : IsPortal
+                ? (_portalDirectoryExists ? "\uE8B7" : "\uE7BA")
+                : "\uE896";
 
     public string Title
     {
@@ -841,6 +851,7 @@ public sealed partial class FenceViewModel : ObservableObject
         OnPropertyChanged(nameof(Tabs));
         OnPropertyChanged(nameof(ActiveTabIndex));
         OnPropertyChanged(nameof(EmptyHint));
+        OnPropertyChanged(nameof(EmptyStateGlyph));
     }
 
     public void ReloadItems()
@@ -937,6 +948,7 @@ public sealed partial class FenceViewModel : ObservableObject
         IsLoading = false;
         OnPropertyChanged(nameof(IsEmptyView));
         OnPropertyChanged(nameof(EmptyHint));
+        OnPropertyChanged(nameof(EmptyStateGlyph));
     }
 
     [RelayCommand(IncludeCancelCommand = true, AllowConcurrentExecutions = true)]
@@ -1077,6 +1089,7 @@ public sealed partial class FenceViewModel : ObservableObject
             IsLoading = false;
             OnPropertyChanged(nameof(IsEmptyView));
             OnPropertyChanged(nameof(EmptyHint));
+            OnPropertyChanged(nameof(EmptyStateGlyph));
             LogMessages.LogOperationTiming(_logger, $"ReloadItems({Title})", sw.Elapsed.TotalMilliseconds);
         }
         catch (OperationCanceledException)

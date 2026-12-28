@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO;
 using System.Windows;
 using System.Windows.Interop;
 using CommunityToolkit.Mvvm.Messaging;
@@ -8,21 +9,33 @@ using FishZeta.Services;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Dwm;
-using Windows.Win32.System.Memory;
 using Windows.Win32.System.Threading;
-using Windows.Win32.UI.Controls;
 using Windows.Win32.UI.WindowsAndMessaging;
 
 namespace FishZeta.Interop;
 
+public readonly record struct DesktopWindowResolution(
+    IntPtr DefViewHwnd,
+    IntPtr ListViewHwnd,
+    IntPtr HostHwnd,
+    string HostClassName,
+    uint ExplorerPid,
+    string? ExplorerImagePath)
+{
+    public bool IsValid => DefViewHwnd != IntPtr.Zero && ListViewHwnd != IntPtr.Zero;
+}
+
 public static unsafe class DesktopHostHelper
 {
     private static readonly ConcurrentDictionary<IntPtr, byte> RegisteredFenceHwnds = new();
+    private static readonly uint WmTaskbarCreated = PInvoke.RegisterWindowMessage("TaskbarCreated");
     [ThreadStatic]
     private static bool _inSendToFenceLayer;
     private static long _lastExplorerRestartTick = -10_000L;
     private static HWND _cachedInsertAfterHwnd = HWND.Null;
     private static long _cachedInsertAfterTick = -10_000L;
+
+    internal static uint TaskbarCreatedMessage => WmTaskbarCreated;
 
     public static void AttachToDesktopLayer(Window window)
     {
@@ -107,8 +120,6 @@ public static unsafe class DesktopHostHelper
             return;
 
         var hwnd = new HWND(rawHwnd);
-        // Extend glass across the full client area so non-layered windows preserve per-pixel
-        // transparency (both with and without acrylic blur) while allowing DWM corner clipping.
         ExtendFullGlassFrame(rawHwnd);
 
         var cornerPref = cornerStyle switch
@@ -119,7 +130,6 @@ public static unsafe class DesktopHostHelper
         };
         PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE, &cornerPref, sizeof(DWM_WINDOW_CORNER_PREFERENCE));
 
-        // Suppress DWM's default 1px system border so WPF's custom OuterBorder renders without double borders.
         var borderColorNone = DwmwaColorNone;
         PInvoke.DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR, &borderColorNone, sizeof(uint));
 
@@ -274,7 +284,7 @@ public static unsafe class DesktopHostHelper
         return IntPtr.Zero;
     }
 
-    private static void NotifyExplorerRestartedDebounced()
+    internal static void NotifyExplorerRestartedDebounced()
     {
         var now = Environment.TickCount64;
         while (true)
@@ -304,8 +314,6 @@ public static unsafe class DesktopHostHelper
             }
             else if (PInvoke.IsWindow(cached) && PInvoke.IsWindowVisible(cached))
             {
-                // Avoid cross-process DwmGetWindowAttribute IPC on every WM_WINDOWPOSCHANGING frame;
-                // cloaked/topmost revalidation happens on cache expiry (150 ms).
                 return cached;
             }
         }
@@ -315,8 +323,6 @@ public static unsafe class DesktopHostHelper
 
     private static HWND FindInsertAfterBeneathNormalApps(IntPtr selfHwnd)
     {
-        // Walk bottom-up from the lowest Z-order window; hits the lowest normal app in O(few windows)
-        // instead of scanning every top-level HWND via EnumWindows.
         HWND lowestNonFishZeta = HWND.Null;
         var cur = PInvoke.GetWindow(new HWND(selfHwnd), GET_WINDOW_CMD.GW_HWNDLAST);
         Span<char> buf = stackalloc char[64];
@@ -357,17 +363,87 @@ public static unsafe class DesktopHostHelper
         return result;
     }
 
-    public static IntPtr FindDesktopDefView()
+    /// <summary>
+    /// Robustly locates the active Windows desktop SHELLDLL_DefView and SysListView32 across
+    /// Windows 10, Windows 11 22H2/23H2, Windows 11 24H2+ Raised Desktop, and dynamic wallpaper hosts
+    /// (Wallpaper Engine, Lively, DeskScapes, etc.), verifying valid ListView and explorer.exe ownership.
+    /// </summary>
+    public static DesktopWindowResolution ResolveDesktopWindows()
     {
+        DesktopWindowResolution fallbackCandidate = default;
+
+        bool TryInspectDefView(HWND defView, out DesktopWindowResolution resolved)
+        {
+            resolved = default;
+            if (defView == HWND.Null || !PInvoke.IsWindow(defView))
+                return false;
+
+            var listView = FindDesktopListViewFromDefView((IntPtr)defView);
+            if (listView == IntPtr.Zero)
+                return false;
+
+            var parent = PInvoke.GetParent(defView);
+            var host = parent != HWND.Null ? parent : PInvoke.GetAncestor(defView, GET_ANCESTOR_FLAGS.GA_ROOT);
+            Span<char> clsBuf = stackalloc char[64];
+            var hostClass = host != HWND.Null ? new string(clsBuf[..CopyClassName(host, clsBuf)]) : string.Empty;
+
+            uint pid = 0;
+            PInvoke.GetWindowThreadProcessId(defView, &pid);
+            var imagePath = pid != 0 ? TryQueryProcessImagePath(pid) : null;
+            var isExplorer = IsExplorerImagePath(imagePath);
+
+            var candidate = new DesktopWindowResolution(
+                DefViewHwnd: (IntPtr)defView,
+                ListViewHwnd: listView,
+                HostHwnd: (IntPtr)host,
+                HostClassName: hostClass,
+                ExplorerPid: pid,
+                ExplorerImagePath: imagePath);
+
+            if (isExplorer)
+            {
+                resolved = candidate;
+                return true;
+            }
+
+            // Retain non-verified candidate (e.g. if QueryFullProcessImageName was denied by policy)
+            // as a last-resort fallback only if no explorer.exe-verified candidate is found.
+            if (!fallbackCandidate.IsValid)
+                fallbackCandidate = candidate;
+            return false;
+        }
+
+        // 1. Fast path: Progman direct child (Win10 default & Win11 24H2+ Raised Desktop).
         var progman = PInvoke.FindWindow("Progman", null);
         if (progman != HWND.Null)
         {
-            var defView = PInvoke.FindWindowEx(progman, HWND.Null, "SHELLDLL_DefView", null);
-            if (defView != HWND.Null)
-                return (IntPtr)defView;
+            var directDefView = PInvoke.FindWindowEx(progman, HWND.Null, "SHELLDLL_DefView", null);
+            if (TryInspectDefView(directDefView, out var resolved))
+                return resolved;
+
+            // 2. Nested child WorkerW under Progman (Win11 24H2+ / dynamic wallpaper reparenting).
+            DesktopWindowResolution nestedResolved = default;
+            PInvoke.EnumChildWindows(progman, (childHwnd, _) =>
+            {
+                Span<char> clsBuf = stackalloc char[32];
+                ReadOnlySpan<char> cls = clsBuf[..CopyClassName(childHwnd, clsBuf)];
+                if (cls.SequenceEqual("SHELLDLL_DefView"))
+                {
+                    if (TryInspectDefView(childHwnd, out var hit))
+                    {
+                        nestedResolved = hit;
+                        return false;
+                    }
+                }
+                return true;
+            }, default);
+
+            if (nestedResolved.IsValid)
+                return nestedResolved;
         }
 
-        HWND found = HWND.Null;
+        // 3. Top-level WorkerW / Progman scan (Win10/11 wallpaper slideshow, Wallpaper Engine, Lively).
+        DesktopWindowResolution enumResolved = default;
         PInvoke.EnumWindows((hWnd, _) =>
         {
             Span<char> clsBuf = stackalloc char[32];
@@ -376,102 +452,55 @@ public static unsafe class DesktopHostHelper
                 return true;
 
             var defView = PInvoke.FindWindowEx(hWnd, HWND.Null, "SHELLDLL_DefView", null);
-            if (defView != HWND.Null)
+            if (TryInspectDefView(defView, out var hit))
             {
-                found = defView;
+                enumResolved = hit;
                 return false;
             }
+
+            // Also check deeper descendant SHELLDLL_DefView inside WorkerW if a wallpaper host wrapped it.
+            DesktopWindowResolution deepHit = default;
+            PInvoke.EnumChildWindows(hWnd, (childHwnd, _) =>
+            {
+                Span<char> cBuf = stackalloc char[32];
+                ReadOnlySpan<char> cCls = cBuf[..CopyClassName(childHwnd, cBuf)];
+                if (cCls.SequenceEqual("SHELLDLL_DefView") && TryInspectDefView(childHwnd, out var subHit))
+                {
+                    deepHit = subHit;
+                    return false;
+                }
+                return true;
+            }, default);
+
+            if (deepHit.IsValid)
+            {
+                enumResolved = deepHit;
+                return false;
+            }
+
             return true;
         }, default);
 
-        return (IntPtr)found;
+        if (enumResolved.IsValid)
+            return enumResolved;
+
+        return fallbackCandidate;
     }
+
+    public static IntPtr FindDesktopDefView()
+        => ResolveDesktopWindows().DefViewHwnd;
 
     public static IntPtr FindDesktopHostWindow()
     {
-        var defView = FindDesktopDefView();
-        if (defView != IntPtr.Zero)
-        {
-            var parent = PInvoke.GetParent(new HWND(defView));
-            if (parent != HWND.Null)
-                return (IntPtr)parent;
-        }
+        var res = ResolveDesktopWindows();
+        if (res.HostHwnd != IntPtr.Zero)
+            return res.HostHwnd;
 
         return (IntPtr)PInvoke.FindWindow("Progman", null);
     }
 
     public static IntPtr FindDesktopListView()
-        => FindDesktopListViewFromDefView(FindDesktopDefView());
-
-    public static bool AreDesktopIconsVisible()
-    {
-        var listView = FindDesktopListView();
-        return listView != IntPtr.Zero && PInvoke.IsWindowVisible(new HWND(listView));
-    }
-
-    private static readonly uint WmTaskbarCreated = PInvoke.RegisterWindowMessage("TaskbarCreated");
-    private static volatile bool _usedExplorerToggleToHide;
-
-    public static bool SetDesktopIconsVisible(bool visible)
-    {
-        var defView = FindDesktopDefView();
-        var listView = FindDesktopListViewFromDefView(defView);
-        if (listView != IntPtr.Zero)
-        {
-            var lvHwnd = new HWND(listView);
-            if (PInvoke.IsWindowVisible(lvHwnd) != visible)
-            {
-                PInvoke.ShowWindow(lvHwnd, visible ? SHOW_WINDOW_CMD.SW_SHOW : SHOW_WINDOW_CMD.SW_HIDE);
-            }
-
-            if (PInvoke.IsWindowVisible(lvHwnd) == visible)
-            {
-                if (visible)
-                    _usedExplorerToggleToHide = false;
-                return true;
-            }
-        }
-
-        // Fallback to Explorer SHELLDLL_DefView toggle command if ShowWindow did not change state
-        if (defView != IntPtr.Zero)
-        {
-            var currentlyVisible = listView != IntPtr.Zero && PInvoke.IsWindowVisible(new HWND(listView));
-            if (currentlyVisible != visible)
-            {
-                ToggleDesktopIcons(defView);
-                _usedExplorerToggleToHide = !visible;
-            }
-        }
-
-        var succeeded = listView != IntPtr.Zero
-            ? PInvoke.IsWindowVisible(new HWND(listView)) == visible
-            : AreDesktopIconsVisible() == visible;
-        if (visible && succeeded)
-            _usedExplorerToggleToHide = false;
-        return succeeded;
-    }
-
-    public static void RestoreDesktopIconsVisibleForShutdown()
-    {
-        var defView = FindDesktopDefView();
-        var listView = FindDesktopListViewFromDefView(defView);
-
-        if (_usedExplorerToggleToHide && defView != IntPtr.Zero)
-        {
-            var currentlyVisible = listView != IntPtr.Zero && PInvoke.IsWindowVisible(new HWND(listView));
-            if (!currentlyVisible)
-                ToggleDesktopIcons(defView);
-            _usedExplorerToggleToHide = false;
-            return;
-        }
-
-        if (listView != IntPtr.Zero)
-        {
-            var lvHwnd = new HWND(listView);
-            if (!PInvoke.IsWindowVisible(lvHwnd))
-                PInvoke.ShowWindowAsync(lvHwnd, SHOW_WINDOW_CMD.SW_SHOW);
-        }
-    }
+        => ResolveDesktopWindows().ListViewHwnd;
 
     internal static IntPtr FindDesktopListViewFromDefView(IntPtr defView)
     {
@@ -486,28 +515,10 @@ public static unsafe class DesktopHostHelper
         return (IntPtr)listView;
     }
 
-    public static void ToggleDesktopIcons()
-        => ToggleDesktopIcons(FindDesktopDefView());
-
-    private static void ToggleDesktopIcons(IntPtr defView)
-    {
-        if (defView == IntPtr.Zero)
-            return;
-
-        nuint result = 0;
-        PInvoke.SendMessageTimeout(
-            new HWND(defView),
-            PInvoke.WM_COMMAND,
-            new WPARAM(Win32Supplemental.TOGGLE_DESKTOP_ICONS_CMD),
-            default,
-            SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_ABORTIFHUNG | SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_NORMAL,
-            500,
-            &result);
-    }
-
     /// <summary>
-    /// Fast, zero-injection check whether a physical screen point lies over the Windows desktop window
+    /// Fast, read-only check whether a physical screen point lies over the Windows desktop window
     /// (Progman, WorkerW, SHELLDLL_DefView, or the desktop SysListView32) rather than a Fence or app window.
+    /// Zero cross-process memory access.
     /// </summary>
     public static bool IsPointOnDesktopWindow(int screenX, int screenY)
     {
@@ -536,114 +547,42 @@ public static unsafe class DesktopHostHelper
         return false;
     }
 
-    public static bool IsPointOnDesktopSurface(int screenX, int screenY)
+    internal static string? TryQueryProcessImagePath(uint pid)
     {
-        var hwnd = PInvoke.WindowFromPoint(new System.Drawing.Point(screenX, screenY));
-        var raw = (IntPtr)hwnd;
-        if (raw == IntPtr.Zero || RegisteredFenceHwnds.ContainsKey(raw))
-            return false;
-
-        Span<char> buf = stackalloc char[64];
-        ReadOnlySpan<char> className = buf[..CopyClassName(hwnd, buf)];
-        if (className.SequenceEqual("Progman") || className.SequenceEqual("WorkerW") || className.SequenceEqual("SHELLDLL_DefView"))
-            return true;
-
-        if (className.SequenceEqual("SysListView32"))
-        {
-            var defView = FindDesktopDefView();
-            var isDesktopListView = defView != IntPtr.Zero && (IntPtr)PInvoke.GetParent(hwnd) == defView;
-            if (!isDesktopListView)
-            {
-                var root = PInvoke.GetAncestor(hwnd, GET_ANCESTOR_FLAGS.GA_ROOT);
-                Span<char> rootBuf = stackalloc char[64];
-                ReadOnlySpan<char> rootClass = rootBuf[..CopyClassName(root, rootBuf)];
-                if (!rootClass.SequenceEqual("Progman") && !rootClass.SequenceEqual("WorkerW"))
-                    return false;
-            }
-
-            return !IsPointOnListViewItem(hwnd, screenX, screenY);
-        }
-
-        return false;
-    }
-
-    private static bool IsPointOnListViewItem(HWND listViewHwnd, int screenX, int screenY)
-    {
-        var clientPt = new System.Drawing.Point(screenX, screenY);
-        if (!PInvoke.ScreenToClient(listViewHwnd, ref clientPt))
-            return false;
-
-        uint pid = 0;
-        PInvoke.GetWindowThreadProcessId(listViewHwnd, &pid);
         if (pid == 0)
-            return false;
+            return null;
 
-        var hProcess = PInvoke.OpenProcess(
-            PROCESS_ACCESS_RIGHTS.PROCESS_VM_OPERATION | PROCESS_ACCESS_RIGHTS.PROCESS_VM_READ | PROCESS_ACCESS_RIGHTS.PROCESS_VM_WRITE,
-            false,
-            pid);
-
+        var hProcess = PInvoke.OpenProcess(PROCESS_ACCESS_RIGHTS.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         if (hProcess.IsNull)
-            return false;
-
-        var structSize = (nuint)sizeof(LVHITTESTINFO);
-        void* remoteMem = null;
-        var canFreeRemoteMem = true;
+            return null;
 
         try
         {
-            remoteMem = PInvoke.VirtualAllocEx(
-                hProcess,
-                null,
-                structSize,
-                VIRTUAL_ALLOCATION_TYPE.MEM_COMMIT | VIRTUAL_ALLOCATION_TYPE.MEM_RESERVE,
-                PAGE_PROTECTION_FLAGS.PAGE_READWRITE);
-
-            if (remoteMem == null)
-                return false;
-
-            var hitInfo = new LVHITTESTINFO
+            Span<char> buffer = stackalloc char[512];
+            uint size = (uint)buffer.Length;
+            fixed (char* pBuf = buffer)
             {
-                pt = clientPt,
-                iItem = -1,
-                iSubItem = -1
-            };
-
-            if (!PInvoke.WriteProcessMemory(hProcess, remoteMem, &hitInfo, structSize, null))
-                return false;
-
-            nuint hitResult = 0;
-            var sendOk = PInvoke.SendMessageTimeout(
-                listViewHwnd,
-                PInvoke.LVM_HITTEST,
-                default,
-                new LPARAM((nint)remoteMem),
-                SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_ABORTIFHUNG | SEND_MESSAGE_TIMEOUT_FLAGS.SMTO_NORMAL,
-                250,
-                &hitResult);
-            if (sendOk == 0)
-            {
-                // Message may still be queued in explorer.exe; do not free remoteMem to avoid UAF crash in Explorer.
-                canFreeRemoteMem = false;
-                return false;
+                if (PInvoke.QueryFullProcessImageName(hProcess, PROCESS_NAME_FORMAT.PROCESS_NAME_WIN32, new PWSTR(pBuf), &size)
+                    && size > 0)
+                {
+                    return new string(buffer[..(int)size]);
+                }
             }
-
-            var hitIndex = unchecked((int)(nint)hitResult);
-            if (hitIndex >= 0)
-                return true;
-
-            LVHITTESTINFO result = default;
-            if (PInvoke.ReadProcessMemory(hProcess, remoteMem, &result, structSize, null))
-                return result.iItem >= 0;
-
-            return false;
+            return null;
         }
         finally
         {
-            if (remoteMem != null && canFreeRemoteMem)
-                PInvoke.VirtualFreeEx(hProcess, remoteMem, 0, VIRTUAL_FREE_TYPE.MEM_RELEASE);
             PInvoke.CloseHandle(hProcess);
         }
+    }
+
+    internal static bool IsExplorerImagePath(string? imagePath)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath))
+            return false;
+
+        var fileName = Path.GetFileName(imagePath);
+        return string.Equals(fileName, "explorer.exe", StringComparison.OrdinalIgnoreCase);
     }
 
     private static int CopyClassName(HWND hwnd, Span<char> buffer)

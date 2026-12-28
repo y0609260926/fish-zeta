@@ -42,24 +42,6 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Layer 0: Soft Ambient Semantic Glow -->
-            <Rectangle x:Name="AmbientGlow"
-                       Grid.Row="0"
-                       Height="135"
-                       VerticalAlignment="Top"
-                       IsHitTestVisible="False">
-                <Rectangle.OpacityMask>
-                    <RadialGradientBrush Center="0.16,0.12"
-                                         GradientOrigin="0.16,0.12"
-                                         RadiusX="0.72"
-                                         RadiusY="0.95">
-                        <GradientStop Color="#1EFFFFFF" Offset="0.0" />
-                        <GradientStop Color="#08FFFFFF" Offset="0.55" />
-                        <GradientStop Color="#00FFFFFF" Offset="1.0" />
-                    </RadialGradientBrush>
-                </Rectangle.OpacityMask>
-            </Rectangle>
-
             <!-- Close Button (flush top-right) -->
             <Button Grid.Row="0"
                     Style="{StaticResource FluentCaptionCloseButtonStyle}"
@@ -79,27 +61,15 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Solid Circular Semantic Icon Badge + Soft Halo -->
+                <!-- Restrained 32x32 Squircle Semantic Icon Badge (no blur halo or bubble circle) -->
                 <Grid x:Name="IconHost"
                       Grid.Column="0"
                       VerticalAlignment="Top"
-                      Margin="0,1,15,0">
-                    <Border x:Name="IconHalo"
-                            Width="38"
-                            Height="38"
-                            CornerRadius="19"
-                            Opacity="0.24"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            IsHitTestVisible="False">
-                        <Border.Effect>
-                            <BlurEffect Radius="14" RenderingBias="Performance" />
-                        </Border.Effect>
-                    </Border>
+                      Margin="0,1,14,0">
                     <Border x:Name="IconBadge"
-                            Width="36"
-                            Height="36"
-                            CornerRadius="18"
+                            Width="32"
+                            Height="32"
+                            CornerRadius="6"
                             BorderThickness="0"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
@@ -108,7 +78,7 @@
                         <Border.RenderTransform>
                             <ScaleTransform x:Name="IconScale" ScaleX="1" ScaleY="1" />
                         </Border.RenderTransform>
-                        <Viewbox Width="20" Height="20" Stretch="Uniform" SnapsToDevicePixels="False">
+                        <Viewbox Width="18" Height="18" Stretch="Uniform" SnapsToDevicePixels="False">
                             <Canvas Width="24" Height="24">
                                 <!-- Info (i) -->
                                 <Canvas x:Name="IconVectorInfo" Width="24" Height="24" Visibility="Collapsed">

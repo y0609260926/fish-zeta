@@ -65,24 +65,6 @@ internal static partial class LogMessages
     [LoggerMessage(EventId = 1020, Level = LogLevel.Warning, Message = "Failed to restore native desktop icon for {Path}")]
     public static partial void LogRestoreIconFailed(ILogger logger, Exception ex, string path);
 
-    [LoggerMessage(EventId = 1021, Level = LogLevel.Information, Message = "Synced native desktop attributes: hidden={Hidden}, restored={Restored}.")]
-    public static partial void LogNativeAttributesSynced(ILogger logger, int hidden, int restored);
-
-    [LoggerMessage(EventId = 1022, Level = LogLevel.Information, Message = "Restored native desktop icon positions: applied={Applied}/{Requested}.")]
-    public static partial void LogNativePositionsRestored(ILogger logger, int applied, int requested);
-
-    [LoggerMessage(EventId = 1023, Level = LogLevel.Information, Message = "Verified native positions after delay; drifted={DriftedCount}, reapplied={Reapplied}/{Requested}.")]
-    public static partial void LogNativePositionsVerifiedRetry(ILogger logger, int driftedCount, int reapplied, int requested);
-
-    [LoggerMessage(EventId = 1024, Level = LogLevel.Warning, Message = "Desktop Shell IFolderView unavailable during {Operation}.")]
-    public static partial void LogShellFolderViewUnavailable(ILogger logger, string operation);
-
-    [LoggerMessage(EventId = 1025, Level = LogLevel.Warning, Message = "Failed to capture native desktop icon positions via Shell IFolderView.")]
-    public static partial void LogShellPositionCaptureFailed(ILogger logger, Exception ex);
-
-    [LoggerMessage(EventId = 1026, Level = LogLevel.Warning, Message = "Failed to apply native desktop icon positions via Shell IFolderView.")]
-    public static partial void LogShellPositionApplyFailed(ILogger logger, Exception ex);
-
     [LoggerMessage(EventId = 1027, Level = LogLevel.Information, Message = "Started zero-polling crash watchdog process (PID={WatchdogPid}).")]
     public static partial void LogWatchdogStarted(ILogger logger, int watchdogPid);
 
@@ -242,15 +224,24 @@ internal static partial class LogMessages
     [LoggerMessage(EventId = 1079, Level = LogLevel.Debug, Message = "Desktop shell operation warning during {Operation}.")]
     public static partial void LogDesktopShellWarning(ILogger logger, Exception ex, string operation);
 
-    [LoggerMessage(EventId = 1080, Level = LogLevel.Information, Message = "Attached native desktop icon filter hook ({DllPath}, hidden={HiddenCount}).")]
-    public static partial void LogShellHookAttached(ILogger logger, string dllPath, int hiddenCount);
+    [LoggerMessage(EventId = 1080, Level = LogLevel.Information, Message = "Attached native desktop filter hook ({DllPath}, hidden={HiddenCount}, state={State}, host={HostClass}, explorerPid={ExplorerPid}).")]
+    public static partial void LogShellHookAttached(ILogger logger, string dllPath, int hiddenCount, string state, string hostClass, uint explorerPid);
 
-    [LoggerMessage(EventId = 1081, Level = LogLevel.Information, Message = "Detached native desktop icon filter hook.")]
-    public static partial void LogShellHookDetached(ILogger logger);
+    [LoggerMessage(EventId = 1081, Level = LogLevel.Information, Message = "Detached native desktop filter hook (Confirmed={Confirmed}).")]
+    public static partial void LogShellHookDetached(ILogger logger, bool confirmed);
 
-    [LoggerMessage(EventId = 1082, Level = LogLevel.Information, Message = "Native desktop icon filter DLL not found at {DllPath}; running in native desktop coexistence mode.")]
+    [LoggerMessage(EventId = 1082, Level = LogLevel.Warning, Message = "Native desktop filter DLL not found at {DllPath}; desktop icon hiding and hooks are unavailable.")]
     public static partial void LogShellHookDllMissing(ILogger logger, string dllPath);
 
     [LoggerMessage(EventId = 1083, Level = LogLevel.Warning, Message = "Native desktop icon filter operation failed during {Operation}.")]
     public static partial void LogShellHookOperationFailed(ILogger logger, Exception ex, string operation);
+
+    [LoggerMessage(EventId = 1084, Level = LogLevel.Warning, Message = "Concertante hook diagnostic ({Context}): {Details}")]
+    public static partial void LogShellHookDiagnosticFailure(ILogger logger, string context, string details);
+
+    [LoggerMessage(EventId = 1085, Level = LogLevel.Warning, Message = "Timed out waiting for explorer.exe to confirm hook detach for DefView 0x{DefViewHwnd:X}.")]
+    public static partial void LogShellHookDetachTimeout(ILogger logger, long defViewHwnd);
+
+    [LoggerMessage(EventId = 1086, Level = LogLevel.Information, Message = "One-time legacy hidden attribute migration cleaned {RestoredCount} entries.")]
+    public static partial void LogLegacyHiddenAttributesMigrated(ILogger logger, int restoredCount);
 }

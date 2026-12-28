@@ -56,7 +56,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -76,7 +76,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
@@ -135,7 +135,7 @@
                     VerticalAlignment="Top"
                     Margin="0,8,8,0"
                     Padding="2.5,2"
-                    CornerRadius="7"
+                    CornerRadius="6"
                     Background="{Binding ChromePillBackgroundBrush}"
                     BorderBrush="{Binding ChromePillBorderBrush}"
                     BorderThickness="1"

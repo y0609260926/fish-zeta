@@ -90,6 +90,13 @@ internal sealed class SessionEndMonitor : IDisposable
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        var taskbarMsg = DesktopHostHelper.TaskbarCreatedMessage;
+        if (taskbarMsg != 0 && unchecked((uint)msg) == taskbarMsg)
+        {
+            DesktopHostHelper.NotifyExplorerRestartedDebounced();
+            return IntPtr.Zero;
+        }
+
         if (TryHandleWindowMessage(
             msg,
             wParam,

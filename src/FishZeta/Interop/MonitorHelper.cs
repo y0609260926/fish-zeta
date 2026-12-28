@@ -256,6 +256,29 @@ public static unsafe class MonitorHelper
         return GetDpiScaleForMonitor(hMonitor);
     }
 
+    /// <summary>
+    /// Converts a physical screen-pixel rectangle (including negative secondary-monitor coordinates)
+    /// into WPF virtual DIPs using primary-DPI origin mapping (matching WPF's virtual-screen Window.Left/Top
+    /// space and <see cref="GetAllMonitorWorkAreasInDips"/>) and target-monitor DPI sizing.
+    /// </summary>
+    public static RectBox ConvertPhysicalRectToDips(int left, int top, int width, int height)
+    {
+        var (primaryScaleX, primaryScaleY) = GetPrimaryMonitorDpiScale();
+        var centerPt = new Point(left + Math.Max(0, width) / 2, top + Math.Max(0, height) / 2);
+        var (targetScaleX, targetScaleY) = GetDpiScaleForPoint(centerPt);
+
+        var safePrimX = primaryScaleX > 0.1 ? primaryScaleX : 1.0;
+        var safePrimY = primaryScaleY > 0.1 ? primaryScaleY : 1.0;
+        var safeTgtX = targetScaleX > 0.1 ? targetScaleX : safePrimX;
+        var safeTgtY = targetScaleY > 0.1 ? targetScaleY : safePrimY;
+
+        return new RectBox(
+            left / safePrimX,
+            top / safePrimY,
+            Math.Max(0, width) / safeTgtX,
+            Math.Max(0, height) / safeTgtY);
+    }
+
     private static bool TryGetMonitorInfoForPoint(int screenX, int screenY, out HMONITOR hMonitor, out MONITORINFO info)
     {
         hMonitor = PInvoke.MonitorFromPoint(new Point(screenX, screenY), MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);

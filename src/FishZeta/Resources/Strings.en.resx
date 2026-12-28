@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -247,7 +247,7 @@
     <value>Search by name, path, or fence…</value>
   </data>
   <data name="QuickSearch_FooterHint" xml:space="preserve">
-    <value>↑↓ Select · Enter Open · Shift+Enter Locate · Ctrl+C Copy Path · Esc Close</value>
+    <value>Enter Open · Ctrl+Enter Locate Fence · Shift+Enter Folder · Ctrl+C Copy Path</value>
   </data>
   <data name="Tray_WindowTitle" xml:space="preserve">
     <value>FishZeta</value>
@@ -576,7 +576,7 @@ Broken target: {1}</value>
     <value>{0} px (List {1} px)</value>
   </data>
   <data name="FenceSettings_LabelCornerStyle" xml:space="preserve">
-    <value>Corner Style:</value>
+    <value>Corner Style</value>
   </data>
   <data name="FenceSettings_CornerRound" xml:space="preserve">
     <value>Standard Rounded</value>
@@ -702,7 +702,7 @@ Broken target: {1}</value>
     <value>Hide fenced desktop icons (native desktop filter, without altering file attributes)</value>
   </data>
   <data name="Rules_CheckLabFencesLayout" xml:space="preserve">
-    <value>Labs: Fences-style desktop layout takeover (reclaim slots &amp; compact auto-arrange)</value>
+    <value>Experimental: Desktop Layout Takeover</value>
   </data>
   <data name="Rules_CheckAutoOrganize" xml:space="preserve">
     <value>Auto-organize new desktop items</value>
@@ -723,22 +723,22 @@ Broken target: {1}</value>
     <value>Enable disk thumbnail cache</value>
   </data>
   <data name="Rules_LabelGridSnap" xml:space="preserve">
-    <value>Grid Snap Size (1–64 px):</value>
+    <value>Grid Snap</value>
   </data>
   <data name="Rules_LabelEdgeSnap" xml:space="preserve">
-    <value>Edge Snap Threshold (0–48 px):</value>
+    <value>Edge Snap</value>
   </data>
   <data name="Rules_LabelHotkeyToggleFences" xml:space="preserve">
-    <value>Show/Hide Fences:</value>
+    <value>Show/Hide Fences</value>
   </data>
   <data name="Rules_LabelHotkeyQuickSearch" xml:space="preserve">
-    <value>Quick Search:</value>
+    <value>Quick Search</value>
   </data>
   <data name="Rules_LabelHotkeyRollUpAll" xml:space="preserve">
-    <value>Roll Up / Expand All:</value>
+    <value>Roll Up / Expand All</value>
   </data>
   <data name="Rules_LabelHotkeyToggleLock" xml:space="preserve">
-    <value>Lock Fence Positions:</value>
+    <value>Lock Fence Positions</value>
   </data>
   <data name="Rules_ResetDefaults" xml:space="preserve">
     <value>Reset Default Rules</value>
@@ -1620,5 +1620,32 @@ Elevation will be requested and the app will restart.</value>
   </data>
   <data name="Tray_CreateWeatherWidgetShort" xml:space="preserve">
     <value>Weather</value>
+  </data>
+  <data name="Tray_FenceCountFormat" xml:space="preserve">
+    <value>{0} fences</value>
+  </data>
+  <data name="FenceSettings_DockShortNone" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="FenceSettings_DockShortLeft" xml:space="preserve">
+    <value>Left</value>
+  </data>
+  <data name="FenceSettings_DockShortRight" xml:space="preserve">
+    <value>Right</value>
+  </data>
+  <data name="FenceSettings_DockShortTop" xml:space="preserve">
+    <value>Top</value>
+  </data>
+  <data name="Rules_ColMatchAll" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="Rules_SectionAppearance" xml:space="preserve">
+    <value>Appearance &amp; Language</value>
+  </data>
+  <data name="Rules_CheckLabFencesLayoutTooltip" xml:space="preserve">
+    <value>Reclaim empty desktop slots left by fenced icons and compactly auto-arrange remaining icons</value>
+  </data>
+  <data name="QuickSearch_BrokenBadge" xml:space="preserve">
+    <value>Broken</value>
   </data>
 </root>

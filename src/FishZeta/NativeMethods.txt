@@ -2,6 +2,7 @@
 FindWindow
 FindWindowEx
 EnumWindows
+EnumChildWindows
 GetClassName
 GetParent
 GetAncestor
@@ -10,8 +11,6 @@ ScreenToClient
 GetCursorPos
 IsWindow
 IsWindowVisible
-ShowWindow
-ShowWindowAsync
 SetForegroundWindow
 RegisterWindowMessage
 GetWindowThreadProcessId
@@ -19,32 +18,19 @@ SendMessage
 SendMessageTimeout
 SEND_MESSAGE_TIMEOUT_FLAGS
 SetWindowPos
-SetWindowsHookEx
-CallNextHookEx
-GetMessage
-PeekMessage
-PEEK_MESSAGE_REMOVE_TYPE
-TranslateMessage
-DispatchMessage
-PostThreadMessage
 PostMessage
 GetCurrentThreadId
 GetWindow
 GET_WINDOW_CMD
 WM_NULL
 WM_QUIT
-GetDoubleClickTime
 GetSystemMetrics
 DestroyIcon
 CreatePopupMenu
 DestroyMenu
 TrackPopupMenuEx
 TRACK_POPUP_MENU_FLAGS
-SHOW_WINDOW_CMD
 WINDOWPOS
-MSLLHOOKSTRUCT
-LVHITTESTINFO
-LVM_HITTEST
 WM_WINDOWPOSCHANGING
 WM_COMMAND
 WM_SYSCOMMAND
@@ -54,9 +40,6 @@ WM_INITMENUPOPUP
 WM_MENUCHAR
 WM_DRAWITEM
 WM_MEASUREITEM
-WM_LBUTTONDOWN
-WM_LBUTTONUP
-WM_RBUTTONDOWN
 WM_HOTKEY
 SC_MINIMIZE
 RegisterHotKey
@@ -66,6 +49,9 @@ MonitorFromPoint
 GetDpiForMonitor
 MONITOR_FROM_FLAGS
 MONITOR_DPI_TYPE
+ChangeWindowMessageFilterEx
+WINDOW_MESSAGE_FILTER_ACTION
+CHANGEFILTERSTRUCT
 
 // DWM
 DwmSetWindowAttribute
@@ -75,16 +61,29 @@ DWMWINDOWATTRIBUTE
 DWM_WINDOW_CORNER_PREFERENCE
 MARGINS
 
-// Kernel / Cross-process memory (for desktop ListView hit test & process queries)
-GetModuleHandle
+// Kernel, Process Architecture & Cross-IL IPC Shared Memory / Events
 OpenProcess
+GetCurrentProcess
+IsWow64Process2
+IMAGE_FILE_MACHINE
+QueryFullProcessImageName
+PROCESS_NAME_FORMAT
 AttachConsole
 FreeConsole
-VirtualAllocEx
-VirtualFreeEx
-WriteProcessMemory
-ReadProcessMemory
 CloseHandle
+CreateFileMapping
+MapViewOfFile
+UnmapViewOfFile
+MEMORY_MAPPED_VIEW_ADDRESS
+FILE_MAP
+PAGE_PROTECTION_FLAGS
+CreateEvent
+ResetEvent
+WaitForSingleObject
+WAIT_EVENT
+SECURITY_ATTRIBUTES
+ConvertStringSecurityDescriptorToSecurityDescriptor
+LocalFree
 
 // Shell & COM & GDI Thumbnails
 FILEOPERATION_FLAGS
@@ -122,16 +121,6 @@ BITMAP
 BITMAPINFO
 BITMAPINFOHEADER
 DIB_USAGE
-IFolderView
-IFolderView2
-FOLDERFLAGS
-IShellBrowser
-IShellWindows
-ShellWindowTypeConstants
-ShellWindowFindWindowOptions
-_SVGIO
-_SVSIF
-IServiceProvider
 GetWindowLongPtr
 SetWindowLongPtr
 WINDOW_LONG_PTR_INDEX
@@ -159,4 +148,3 @@ SHCNRF_SOURCE
 SHGetPathFromIDList
 SHQueryUserNotificationState
 QUERY_USER_NOTIFICATION_STATE
-StrRetToBuf

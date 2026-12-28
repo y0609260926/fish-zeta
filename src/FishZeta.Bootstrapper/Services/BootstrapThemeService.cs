@@ -19,6 +19,8 @@ namespace FishZeta.Bootstrapper.Services
                 SetBrush(resources, "SurfaceWindowBrush", "#F3F3F3");
                 SetBrush(resources, "SurfaceCardBrush", "#CCFFFFFF");
                 SetBrush(resources, "SurfaceCardSecondaryBrush", "#0A000000");
+                SetBrush(resources, "SurfaceSectionBrush", "#A6FFFFFF");
+                SetBrush(resources, "SurfaceWellBrush", "#0A000000");
                 SetBrush(resources, "CardBorderBrush", "#1F000000");
                 SetBrush(resources, "DividerStrokeBrush", "#18000000");
                 SetBrush(resources, "ControlFillDefaultBrush", "#F6F6F6");
@@ -27,6 +29,7 @@ namespace FishZeta.Bootstrapper.Services
                 SetBrush(resources, "SubtleFillHoverBrush", "#12000000");
                 SetBrush(resources, "InputBgBrush", "#FFFFFF");
                 SetBrush(resources, "InputBorderBrush", "#24000000");
+                SetBrush(resources, "InputBottomBorderBrush", "#8A000000");
                 SetBrush(resources, "TextPrimaryBrush", "#EB000000");
                 SetBrush(resources, "TextSecondaryBrush", "#AD000000");
                 SetBrush(resources, "TextMutedBrush", "#85000000");
@@ -44,6 +47,8 @@ namespace FishZeta.Bootstrapper.Services
                 SetBrush(resources, "SurfaceWindowBrush", "#202020");
                 SetBrush(resources, "SurfaceCardBrush", "#12FFFFFF");
                 SetBrush(resources, "SurfaceCardSecondaryBrush", "#0CFFFFFF");
+                SetBrush(resources, "SurfaceSectionBrush", "#0EFFFFFF");
+                SetBrush(resources, "SurfaceWellBrush", "#26000000");
                 SetBrush(resources, "CardBorderBrush", "#20FFFFFF");
                 SetBrush(resources, "DividerStrokeBrush", "#1CFFFFFF");
                 SetBrush(resources, "ControlFillDefaultBrush", "#1EFFFFFF");
@@ -52,6 +57,7 @@ namespace FishZeta.Bootstrapper.Services
                 SetBrush(resources, "SubtleFillHoverBrush", "#1CFFFFFF");
                 SetBrush(resources, "InputBgBrush", "#18FFFFFF");
                 SetBrush(resources, "InputBorderBrush", "#28FFFFFF");
+                SetBrush(resources, "InputBottomBorderBrush", "#9EFFFFFF");
                 SetBrush(resources, "TextPrimaryBrush", "#FFFFFF");
                 SetBrush(resources, "TextSecondaryBrush", "#D4FFFFFF");
                 SetBrush(resources, "TextMutedBrush", "#A3FFFFFF");

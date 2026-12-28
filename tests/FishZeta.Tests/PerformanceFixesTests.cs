@@ -382,19 +382,6 @@ public sealed class PerformanceFixesTests
     }
 
     [Fact]
-    public void DesktopDoubleClickHook_LifecycleOnDedicatedThread_DoesNotThrowOrDeadlock()
-    {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        using var hook = new DesktopDoubleClickHook();
-        hook.Start();
-        hook.Enabled = false;
-        hook.Enabled = true;
-        sw.Stop();
-
-        Assert.True(sw.ElapsedMilliseconds < 1000, $"Expected fast hook lifecycle without 2s lock deadlock, took {sw.ElapsedMilliseconds} ms");
-    }
-
-    [Fact]
     public void VirtualizingWrapPanel_ScrollWithinSameRowRange_SkipsFullMeasurePass()
     {
         Exception? threadEx = null;

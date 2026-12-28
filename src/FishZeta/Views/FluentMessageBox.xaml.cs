@@ -247,16 +247,11 @@ public partial class FluentMessageBox : Window
         var spec = ResolveIconSpec(icon);
         if (!spec.Visible)
         {
-            AmbientGlow.Visibility = Visibility.Collapsed;
             IconHost.Visibility = Visibility.Collapsed;
             return;
         }
 
-        AmbientGlow.Visibility = Visibility.Visible;
-        AmbientGlow.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, spec.AccentResourceKey);
-
         IconHost.Visibility = Visibility.Visible;
-        IconHalo.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, spec.AccentResourceKey);
         IconBadge.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, spec.AccentResourceKey);
         IconBadge.SetResourceReference(TextElement.ForegroundProperty, spec.OnAccentResourceKey);
 
