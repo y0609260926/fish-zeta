@@ -131,7 +131,7 @@
             <DataTemplate DataType="{x:Type vm:WeatherWidgetViewModel}">
                 <StackPanel>
                     <!-- Surface Style Visual Swatches (Sky Glass vs Fluent Neutral) -->
-                    <Grid Margin="0,0,0,7">
+                    <Grid Margin="0,0,0,5">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -188,7 +188,7 @@
                     </Grid>
 
                     <!-- Temperature Unit + Refresh Interval -->
-                    <Grid Margin="0,0,0,7">
+                    <Grid Margin="0,0,0,5">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -261,7 +261,7 @@
     </UserControl.Resources>
 
     <Border Background="{Binding SettingsOverlayBrush}"
-            Padding="14,9,14,10">
+            Padding="14,7,14,8">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -269,7 +269,7 @@
             </Grid.RowDefinitions>
 
             <!-- Compact Header Bar -->
-            <Grid Grid.Row="0" Margin="0,0,0,8">
+            <Grid Grid.Row="0" Margin="0,0,0,5">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -315,7 +315,7 @@
 
                 <StackPanel>
                     <!-- 1. Visual Size Layout Preset Picker (inline proportion glyphs) -->
-                    <Grid Margin="0,0,0,8">
+                    <Grid Margin="0,0,0,5">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -368,8 +368,48 @@
                         </UniformGrid>
                     </Grid>
 
-                    <!-- 2. Visual Corner Radius Picker -->
-                    <Grid Margin="0,0,0,8">
+                    <!-- 2. Element Scale Control (Auto HiDPI + Live Slider 75% - 150%) -->
+                    <Grid Margin="0,0,0,5">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="34" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding SettingsElementScaleLabel}"
+                                   Style="{StaticResource SettingsLabelStyle}"
+                                   Margin="0,0,8,0" />
+                        <Button Grid.Column="1"
+                                Style="{StaticResource WidgetChoiceButtonStyle}"
+                                Padding="6,2.5"
+                                Margin="0,0,7,0"
+                                FontSize="10"
+                                Content="{Binding SettingsScaleAutoLabel}"
+                                ToolTip="{Binding SettingsScaleAutoTooltip}"
+                                views:WidgetChoice.IsSelected="{Binding IsAutoElementScale}"
+                                Command="{Binding EnableAutoElementScaleCommand}" />
+                        <Slider Grid.Column="2"
+                                Style="{StaticResource WidgetSlimSliderStyle}"
+                                Minimum="75"
+                                Maximum="150"
+                                SmallChange="5"
+                                LargeChange="10"
+                                TickFrequency="5"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding ElementScalePercent, Mode=TwoWay}"
+                                VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3"
+                                   Text="{Binding ElementScaleText}"
+                                   FontSize="10.5"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Foreground="{Binding OverlayMutedTextBrush}"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- 3. Visual Corner Radius Picker -->
+                    <Grid Margin="0,0,0,5">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -425,8 +465,8 @@
                         </UniformGrid>
                     </Grid>
 
-                    <!-- 3. Opacity Slider -->
-                    <Grid Margin="0,0,0,7">
+                    <!-- 4. Opacity Slider -->
+                    <Grid Margin="0,0,0,5">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -453,8 +493,8 @@
                                    VerticalAlignment="Center" />
                     </Grid>
 
-                    <!-- 4. Acrylic Blur Switch -->
-                    <Grid Margin="0,0,0,9">
+                    <!-- 5. Acrylic Blur Switch -->
+                    <Grid Margin="0,0,0,6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -468,9 +508,9 @@
                     </Grid>
 
                     <!-- Hairline Divider -->
-                    <Border Height="1" Background="{Binding OverlayDividerBrush}" Margin="0,0,0,9" />
+                    <Border Height="1" Background="{Binding OverlayDividerBrush}" Margin="0,0,0,6" />
 
-                    <!-- 5. Widget-Specific Controls -->
+                    <!-- 6. Widget-Specific Controls -->
                     <ContentControl Content="{Binding}" Focusable="False" />
                 </StackPanel>
             </ScrollViewer>

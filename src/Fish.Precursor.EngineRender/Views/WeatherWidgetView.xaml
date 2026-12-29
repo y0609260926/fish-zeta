@@ -49,13 +49,13 @@
                 </Setter>
             </Style>
 
-            <!-- Quiet inline forecast view toggle (3-Day / Hourly in Standard mode) -->
+            <!-- Quiet inline forecast view toggle (3-Day / Hourly segmented pill) -->
             <Style x:Key="ForecastTabPillStyle" TargetType="Button">
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="Foreground" Value="{Binding WeatherMutedTextBrush}" />
                 <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="Padding" Value="7,2" />
-                <Setter Property="FontSize" Value="10" />
+                <Setter Property="Padding" Value="8,1.5" />
+                <Setter Property="FontSize" Value="9.5" />
                 <Setter Property="FontWeight" Value="Medium" />
                 <Setter Property="Cursor" Value="Hand" />
                 <Setter Property="Focusable" Value="False" />
@@ -64,7 +64,7 @@
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Bd"
                                     Background="{TemplateBinding Background}"
-                                    CornerRadius="3.5"
+                                    CornerRadius="3"
                                     Padding="{TemplateBinding Padding}">
                                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
@@ -117,21 +117,23 @@
                 </Setter>
             </Style>
 
-            <!-- Reusable Daily Forecast Row Template -->
+            <!-- Reusable Daily Forecast Row Template (SharedSizeGroup lets empty rain column collapse cleanly for flexible range bar width) -->
             <DataTemplate x:Key="DailyForecastRowTemplate">
-                <Grid Height="21">
+                <Grid Height="19">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="38" />
-                        <ColumnDefinition Width="22" />
-                        <ColumnDefinition Width="28" />
-                        <ColumnDefinition Width="28" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="DayCol" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="GlyphCol" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="PrecipCol" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="MinCol" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="30" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="MaxCol" />
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Grid.Column="0"
                                Text="{Binding DayLabel}"
-                               FontSize="11"
+                               MinWidth="30"
+                               Margin="0,0,5,0"
+                               FontSize="10.5"
                                FontWeight="Medium"
                                Foreground="{Binding DataContext.WeatherSecondaryTextBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                VerticalAlignment="Center" />
@@ -139,12 +141,13 @@
                     <controls:WeatherGlyph Grid.Column="1"
                                            IconKind="{Binding IconKind}"
                                            UseLightSurfaceContrast="{Binding DataContext.UseLightGlyphContrast, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                           Width="17"
-                                           Height="17"
+                                           Width="15.5"
+                                           Height="15.5"
+                                           Margin="0,0,5,0"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center" />
 
-                    <!-- Notable rain chance only (>= 20%) -->
+                    <!-- Notable rain chance only (>= 20%); entire shared column collapses to 0 when dry -->
                     <TextBlock Grid.Column="2"
                                Text="{Binding PrecipText}"
                                FontSize="9.5"
@@ -153,16 +156,18 @@
                                Foreground="{Binding DataContext.WeatherRainBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center"
+                               Margin="0,0,7,0"
                                Visibility="{Binding PrecipText, Converter={StaticResource WidgetNonEmptyToVis}}" />
 
                     <TextBlock Grid.Column="3"
                                Text="{Binding MinTempText}"
+                               MinWidth="22"
                                FontSize="10.5"
                                Typography.NumeralAlignment="Tabular"
                                Foreground="{Binding DataContext.WeatherMutedTextBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                HorizontalAlignment="Right"
                                VerticalAlignment="Center"
-                               Margin="0,0,7,0" />
+                               Margin="0,0,6,0" />
 
                     <controls:TempRangeBar Grid.Column="4"
                                            Height="10"
@@ -170,17 +175,20 @@
                                            OffsetRatio="{Binding BarOffsetRatio}"
                                            WidthRatio="{Binding BarWidthRatio}"
                                            CurrentPositionRatio="{Binding CurrentPositionRatio}"
+                                           ScaleMinC="{Binding ScaleMinC}"
+                                           ScaleMaxC="{Binding ScaleMaxC}"
                                            TrackBrush="{Binding DataContext.WeatherRangeTrackBrush, RelativeSource={RelativeSource AncestorType=UserControl}}" />
 
                     <TextBlock Grid.Column="5"
                                Text="{Binding MaxTempText}"
-                               FontSize="11"
+                               MinWidth="24"
+                               FontSize="10.5"
                                FontWeight="SemiBold"
                                Typography.NumeralAlignment="Tabular"
                                Foreground="{Binding DataContext.WeatherPrimaryTextBrush, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                HorizontalAlignment="Right"
                                VerticalAlignment="Center"
-                               Margin="7,0,0,0" />
+                               Margin="6,0,0,0" />
                 </Grid>
             </DataTemplate>
         </ResourceDictionary>
@@ -245,16 +253,16 @@
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center">
                     <TextBlock Text="{Binding TemperatureNumberText}"
-                               FontSize="38"
+                               FontSize="{Binding CompactHeroFontSize}"
                                FontWeight="SemiBold"
                                FontFamily="Segoe UI Variable Display, Segoe UI"
                                Typography.NumeralAlignment="Tabular"
                                TextOptions.TextFormattingMode="Ideal"
                                Foreground="{Binding WeatherPrimaryTextBrush}"
-                               LineHeight="40"
+                               LineHeight="{Binding CompactHeroLineHeight}"
                                LineStackingStrategy="BlockLineHeight" />
                     <TextBlock Text="°"
-                               FontSize="20"
+                               FontSize="{Binding CompactHeroDegreeSize}"
                                FontWeight="Medium"
                                FontFamily="Segoe UI Variable Display, Segoe UI"
                                Foreground="{Binding WeatherSecondaryTextBrush}"
@@ -289,22 +297,23 @@
                 </StackPanel>
             </Grid>
 
-            <!-- 2. STANDARD LAYOUT (Default 344x266, true centered temperature axis, zero scrollbars) -->
+            <!-- 2. STANDARD LAYOUT (Default 344x276, commanding temperature hero over restrained 3-day footer, zero scrollbars) -->
             <Grid Visibility="{Binding IsStandardLayout, Converter={StaticResource WidgetBoolToVis}}"
-                  Margin="16,10,16,12">
+                  Margin="15,8,15,10">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Row 0: Symmetric 3-Column Header (right 88px reserved for hover capsule; city stays mathematically centered) -->
-                <Grid Grid.Row="0" Margin="0,0,0,3">
+                <!-- Row 0: Symmetric 3-Column Header (right clearance keeps hover capsule clear while city stays centered) -->
+                <Grid Grid.Row="0" Margin="0,0,0,1">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="86" />
+                        <ColumnDefinition Width="74" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="86" />
+                        <ColumnDefinition Width="74" />
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Grid.Column="0"
@@ -345,32 +354,32 @@
                     </Button>
                 </Grid>
 
-                <!-- Row 1: Optically Centered Sculptural Temperature Hero + Inline Glyph Condition -->
-                <StackPanel Grid.Row="1" HorizontalAlignment="Center" Margin="0,0,0,9">
+                <!-- Row 1: Commanding Sculptural Temperature Hero (owns vertical breathing room) -->
+                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <TextBlock Text="{Binding TemperatureNumberText}"
-                                   FontSize="46"
+                                   FontSize="{Binding StandardHeroFontSize}"
                                    FontWeight="SemiBold"
                                    FontFamily="Segoe UI Variable Display, Segoe UI"
                                    Typography.NumeralAlignment="Tabular"
                                    TextOptions.TextFormattingMode="Ideal"
                                    Foreground="{Binding WeatherPrimaryTextBrush}"
-                                   LineHeight="48"
+                                   LineHeight="{Binding StandardHeroLineHeight}"
                                    LineStackingStrategy="BlockLineHeight" />
                         <TextBlock Text="°"
-                                   FontSize="22"
+                                   FontSize="{Binding StandardHeroDegreeSize}"
                                    FontWeight="Medium"
                                    FontFamily="Segoe UI Variable Display, Segoe UI"
                                    Foreground="{Binding WeatherSecondaryTextBrush}"
                                    VerticalAlignment="Top"
-                                   Margin="1,2,-10,0" />
+                                   Margin="1,3,-12,0" />
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,3,0,0">
                         <controls:WeatherGlyph IconKind="{Binding IconKind}"
                                                UseLightSurfaceContrast="{Binding UseLightGlyphContrast}"
-                                               Width="19"
-                                               Height="19"
+                                               Width="18"
+                                               Height="18"
                                                VerticalAlignment="Center"
                                                Margin="0,0,5,0" />
                         <TextBlock Text="{Binding ConditionText}"
@@ -389,64 +398,61 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- Row 2: 3-Column Metrics Strip -->
-                <Border Grid.Row="2"
-                        BorderBrush="{Binding WeatherHairlineBrush}"
-                        BorderThickness="0,1,0,0"
-                        Padding="0,8,0,9">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                <!-- Row 2: Slim Single-Line Current Conditions Metrics -->
+                <Grid Grid.Row="2" Margin="0,0,0,2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="1.2*" />
+                    </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding FeelsLikeLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding ApparentTempText}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
-                                       Foreground="{Binding WeatherPrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,1.5,0,0" />
-                        </StackPanel>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding FeelsLikeLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                        <TextBlock Text="{Binding ApparentTempText}" FontSize="10.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                   Foreground="{Binding WeatherPrimaryTextBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
 
-                        <Border Grid.Column="1" Width="1" Height="18" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" Width="1" Height="10" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center" />
 
-                        <StackPanel Grid.Column="2" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding HumidityLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding HumidityText}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
-                                       Foreground="{Binding WeatherPrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,1.5,0,0" />
-                        </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding HumidityLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                        <TextBlock Text="{Binding HumidityText}" FontSize="10.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                   Foreground="{Binding WeatherPrimaryTextBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
 
-                        <Border Grid.Column="3" Width="1" Height="18" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center" />
+                    <Border Grid.Column="3" Width="1" Height="10" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center" />
 
-                        <StackPanel Grid.Column="4" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding WindLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding WindText}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
-                                       Foreground="{Binding WeatherPrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,1.5,0,0" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding WindLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                        <TextBlock Text="{Binding WindText}" FontSize="10.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                   Foreground="{Binding WeatherPrimaryTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Grid>
 
-                <!-- Row 3: Borderless Forecast Well with inline 3-Day / Hourly switcher -->
-                <Border Grid.Row="3"
-                        Background="{Binding WeatherWellBrush}"
-                        CornerRadius="6"
-                        Padding="10,6,10,6"
-                        Visibility="{Binding HasWeatherData, Converter={StaticResource WidgetBoolToVis}}">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
+                <!-- Row 3: Centered Segmented 3-Day / Hourly Switcher on Hairline Divider -->
+                <Grid Grid.Row="3"
+                      Margin="0,5,0,4.5"
+                      Visibility="{Binding HasWeatherData, Converter={StaticResource WidgetBoolToVis}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Row="0"
-                                    Orientation="Horizontal"
-                                    HorizontalAlignment="Right"
-                                    Margin="0,0,0,3"
-                                    Visibility="{Binding ShowForecastTabs, Converter={StaticResource WidgetBoolToVis}}">
+                    <Border Grid.Column="0" Height="1" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center" />
+
+                    <Border Grid.Column="1"
+                            Background="{Binding WeatherWellBrush}"
+                            CornerRadius="4"
+                            Padding="2"
+                            Margin="8,0"
+                            Visibility="{Binding ShowForecastTabs, Converter={StaticResource WidgetBoolToVis}}">
+                        <StackPanel Orientation="Horizontal">
                             <Button Style="{StaticResource ForecastTabPillStyle}"
                                     Content="{Binding DailyTabLabel}"
-                                    Margin="0,0,2,0"
+                                    Margin="0,0,1,0"
                                     views:WidgetChoice.IsSelected="{Binding IsHourlyTabSelected, Converter={StaticResource WidgetValueEquals}, ConverterParameter=False}"
                                     Command="{Binding SelectDailyTabCommand}" />
                             <Button Style="{StaticResource ForecastTabPillStyle}"
@@ -454,16 +460,26 @@
                                     views:WidgetChoice.IsSelected="{Binding IsHourlyTabSelected}"
                                     Command="{Binding SelectHourlyTabCommand}" />
                         </StackPanel>
+                    </Border>
 
+                    <Border Grid.Column="2" Height="1" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center" />
+                </Grid>
+
+                <!-- Row 4: Restrained Compact Forecast Footer (pure forecast content, zero dead header space) -->
+                <Border Grid.Row="4"
+                        Background="{Binding WeatherWellBrush}"
+                        CornerRadius="5"
+                        Padding="9,4.5,9,4.5"
+                        Visibility="{Binding HasWeatherData, Converter={StaticResource WidgetBoolToVis}}">
+                    <Grid>
                         <!-- 3-Day Forecast Rows -->
-                        <ItemsControl Grid.Row="1"
+                        <ItemsControl Grid.IsSharedSizeScope="True"
                                       ItemsSource="{Binding Forecasts}"
                                       ItemTemplate="{StaticResource DailyForecastRowTemplate}"
-                                      VerticalAlignment="Center"
                                       Visibility="{Binding IsHourlyTabSelected, Converter={StaticResource WidgetInvBoolToVis}}" />
 
-                        <!-- Hourly Temperature Curve -->
-                        <controls:HourlyForecastChart Grid.Row="1"
+                        <!-- Hourly Temperature Curve (matched 57px height prevents layout jump on tab switch) -->
+                        <controls:HourlyForecastChart Height="57"
                                                       Items="{Binding HourlyPoints}"
                                                       LineBrush="{Binding WeatherChartLineBrush}"
                                                       TextBrush="{Binding WeatherPrimaryTextBrush}"
@@ -474,23 +490,23 @@
                 </Border>
             </Grid>
 
-            <!-- 3. EXPANDED LAYOUT (Height >= 352 and Width >= 336, true centered temperature axis, zero scrollbars) -->
+            <!-- 3. EXPANDED LAYOUT (Height >= 356 and Width >= 336, Hero-first vertical hierarchy, zero scrollbars) -->
             <Grid Visibility="{Binding IsExpandedLayout, Converter={StaticResource WidgetBoolToVis}}"
-                  Margin="16,10,16,13">
+                  Margin="16,9,16,12">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!-- Row 0: Symmetric 3-Column Header -->
-                <Grid Grid.Row="0" Margin="0,0,0,3">
+                <Grid Grid.Row="0" Margin="0,0,0,1">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="86" />
+                        <ColumnDefinition Width="82" />
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="86" />
+                        <ColumnDefinition Width="82" />
                     </Grid.ColumnDefinitions>
 
                     <TextBlock Grid.Column="0"
@@ -530,32 +546,32 @@
                     </Button>
                 </Grid>
 
-                <!-- Row 1: Optically Centered Sculptural Temperature Hero -->
-                <StackPanel Grid.Row="1" HorizontalAlignment="Center" Margin="0,0,0,10">
+                <!-- Row 1: Commanding Sculptural Temperature Hero -->
+                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <TextBlock Text="{Binding TemperatureNumberText}"
-                                   FontSize="50"
+                                   FontSize="{Binding ExpandedHeroFontSize}"
                                    FontWeight="SemiBold"
                                    FontFamily="Segoe UI Variable Display, Segoe UI"
                                    Typography.NumeralAlignment="Tabular"
                                    TextOptions.TextFormattingMode="Ideal"
                                    Foreground="{Binding WeatherPrimaryTextBrush}"
-                                   LineHeight="52"
+                                   LineHeight="{Binding ExpandedHeroLineHeight}"
                                    LineStackingStrategy="BlockLineHeight" />
                         <TextBlock Text="°"
-                                   FontSize="24"
+                                   FontSize="{Binding ExpandedHeroDegreeSize}"
                                    FontWeight="Medium"
                                    FontFamily="Segoe UI Variable Display, Segoe UI"
                                    Foreground="{Binding WeatherSecondaryTextBrush}"
                                    VerticalAlignment="Top"
-                                   Margin="1,2,-11,0" />
+                                   Margin="1,3,-13,0" />
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,3,0,0">
                         <controls:WeatherGlyph IconKind="{Binding IconKind}"
                                                UseLightSurfaceContrast="{Binding UseLightGlyphContrast}"
-                                               Width="20"
-                                               Height="20"
+                                               Width="19"
+                                               Height="19"
                                                VerticalAlignment="Center"
                                                Margin="0,0,5,0" />
                         <TextBlock Text="{Binding ConditionText}"
@@ -574,11 +590,11 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- Row 2: 4-Column Atmosphere Strip (Feels / Humidity / Wind / UV) -->
+                <!-- Row 2: Slim Single-Line 4-Column Atmosphere Strip (Feels / Humidity / Wind / UV) -->
                 <Border Grid.Row="2"
                         BorderBrush="{Binding WeatherHairlineBrush}"
                         BorderThickness="0,1,0,0"
-                        Padding="0,8,0,9">
+                        Padding="0,5.5,0,5.5">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -590,38 +606,41 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding FeelsLikeLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding ApparentTempText}" FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
-                                       Foreground="{Binding WeatherPrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,1.5,0,0" />
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding FeelsLikeLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                            <TextBlock Text="{Binding ApparentTempText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                       Foreground="{Binding WeatherPrimaryTextBrush}" VerticalAlignment="Center" />
                         </StackPanel>
 
-                        <Border Grid.Column="1" Width="1" Height="18" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Width="1" Height="10" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center" />
 
-                        <StackPanel Grid.Column="2" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding HumidityLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding HumidityText}" FontSize="12" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
-                                       Foreground="{Binding WeatherPrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,1.5,0,0" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding HumidityLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                            <TextBlock Text="{Binding HumidityText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                       Foreground="{Binding WeatherPrimaryTextBrush}" VerticalAlignment="Center" />
                         </StackPanel>
 
-                        <Border Grid.Column="3" Width="1" Height="18" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center" />
+                        <Border Grid.Column="3" Width="1" Height="10" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center" />
 
-                        <StackPanel Grid.Column="4" HorizontalAlignment="Center">
-                            <TextBlock Text="{Binding WindLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding WindText}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
-                                       Foreground="{Binding WeatherPrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,1.5,0,0" TextTrimming="CharacterEllipsis" />
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding WindLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                            <TextBlock Text="{Binding WindText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                       Foreground="{Binding WeatherPrimaryTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
 
-                        <Border Grid.Column="5" Width="1" Height="18" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center"
+                        <Border Grid.Column="5" Width="1" Height="10" Background="{Binding WeatherHairlineBrush}" VerticalAlignment="Center"
                                 Visibility="{Binding HasUvData, Converter={StaticResource WidgetBoolToVis}}" />
 
                         <StackPanel Grid.Column="6"
-                                    MinWidth="62"
+                                    Orientation="Horizontal"
+                                    MinWidth="64"
                                     HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Margin="6,0,0,0"
                                     Visibility="{Binding HasUvData, Converter={StaticResource WidgetBoolToVis}}">
-                            <TextBlock Text="{Binding UvLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding UvIndexText}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
-                                       Foreground="{Binding WeatherPrimaryTextBrush}" HorizontalAlignment="Center" Margin="0,1.5,0,0" />
+                            <TextBlock Text="{Binding UvLabel}" FontSize="9.5" Foreground="{Binding WeatherMutedTextBrush}" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                            <TextBlock Text="{Binding UvIndexText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                       Foreground="{Binding WeatherPrimaryTextBrush}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -629,10 +648,10 @@
                 <!-- Row 3: Hourly Temperature & Rain Curve Well -->
                 <Border Grid.Row="3"
                         Background="{Binding WeatherWellBrush}"
-                        CornerRadius="6"
-                        Padding="10,6,10,5"
-                        Height="82"
-                        Margin="0,0,0,8"
+                        CornerRadius="5"
+                        Padding="10,5,10,4"
+                        Height="74"
+                        Margin="0,0,0,6"
                         Visibility="{Binding HasHourlyData, Converter={StaticResource WidgetBoolToVis}}">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -644,7 +663,7 @@
                                    FontSize="9.5"
                                    FontWeight="Medium"
                                    Foreground="{Binding WeatherMutedTextBrush}"
-                                   Margin="2,0,0,2" />
+                                   Margin="2,0,0,1" />
                         <controls:HourlyForecastChart Grid.Row="1"
                                                       Items="{Binding HourlyPoints}"
                                                       LineBrush="{Binding WeatherChartLineBrush}"
@@ -654,15 +673,15 @@
                     </Grid>
                 </Border>
 
-                <!-- Row 4: 5-Day Forecast Well -->
+                <!-- Row 4: Compact 5-Day Forecast Footer -->
                 <Border Grid.Row="4"
                         Background="{Binding WeatherWellBrush}"
-                        CornerRadius="6"
-                        Padding="11,6"
+                        CornerRadius="5"
+                        Padding="10,5,10,5"
                         Visibility="{Binding HasWeatherData, Converter={StaticResource WidgetBoolToVis}}">
-                    <ItemsControl ItemsSource="{Binding ExpandedForecasts}"
-                                  ItemTemplate="{StaticResource DailyForecastRowTemplate}"
-                                  VerticalAlignment="Center" />
+                    <ItemsControl Grid.IsSharedSizeScope="True"
+                                  ItemsSource="{Binding ExpandedForecasts}"
+                                  ItemTemplate="{StaticResource DailyForecastRowTemplate}" />
                 </Border>
             </Grid>
         </Grid>

@@ -26,6 +26,8 @@ public partial class WidgetWindow : Window
     private MenuItem? _compactSizeMenuItem;
     private MenuItem? _standardSizeMenuItem;
     private MenuItem? _expandedSizeMenuItem;
+    private MenuItem? _autoScaleMenuItem;
+    private readonly List<(int Percent, MenuItem Item)> _scalePresetMenuItems = [];
     private MenuItem? _blurMenuItem;
     private MenuItem? _lockMenuItem;
 
@@ -63,6 +65,45 @@ public partial class WidgetWindow : Window
             if (_vm.IsSettingsOpen)
                 AnimateSettingsEntrance();
         }
+        else if (e.PropertyName == nameof(WidgetViewModelBase.UseIdealTextFormatting))
+        {
+            ApplyTextFormattingMode();
+        }
+    }
+
+    private void ApplyTextFormattingMode()
+    {
+        var mode = _vm.UseIdealTextFormatting ? TextFormattingMode.Ideal : TextFormattingMode.Display;
+        TextOptions.SetTextFormattingMode(ContentHostGrid, mode);
+    }
+
+    public void RefreshDisplayMetrics()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var hostMetrics = _host.GetDisplayMetricsForRect(new WidgetRect(Left, Top, Width, Height));
+        var merged = new WidgetDisplayMetrics(
+            DpiScaleX: dpi.DpiScaleX > 0.1 ? dpi.DpiScaleX : hostMetrics.DpiScaleX,
+            DpiScaleY: dpi.DpiScaleY > 0.1 ? dpi.DpiScaleY : hostMetrics.DpiScaleY,
+            WorkAreaWidthDips: hostMetrics.WorkAreaWidthDips,
+            WorkAreaHeightDips: hostMetrics.WorkAreaHeightDips);
+        _vm.UpdateDisplayMetrics(merged);
+        ApplyTextFormattingMode();
+    }
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+
+        var hostMetrics = _host.GetDisplayMetricsForRect(new WidgetRect(Left, Top, Width, Height));
+        _vm.UpdateDisplayMetrics(new WidgetDisplayMetrics(
+            DpiScaleX: newDpi.DpiScaleX > 0.1 ? newDpi.DpiScaleX : hostMetrics.DpiScaleX,
+            DpiScaleY: newDpi.DpiScaleY > 0.1 ? newDpi.DpiScaleY : hostMetrics.DpiScaleY,
+            WorkAreaWidthDips: hostMetrics.WorkAreaWidthDips,
+            WorkAreaHeightDips: hostMetrics.WorkAreaHeightDips));
+
+        ApplyTextFormattingMode();
+        UpdateContentClip();
+        _host.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
     }
 
     private void AnimateSettingsEntrance()
@@ -125,6 +166,7 @@ public partial class WidgetWindow : Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        RefreshDisplayMetrics();
         UpdateContentClip();
         // Re-apply DWM backdrop & border suppression after WPF WindowChrome finishes layout
         // so Windows 11 does not leave a 1px light top non-client line.
@@ -132,6 +174,7 @@ public partial class WidgetWindow : Window
         {
             if (!IsLoaded)
                 return;
+            RefreshDisplayMetrics();
             UpdateContentClip();
             _host.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
         });
@@ -176,6 +219,22 @@ public partial class WidgetWindow : Window
         sizeRoot.Items.Add(_expandedSizeMenuItem);
         menu.Items.Add(sizeRoot);
 
+        var scaleRoot = new MenuItem { Header = isZh ? "元素大小" : "Element Scale" };
+        _autoScaleMenuItem = new MenuItem { Header = isZh ? "自动（高分屏适配）" : "Auto (HiDPI)", IsCheckable = true };
+        _autoScaleMenuItem.Click += (_, _) => _vm.EnableAutoElementScale();
+        scaleRoot.Items.Add(_autoScaleMenuItem);
+        scaleRoot.Items.Add(new Separator());
+        _scalePresetMenuItems.Clear();
+        foreach (var pct in new[] { 85, 100, 115, 130, 145 })
+        {
+            var captured = pct;
+            var item = new MenuItem { Header = $"{captured}%", IsCheckable = true };
+            item.Click += (_, _) => _vm.SetElementScalePercent(captured);
+            scaleRoot.Items.Add(item);
+            _scalePresetMenuItems.Add((captured, item));
+        }
+        menu.Items.Add(scaleRoot);
+
         var settingsItem = new MenuItem { Header = isZh ? "小组件设置..." : "Widget Settings..." };
         settingsItem.Click += (_, _) => _vm.ToggleSettings();
         menu.Items.Add(settingsItem);
@@ -217,6 +276,10 @@ public partial class WidgetWindow : Window
             _standardSizeMenuItem.IsChecked = _vm.ActiveSizePreset == WidgetSizePreset.Standard;
         if (_expandedSizeMenuItem is not null)
             _expandedSizeMenuItem.IsChecked = _vm.ActiveSizePreset == WidgetSizePreset.Expanded;
+        if (_autoScaleMenuItem is not null)
+            _autoScaleMenuItem.IsChecked = _vm.IsAutoElementScale;
+        foreach (var (pct, item) in _scalePresetMenuItems)
+            item.IsChecked = !_vm.IsAutoElementScale && Math.Abs(_vm.ElementScalePercent - pct) <= 2;
         if (_blurMenuItem is not null)
             _blurMenuItem.IsChecked = _vm.EnableBlur;
         if (_lockMenuItem is not null)
@@ -321,7 +384,10 @@ public partial class WidgetWindow : Window
         _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
 
         if (commitBounds)
+        {
             _vm.UpdateBounds(new WidgetRect(Left, Top, Width, Height), persist: true);
+            RefreshDisplayMetrics();
+        }
 
         _host.SendToDesktopLayer(this);
     }
@@ -343,8 +409,11 @@ public partial class WidgetWindow : Window
         var rightAnchor = Left + Width;
         var bottomAnchor = Top + Height;
 
-        var desiredW = Math.Max(_vm.MinWidth, Width + widthDelta);
-        var desiredH = Math.Max(_vm.MinHeight, Height + heightDelta);
+        var minW = _vm.EffectiveMinWidth;
+        var minH = _vm.EffectiveMinHeight;
+
+        var desiredW = Math.Max(minW, Width + widthDelta);
+        var desiredH = Math.Max(minH, Height + heightDelta);
 
         var desiredX = leftDelta != 0 ? rightAnchor - desiredW : Left;
         var desiredY = topDelta != 0 ? bottomAnchor - desiredH : Top;
@@ -352,29 +421,29 @@ public partial class WidgetWindow : Window
         var snapped = _host.SnapResize(
             _vm.Id,
             new WidgetRect(desiredX, desiredY, desiredW, desiredH),
-            _vm.MinWidth,
-            _vm.MinHeight);
+            minW,
+            minH);
 
         if (leftDelta != 0)
         {
-            var clampedW = Math.Max(_vm.MinWidth, snapped.Width);
+            var clampedW = Math.Max(minW, snapped.Width);
             Left = rightAnchor - clampedW;
             Width = clampedW;
         }
         else if (widthDelta != 0)
         {
-            Width = Math.Max(_vm.MinWidth, snapped.Width);
+            Width = Math.Max(minW, snapped.Width);
         }
 
         if (topDelta != 0)
         {
-            var clampedH = Math.Max(_vm.MinHeight, snapped.Height);
+            var clampedH = Math.Max(minH, snapped.Height);
             Top = bottomAnchor - clampedH;
             Height = clampedH;
         }
         else if (heightDelta != 0)
         {
-            Height = Math.Max(_vm.MinHeight, snapped.Height);
+            Height = Math.Max(minH, snapped.Height);
         }
     }
 
@@ -411,7 +480,10 @@ public partial class WidgetWindow : Window
         _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: false);
 
         if (!_vm.IsLocked)
+        {
             _vm.UpdateBounds(new WidgetRect(Left, Top, Width, Height), persist: true);
+            RefreshDisplayMetrics();
+        }
     }
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e) => _vm.ToggleSettings();

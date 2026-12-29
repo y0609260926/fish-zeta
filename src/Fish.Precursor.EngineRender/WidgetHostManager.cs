@@ -156,6 +156,7 @@ public sealed class WidgetHostManager : IDisposable
             win.ViewModel.Config.Width = clamped.Width;
             win.ViewModel.Config.Height = clamped.Height;
             win.ViewModel.SyncFromConfigLayout();
+            win.RefreshDisplayMetrics();
         }
 
         ApplyVisibilityAndPage();

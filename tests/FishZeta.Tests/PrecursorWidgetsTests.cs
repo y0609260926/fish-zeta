@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using Fish.Precursor.EngineRender.Contracts;
+using Fish.Precursor.EngineRender.Controls;
 using Fish.Precursor.EngineRender.ViewModels;
 using Fish.Precursor.Kernel.Engine;
 using Fish.Precursor.Kernel.Location;
@@ -434,6 +435,7 @@ public sealed class PrecursorWidgetsTests
         var fluentWeather = WidgetInstanceConfig.CreateDefault(PrecursorWidgetKind.Weather, 0, 320, 40, isZh: false);
         fluentWeather.WeatherTempUnit = WeatherTemperatureUnit.Fahrenheit;
         fluentWeather.WeatherBackdropMode = WeatherBackdropMode.FluentNeutral;
+        fluentWeather.ElementScale = 1.25;
 
         cfg.Widgets.Add(compactPerf);
         cfg.Widgets.Add(fluentWeather);
@@ -447,11 +449,125 @@ public sealed class PrecursorWidgetsTests
         Assert.Equal(116, loaded.Widgets[0].Height);
         Assert.Equal(WidgetCornerStyle.Sharp, loaded.Widgets[0].CornerStyle);
         Assert.Equal(WidgetSizePreset.Compact, loaded.Widgets[0].SizePreset);
+        Assert.Equal(0.0, loaded.Widgets[0].ElementScale, 2);
         Assert.False(loaded.Widgets[0].ShowMemoryTrend);
         Assert.False(loaded.Widgets[0].ShowIoMetrics);
 
         Assert.Equal(WeatherTemperatureUnit.Fahrenheit, loaded.Widgets[1].WeatherTempUnit);
         Assert.Equal(WeatherBackdropMode.FluentNeutral, loaded.Widgets[1].WeatherBackdropMode);
+        Assert.Equal(1.25, loaded.Widgets[1].ElementScale, 2);
+
+        // Out-of-bounds scale values are safely clamped during normalization
+        loaded.Widgets[1].ElementScale = 3.2;
+        loaded.Widgets[0].ElementScale = -0.5;
+        ConfigService.Normalize(loaded);
+        Assert.Equal(1.50, loaded.Widgets[1].ElementScale, 2);
+        Assert.Equal(0.0, loaded.Widgets[0].ElementScale, 2);
+    }
+
+    [Fact]
+    public void FlexibleTemperatureScale_AdaptsSmoothlyAcrossNarrowWideAndExtremeRanges()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+
+        // 1. Narrow uniform range (24..27C): expands smoothly to flexible minimum domain so bars do not slam 0..1
+        var narrowSlice = new[]
+        {
+            new DailyForecastItem(today, 2, 24.0, 27.0),
+            new DailyForecastItem(today.AddDays(1), 2, 25.0, 27.0),
+            new DailyForecastItem(today.AddDays(2), 2, 24.0, 26.0)
+        };
+        var (narrowMin, narrowMax) = WeatherWidgetViewModel.ComputeFlexibleTemperatureScale(narrowSlice, currentTempC: 25.5);
+        Assert.True(narrowMax - narrowMin >= 8.0);
+        Assert.True(narrowMin < 24.0 && narrowMax > 27.0);
+
+        // 2. Wide range (0..28C) with a tight warm day at the top (26..28C): un-clamped accurate placement past 0.85
+        var host = new StubWidgetHostContext();
+        var cfg = WidgetInstanceConfig.CreateDefault(PrecursorWidgetKind.Weather, 0, 100, 100, isZh: false);
+        cfg.WeatherAutoDetect = false;
+        var loc = new GeoLocation("Denver", "CO", "US", 39.7392, -104.9903);
+        var wideSnap = new WeatherSnapshot(
+            loc, 27.0, 26.5, 35, 12.0, 0, true, DateTimeOffset.UtcNow, false,
+            [
+                new DailyForecastItem(today, 0, 26.0, 28.0),
+                new DailyForecastItem(today.AddDays(1), 3, 10.0, 18.0),
+                new DailyForecastItem(today.AddDays(2), 71, 0.0, 7.0)
+            ]);
+        using var vm = new WeatherWidgetViewModel(cfg, host, new StubWeatherService(wideSnap), new StubLocationService());
+        vm.ApplyWeather(wideSnap);
+
+        var hotNarrowDay = vm.Forecasts[0];
+        Assert.True(hotNarrowDay.BarOffsetRatio > 0.85, $"Expected offset > 0.85 without rigid clamp, got {hotNarrowDay.BarOffsetRatio}");
+        Assert.True(hotNarrowDay.BarWidthRatio < 0.10, $"Expected narrow width < 0.10 without rigid 0.15 floor, got {hotNarrowDay.BarWidthRatio}");
+        Assert.True(hotNarrowDay.BarOffsetRatio + hotNarrowDay.BarWidthRatio < 0.99);
+        Assert.True(hotNarrowDay.ScaleMinC < 0.0 && hotNarrowDay.ScaleMaxC > 28.0);
+
+        // 3. Live temperature outside forecasted range expands flexible domain gracefully
+        var (liveMin, liveMax) = WeatherWidgetViewModel.ComputeFlexibleTemperatureScale(
+            [new DailyForecastItem(today, 0, 10.0, 18.0)],
+            currentTempC: 22.0);
+        Assert.True(liveMax > 22.0);
+        Assert.True(liveMin < 10.0);
+
+        // 4. Thermal spectrum reflects actual Celsius temperatures (winter stays cool blue, summer stays warm red)
+        var freezingColor = TempRangeBar.SampleThermalColor(-15.0);
+        var scorchingColor = TempRangeBar.SampleThermalColor(35.0);
+        Assert.True(freezingColor.B > freezingColor.R, $"Expected cool blue at -15C, got {freezingColor}");
+        Assert.True(scorchingColor.R > scorchingColor.B, $"Expected warm red at 35C, got {scorchingColor}");
+    }
+
+    [Fact]
+    public void HighDpiAdaptationAndElementScaling_WorkAcrossDisplayResolutionsAndManualAdjustment()
+    {
+        // Auto high-resolution scale across standard and high-res display topologies
+        Assert.Equal(1.00, WidgetViewModelBase.ComputeAutoDisplayScale(new WidgetDisplayMetrics(1.0, 1.0, 1920, 1040)), 2);
+        Assert.Equal(1.00, WidgetViewModelBase.ComputeAutoDisplayScale(new WidgetDisplayMetrics(1.25, 1.25, 1536, 824)), 2);
+        Assert.Equal(1.00, WidgetViewModelBase.ComputeAutoDisplayScale(new WidgetDisplayMetrics(2.0, 2.0, 1920, 1040)), 2);
+        Assert.Equal(1.15, WidgetViewModelBase.ComputeAutoDisplayScale(new WidgetDisplayMetrics(1.5, 1.5, 2560, 1400)), 2);
+        Assert.Equal(1.15, WidgetViewModelBase.ComputeAutoDisplayScale(new WidgetDisplayMetrics(1.0, 1.0, 2560, 1400)), 2);
+        Assert.Equal(1.25, WidgetViewModelBase.ComputeAutoDisplayScale(new WidgetDisplayMetrics(1.25, 1.25, 3072, 1680)), 2);
+        Assert.Equal(1.45, WidgetViewModelBase.ComputeAutoDisplayScale(new WidgetDisplayMetrics(1.0, 1.0, 3840, 2120)), 2);
+
+        // 4K @ 150% (2560x1400 DIPs, DPI 1.5x): Auto scale resolves to 1.15x and enables Ideal text formatting
+        var hiResHost = new StubWidgetHostContext(new WidgetDisplayMetrics(1.5, 1.5, 2560, 1400));
+        var cfg = WidgetInstanceConfig.CreateDefault(PrecursorWidgetKind.Weather, 0, 100, 100, isZh: true);
+        cfg.WeatherAutoDetect = false;
+        cfg.Width = Math.Round(cfg.Width * 1.15);
+        cfg.Height = Math.Round(cfg.Height * 1.15);
+
+        using var vm = new WeatherWidgetViewModel(cfg, hiResHost, new StubWeatherService(null), new StubLocationService());
+        Assert.True(vm.IsAutoElementScale);
+        Assert.Equal(1.15, vm.EffectiveElementScale, 2);
+        Assert.Equal(115, vm.ElementScalePercent);
+        Assert.True(vm.UseIdealTextFormatting);
+        Assert.Equal(WidgetLayoutTier.Standard, vm.LayoutTier);
+        Assert.True(vm.StandardHeroFontSize >= 60.0, $"Hero font should dominate Standard layout, got {vm.StandardHeroFontSize}");
+
+        // Tall Standard resize grows Hero typography smoothly while remaining in Standard tier
+        var baselineHero = vm.StandardHeroFontSize;
+        vm.UpdateBounds(new WidgetRect(100, 100, vm.Width, Math.Round(340 * 1.15)), persist: false);
+        Assert.Equal(WidgetLayoutTier.Standard, vm.LayoutTier);
+        Assert.True(vm.StandardHeroFontSize > baselineHero);
+
+        // Manual element scale increase switches out of Auto, updates effective mins, and preserves Standard tier
+        vm.ElementScalePercent = 135;
+        Assert.False(vm.IsAutoElementScale);
+        Assert.Equal(1.35, vm.EffectiveElementScale, 2);
+        Assert.Equal(1.35, cfg.ElementScale, 2);
+        Assert.Equal(WidgetLayoutTier.Standard, vm.LayoutTier);
+        Assert.Equal(Math.Round(vm.MinWidth * 1.35), vm.EffectiveMinWidth);
+
+        // Expanded preset scales window by current manual scale and sets commanding Expanded hero size
+        vm.ApplySizePreset(WidgetSizePreset.Expanded);
+        Assert.Equal(WidgetLayoutTier.Expanded, vm.LayoutTier);
+        Assert.True(vm.ExpandedHeroFontSize >= 66.0);
+        Assert.True(vm.Width >= Math.Round(396 * 1.35) - 1);
+
+        // Switching back to Auto clears manual scale and restores AutoDisplayScale
+        vm.EnableAutoElementScale();
+        Assert.True(vm.IsAutoElementScale);
+        Assert.Equal(0.0, cfg.ElementScale, 2);
+        Assert.Equal(1.15, vm.EffectiveElementScale, 2);
     }
 
     [Fact]
@@ -513,8 +629,9 @@ public sealed class PrecursorWidgetsTests
             => Task.FromResult<IReadOnlyList<GeoLocation>>([]);
     }
 
-    private sealed class StubWidgetHostContext : IWidgetHostContext
+    private sealed class StubWidgetHostContext(WidgetDisplayMetrics? displayMetrics = null) : IWidgetHostContext
     {
+        private readonly WidgetDisplayMetrics _displayMetrics = displayMetrics ?? WidgetDisplayMetrics.Default;
         public bool IsLightTheme => false;
         public bool IsChineseUi => false;
         public int ActivePageIndex => 0;
@@ -527,6 +644,7 @@ public sealed class PrecursorWidgetsTests
         public WidgetRect SnapMove(string widgetId, WidgetRect moving) => moving;
         public WidgetRect SnapResize(string widgetId, WidgetRect resized, double minWidth, double minHeight) => resized;
         public WidgetRect ClampToVisibleMonitors(WidgetRect box) => box;
+        public WidgetDisplayMetrics GetDisplayMetricsForRect(WidgetRect rect) => _displayMetrics;
         public bool IsFullScreenPaused() => false;
         public void NotifyConfigChanged() { }
         public void RequestRemoveWidget(string widgetId) { }

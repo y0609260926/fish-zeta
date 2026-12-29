@@ -274,6 +274,9 @@ public sealed class ConfigService
             widget.Width = Math.Max(220, widget.Width);
             widget.Height = Math.Max(104, widget.Height);
             widget.Opacity = Math.Clamp(widget.Opacity <= 0 ? 0.82 : widget.Opacity, 0.35, 1.0);
+            widget.ElementScale = (!double.IsFinite(widget.ElementScale) || widget.ElementScale <= 0.0)
+                ? 0.0
+                : Math.Clamp(Math.Round(widget.ElementScale, 2), 0.75, 1.50);
             widget.SamplingIntervalMs = Math.Clamp(widget.SamplingIntervalMs <= 0 ? 1000 : widget.SamplingIntervalMs, 500, 10_000);
             widget.WeatherRefreshMinutes = Math.Clamp(widget.WeatherRefreshMinutes <= 0 ? 30 : widget.WeatherRefreshMinutes, 5, 180);
         }

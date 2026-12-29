@@ -41,6 +41,17 @@ public readonly record struct WidgetRect(double X, double Y, double Width, doubl
     public double Bottom => Y + Height;
 }
 
+public readonly record struct WidgetDisplayMetrics(
+    double DpiScaleX,
+    double DpiScaleY,
+    double WorkAreaWidthDips,
+    double WorkAreaHeightDips)
+{
+    public static readonly WidgetDisplayMetrics Default = new(1.0, 1.0, 1920.0, 1040.0);
+
+    public double MaxDpiScale => Math.Max(DpiScaleX > 0.1 ? DpiScaleX : 1.0, DpiScaleY > 0.1 ? DpiScaleY : 1.0);
+}
+
 public sealed class WidgetInstanceConfig
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -58,6 +69,12 @@ public sealed class WidgetInstanceConfig
     public bool IsLocked { get; set; }
     public WidgetCornerStyle CornerStyle { get; set; } = WidgetCornerStyle.Round;
     public WidgetSizePreset SizePreset { get; set; } = WidgetSizePreset.Standard;
+
+    /// <summary>
+    /// Content element scale factor. Values &lt;= 0 mean automatic high-resolution display adaptation;
+    /// explicit values are clamped to [0.75, 1.50].
+    /// </summary>
+    public double ElementScale { get; set; }
 
     // SystemPerf options
     public int SamplingIntervalMs { get; set; } = 1000;
@@ -113,11 +130,12 @@ public sealed class WidgetInstanceConfig
                 X = x,
                 Y = y,
                 Width = 344,
-                Height = 266,
+                Height = 276,
                 Opacity = 0.84,
                 EnableBlur = true,
                 CornerStyle = WidgetCornerStyle.Round,
                 SizePreset = WidgetSizePreset.Standard,
+                ElementScale = 0.0,
                 WeatherAutoDetect = true,
                 WeatherRefreshMinutes = 30,
                 WeatherTempUnit = WeatherTemperatureUnit.Celsius,
@@ -161,6 +179,7 @@ public interface IWidgetHostContext
     WidgetRect SnapMove(string widgetId, WidgetRect moving);
     WidgetRect SnapResize(string widgetId, WidgetRect resized, double minWidth, double minHeight);
     WidgetRect ClampToVisibleMonitors(WidgetRect box);
+    WidgetDisplayMetrics GetDisplayMetricsForRect(WidgetRect rect) => WidgetDisplayMetrics.Default;
     bool IsFullScreenPaused();
     void NotifyConfigChanged();
     void RequestRemoveWidget(string widgetId);

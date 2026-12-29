@@ -20,7 +20,9 @@ public sealed record ForecastDisplayItem(
     double BarOffsetRatio,
     double BarWidthRatio,
     double? CurrentPositionRatio = null,
-    string? PrecipText = null);
+    string? PrecipText = null,
+    double ScaleMinC = 0.0,
+    double ScaleMaxC = 35.0);
 
 public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
 {
@@ -166,6 +168,35 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
     [ObservableProperty]
     public partial bool UseLightGlyphContrast { get; set; }
 
+    // Responsive hero typography scales smoothly with widget logical dimensions so the
+    // current temperature remains the unmistakable centerpiece across every tier & aspect ratio.
+    [ObservableProperty]
+    public partial double CompactHeroFontSize { get; set; } = 44.0;
+
+    [ObservableProperty]
+    public partial double CompactHeroLineHeight { get; set; } = 44.0;
+
+    [ObservableProperty]
+    public partial double CompactHeroDegreeSize { get; set; } = 21.0;
+
+    [ObservableProperty]
+    public partial double StandardHeroFontSize { get; set; } = 62.0;
+
+    [ObservableProperty]
+    public partial double StandardHeroLineHeight { get; set; } = 62.0;
+
+    [ObservableProperty]
+    public partial double StandardHeroDegreeSize { get; set; } = 26.0;
+
+    [ObservableProperty]
+    public partial double ExpandedHeroFontSize { get; set; } = 68.0;
+
+    [ObservableProperty]
+    public partial double ExpandedHeroLineHeight { get; set; } = 68.0;
+
+    [ObservableProperty]
+    public partial double ExpandedHeroDegreeSize { get; set; } = 28.0;
+
     public bool IsAtmosphericMode => BackdropMode == WeatherBackdropMode.Atmospheric;
     public bool ShowForecastTabs => HasWeatherData && HasHourlyData;
 
@@ -240,18 +271,47 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
 
     protected override (double Width, double Height) GetPresetSize(WidgetSizePreset preset) => preset switch
     {
-        WidgetSizePreset.Compact => (264, 124),
-        WidgetSizePreset.Expanded => (392, 390),
-        _ => (344, 266)
+        WidgetSizePreset.Compact => (264, 128),
+        WidgetSizePreset.Expanded => (396, 396),
+        _ => (344, 276)
+    };
+
+    protected override (double Width, double Height) GetMinLogicalSizeForTier(WidgetLayoutTier tier) => tier switch
+    {
+        WidgetLayoutTier.Compact => (MinWidth, MinHeight),
+        WidgetLayoutTier.Expanded => (336, 356),
+        _ => (268, 218)
     };
 
     protected override WidgetLayoutTier ComputeLayoutTier(double width, double height)
     {
-        if (height < 194 || width < 292)
+        if (height < 218 || width < 268)
             return WidgetLayoutTier.Compact;
-        if (height >= 352 && width >= 336)
+        if (height >= 356 && width >= 336)
             return WidgetLayoutTier.Expanded;
         return WidgetLayoutTier.Standard;
+    }
+
+    protected override void OnLogicalSizeChanged(double logicalWidth, double logicalHeight, WidgetLayoutTier tier)
+    {
+        var compactTemp = Math.Round(Math.Clamp(44.0 + (logicalHeight - 128.0) * 0.16, 38.0, 56.0));
+        CompactHeroFontSize = compactTemp;
+        CompactHeroLineHeight = compactTemp;
+        CompactHeroDegreeSize = Math.Round(compactTemp * 0.48);
+
+        var standardBase = 62.0 + (logicalHeight - 276.0) * 0.28;
+        var standardWidthCap = Math.Max(48.0, logicalWidth * 0.23);
+        var standardTemp = Math.Round(Math.Clamp(Math.Min(standardBase, standardWidthCap), 48.0, 76.0));
+        StandardHeroFontSize = standardTemp;
+        StandardHeroLineHeight = standardTemp;
+        StandardHeroDegreeSize = Math.Round(standardTemp * 0.42);
+
+        var expandedBase = 68.0 + (logicalHeight - 396.0) * 0.20;
+        var expandedWidthCap = Math.Max(58.0, logicalWidth * 0.22);
+        var expandedTemp = Math.Round(Math.Clamp(Math.Min(expandedBase, expandedWidthCap), 58.0, 88.0));
+        ExpandedHeroFontSize = expandedTemp;
+        ExpandedHeroLineHeight = expandedTemp;
+        ExpandedHeroDegreeSize = Math.Round(expandedTemp * 0.41);
     }
 
     protected override void OnBeforeSettingsOpen()
@@ -291,8 +351,8 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
             WeatherPrimaryTextBrush = CreateFrozenBrush(Color.FromArgb(248, 255, 255, 255));
             WeatherSecondaryTextBrush = CreateFrozenBrush(Color.FromArgb(220, 255, 255, 255));
             WeatherMutedTextBrush = CreateFrozenBrush(Color.FromArgb(156, 255, 255, 255));
-            WeatherWellBrush = CreateFrozenBrush(Color.FromArgb(24, 255, 255, 255));
-            WeatherHairlineBrush = CreateFrozenBrush(Color.FromArgb(32, 255, 255, 255));
+            WeatherWellBrush = CreateFrozenBrush(Color.FromArgb(20, 255, 255, 255));
+            WeatherHairlineBrush = CreateFrozenBrush(Color.FromArgb(30, 255, 255, 255));
             WeatherRangeTrackBrush = CreateFrozenBrush(Color.FromArgb(56, 0, 0, 0));
             WeatherChartLineBrush = CreateFrozenBrush(Color.FromRgb(147, 218, 253));
             WeatherRainBrush = CreateFrozenBrush(Color.FromRgb(125, 211, 252));
@@ -687,6 +747,34 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
             : $"{ConditionText} · {TodayRangeText}";
     }
 
+    internal static (double ScaleMinC, double ScaleMaxC) ComputeFlexibleTemperatureScale(
+        IReadOnlyList<DailyForecastItem> slice,
+        double? currentTempC = null)
+    {
+        if (slice.Count == 0)
+            return (0.0, 20.0);
+
+        var rawMin = double.PositiveInfinity;
+        var rawMax = double.NegativeInfinity;
+        foreach (var day in slice)
+        {
+            if (day.TempMinC < rawMin) rawMin = day.TempMinC;
+            if (day.TempMaxC > rawMax) rawMax = day.TempMaxC;
+        }
+
+        if (currentTempC is double cur && double.IsFinite(cur))
+        {
+            if (cur < rawMin) rawMin = cur;
+            if (cur > rawMax) rawMax = cur;
+        }
+
+        var rawSpan = Math.Max(0.0, rawMax - rawMin);
+        var margin = Math.Clamp(rawSpan * 0.10, 0.8, 2.2);
+        var effectiveSpan = Math.Max(8.0, rawSpan + margin * 2.0);
+        var center = (rawMin + rawMax) * 0.5;
+        return (center - effectiveSpan * 0.5, center + effectiveSpan * 0.5);
+    }
+
     private void PopulateForecastCollection(
         ObservableCollection<ForecastDisplayItem> target,
         List<DailyForecastItem> slice,
@@ -697,9 +785,9 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
         if (slice.Count == 0)
             return;
 
-        var globalMin = slice.Min(d => d.TempMinC);
-        var globalMax = slice.Max(d => d.TempMaxC);
-        var span = Math.Max(1.0, globalMax - globalMin);
+        var hasToday = slice.Any(d => d.Date == today) || slice.Count > 0;
+        var (scaleMin, scaleMax) = ComputeFlexibleTemperatureScale(slice, hasToday ? currentTempC : null);
+        var span = Math.Max(1.0, scaleMax - scaleMin);
 
         for (var i = 0; i < slice.Count; i++)
         {
@@ -707,11 +795,15 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
             var label = FormatDayLabel(day.Date, today, culture);
             var minStr = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(ConvertTemperature(day.TempMinC)):0}°");
             var maxStr = string.Create(CultureInfo.InvariantCulture, $"{Math.Round(ConvertTemperature(day.TempMaxC)):0}°");
-            var startRatio = Math.Clamp((day.TempMinC - globalMin) / span, 0.0, 0.85);
-            var widthRatio = Math.Clamp((day.TempMaxC - day.TempMinC) / span, 0.15, 1.0 - startRatio);
+
+            var dayMin = Math.Min(day.TempMinC, day.TempMaxC);
+            var dayMax = Math.Max(day.TempMinC, day.TempMaxC);
+            var startRatio = Math.Clamp((dayMin - scaleMin) / span, 0.0, 1.0);
+            var endRatio = Math.Clamp((dayMax - scaleMin) / span, startRatio, 1.0);
+            var widthRatio = Math.Max(0.0, endRatio - startRatio);
 
             double? currentPos = (i == 0 || day.Date == today)
-                ? Math.Clamp((currentTempC - globalMin) / span, startRatio, Math.Min(1.0, startRatio + widthRatio))
+                ? Math.Clamp((currentTempC - scaleMin) / span, startRatio, endRatio)
                 : null;
 
             string? precipText = day.PrecipitationProbabilityMax is int p && p >= 20
@@ -726,7 +818,9 @@ public sealed partial class WeatherWidgetViewModel : WidgetViewModelBase
                 startRatio,
                 widthRatio,
                 currentPos,
-                precipText));
+                precipText,
+                scaleMin,
+                scaleMax));
         }
     }
 

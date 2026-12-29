@@ -231,6 +231,13 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
         _ => (360, 252)
     };
 
+    protected override (double Width, double Height) GetMinLogicalSizeForTier(WidgetLayoutTier tier) => tier switch
+    {
+        WidgetLayoutTier.Compact => (MinWidth, MinHeight),
+        WidgetLayoutTier.Expanded => (352, 288),
+        _ => (296, 184)
+    };
+
     protected override WidgetLayoutTier ComputeLayoutTier(double width, double height)
     {
         if (height < 184 || width < 296)

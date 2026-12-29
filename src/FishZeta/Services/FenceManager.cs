@@ -1386,8 +1386,11 @@ public sealed class FenceManager :
         _widgetHostContext ??= new FishZetaWidgetHostContext(this, GetSiblingBounds);
 
         var isZh = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
-        var defaultW = kind == PrecursorWidgetKind.Weather ? 320 : 360;
-        var defaultH = kind == PrecursorWidgetKind.Weather ? 268 : 254;
+        var template = WidgetInstanceConfig.CreateDefault(kind, Config.ActivePageIndex, 0, 0, isZh);
+        var primaryMetrics = _widgetHostContext.GetDisplayMetricsForRect(new WidgetRect(0, 0, template.Width, template.Height));
+        var autoScale = Fish.Precursor.EngineRender.ViewModels.WidgetViewModelBase.ComputeAutoDisplayScale(primaryMetrics);
+        var defaultW = Math.Round(template.Width * autoScale);
+        var defaultH = Math.Round(template.Height * autoScale);
         var (x, y) = FindFreeDesktopSpot(defaultW, defaultH);
 
         var widgetConfig = WidgetInstanceConfig.CreateDefault(kind, Config.ActivePageIndex, x, y, isZh);

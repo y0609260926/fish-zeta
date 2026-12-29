@@ -88,6 +88,12 @@ public sealed class HourlyForecastChart : FrameworkElement
         set => SetValue(RainBrushProperty, value);
     }
 
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        InvalidateVisual();
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
@@ -107,10 +113,11 @@ public sealed class HourlyForecastChart : FrameworkElement
         var usableW = Math.Max(10.0, w - padX * 2.0);
         var stepX = usableW / (count - 1);
 
-        const double topLabelZone = 16.0;
-        const double bottomLabelZone = 14.0;
-        var curveTop = topLabelZone + 6.0;
-        var curveBottom = Math.Max(curveTop + 8.0, h - bottomLabelZone - 4.0);
+        var compact = h < 66.0;
+        var topLabelZone = compact ? 13.0 : 16.0;
+        var bottomLabelZone = compact ? 12.0 : 14.0;
+        var curveTop = topLabelZone + (compact ? 4.0 : 6.0);
+        var curveBottom = Math.Max(curveTop + 8.0, h - bottomLabelZone - (compact ? 3.0 : 4.0));
         var curveH = curveBottom - curveTop;
 
         var minT = items.Min(p => p.TemperatureValue);

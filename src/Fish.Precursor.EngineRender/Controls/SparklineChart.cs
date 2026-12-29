@@ -89,6 +89,12 @@ public sealed class SparklineChart : FrameworkElement
         set => SetValue(ShowGridLinesProperty, value);
     }
 
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        InvalidateVisual();
+    }
+
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
@@ -98,11 +104,16 @@ public sealed class SparklineChart : FrameworkElement
         if (width <= 6 || height <= 6)
             return;
 
+        var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        if (dpi <= 0.1)
+            dpi = 1.0;
+
         if (ShowGridLines && GridLineBrush is not null)
         {
-            var gridPen = new Pen(GridLineBrush, 1.0) { DashStyle = DashStyles.Dot };
+            var stroke = Math.Max(1.0 / dpi, Math.Round(1.0 * dpi) / dpi);
+            var gridPen = new Pen(GridLineBrush, stroke) { DashStyle = DashStyles.Dot };
             gridPen.Freeze();
-            var midY = Math.Round(MapY(50.0, height)) + 0.5;
+            var midY = (Math.Round(MapY(50.0, height) * dpi) + 0.5) / dpi;
             dc.DrawLine(gridPen, new Point(0, midY), new Point(width, midY));
         }
 

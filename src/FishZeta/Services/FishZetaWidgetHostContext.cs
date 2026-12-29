@@ -102,6 +102,27 @@ internal sealed class FishZetaWidgetHostContext : IWidgetHostContext
         return new WidgetRect(clamped.X, clamped.Y, clamped.Width, clamped.Height);
     }
 
+    public WidgetDisplayMetrics GetDisplayMetricsForRect(WidgetRect rect)
+    {
+        var workArea = ResolveWorkAreaForRect(rect);
+        var (primaryScaleX, primaryScaleY) = MonitorHelper.GetPrimaryMonitorDpiScale();
+        var safePrimX = primaryScaleX > 0.1 ? primaryScaleX : 1.0;
+        var safePrimY = primaryScaleY > 0.1 ? primaryScaleY : 1.0;
+
+        var centerPhysX = (int)Math.Round((rect.X + rect.Width * 0.5) * safePrimX);
+        var centerPhysY = (int)Math.Round((rect.Y + rect.Height * 0.5) * safePrimY);
+        var (dpiX, dpiY) = MonitorHelper.GetDpiScaleForPoint(new System.Drawing.Point(centerPhysX, centerPhysY));
+        var targetWa = MonitorHelper.GetWorkAreaForScreenPointInDips(centerPhysX, centerPhysY);
+
+        var waW = targetWa.Width > 0 ? targetWa.Width : workArea.Width;
+        var waH = targetWa.Height > 0 ? targetWa.Height : workArea.Height;
+        return new WidgetDisplayMetrics(
+            DpiScaleX: dpiX > 0.1 ? dpiX : safePrimX,
+            DpiScaleY: dpiY > 0.1 ? dpiY : safePrimY,
+            WorkAreaWidthDips: waW > 0 ? waW : 1920.0,
+            WorkAreaHeightDips: waH > 0 ? waH : 1040.0);
+    }
+
     public bool IsFullScreenPaused()
         => _fenceManager.Config.PauseInFullScreen && FullScreenMonitorHelper.IsFullScreenAppRunning();
 

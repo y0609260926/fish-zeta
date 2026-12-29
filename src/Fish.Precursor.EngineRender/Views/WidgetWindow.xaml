@@ -8,8 +8,8 @@
         Top="{Binding Y, Mode=TwoWay}"
         Width="{Binding Width, Mode=TwoWay}"
         Height="{Binding Height, Mode=TwoWay}"
-        MinWidth="{Binding MinWidth}"
-        MinHeight="{Binding MinHeight}"
+        MinWidth="{Binding EffectiveMinWidth}"
+        MinHeight="{Binding EffectiveMinHeight}"
         WindowStyle="None"
         ResizeMode="NoResize"
         Background="Transparent"
@@ -17,8 +17,10 @@
         ShowActivated="False"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
+        RenderOptions.BitmapScalingMode="HighQuality"
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType"
+        TextOptions.TextHintingMode="Auto"
         Loaded="Window_Loaded"
         StateChanged="Window_StateChanged"
         SourceInitialized="Window_SourceInitialized"
@@ -146,12 +148,21 @@
             <!-- Full-bleed Widget Content (hidden while Quick Settings is open so no text ghosts through frosted overlay) -->
             <ContentControl Content="{Binding}"
                             Visibility="{Binding IsSettingsOpen, Converter={StaticResource WidgetInvBoolToVis}}"
-                            Focusable="False" />
+                            Focusable="False">
+                <ContentControl.LayoutTransform>
+                    <ScaleTransform ScaleX="{Binding EffectiveElementScale}"
+                                    ScaleY="{Binding EffectiveElementScale}" />
+                </ContentControl.LayoutTransform>
+            </ContentControl>
 
             <!-- Smooth Inline Quick Settings Overlay -->
             <views:WidgetSettingsOverlay x:Name="SettingsOverlay"
                                          Visibility="{Binding IsSettingsOpen, Converter={StaticResource WidgetBoolToVis}}"
                                          Opacity="0">
+                <views:WidgetSettingsOverlay.LayoutTransform>
+                    <ScaleTransform ScaleX="{Binding OverlayElementScale}"
+                                    ScaleY="{Binding OverlayElementScale}" />
+                </views:WidgetSettingsOverlay.LayoutTransform>
                 <views:WidgetSettingsOverlay.RenderTransform>
                     <TranslateTransform Y="8" />
                 </views:WidgetSettingsOverlay.RenderTransform>
@@ -170,6 +181,10 @@
                     BorderThickness="1"
                     Opacity="0"
                     IsHitTestVisible="False">
+                <Border.LayoutTransform>
+                    <ScaleTransform ScaleX="{Binding OverlayElementScale}"
+                                    ScaleY="{Binding OverlayElementScale}" />
+                </Border.LayoutTransform>
                 <StackPanel Orientation="Horizontal">
                     <Button Style="{StaticResource FloatingActionBtnStyle}"
                             ToolTip="{Binding SettingsActionTooltip}"

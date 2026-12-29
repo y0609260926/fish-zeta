@@ -16,6 +16,9 @@ public enum WidgetLayoutTier
 
 public abstract partial class WidgetViewModelBase : ObservableObject, IDisposable
 {
+    public const double MinElementScale = 0.75;
+    public const double MaxElementScale = 1.50;
+
     public WidgetInstanceConfig Config { get; }
     protected IWidgetHostContext Host { get; }
 
@@ -24,6 +27,11 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
 
     public virtual double MinWidth => 220;
     public virtual double MinHeight => 104;
+
+    public double EffectiveMinWidth => Math.Round(MinWidth * EffectiveElementScale);
+    public double EffectiveMinHeight => Math.Round(MinHeight * EffectiveElementScale);
+    public double OverlayElementScale => Math.Clamp(EffectiveElementScale, 0.90, 1.25);
+    public bool UseIdealTextFormatting => MonitorDpiScale > 1.05 || Math.Abs(EffectiveElementScale - 1.0) > 0.01;
 
     /// <summary>
     /// When true, the widget renders its own full-bleed atmospheric surface directly over the DWM Acrylic layer
@@ -77,6 +85,27 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
 
     [ObservableProperty]
     public partial WidgetSizePreset ActiveSizePreset { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UseIdealTextFormatting))]
+    public partial double MonitorDpiScale { get; set; } = 1.0;
+
+    [ObservableProperty]
+    public partial double AutoDisplayScale { get; set; } = 1.0;
+
+    [ObservableProperty]
+    public partial bool IsAutoElementScale { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayElementScale))]
+    [NotifyPropertyChangedFor(nameof(EffectiveMinWidth))]
+    [NotifyPropertyChangedFor(nameof(EffectiveMinHeight))]
+    [NotifyPropertyChangedFor(nameof(UseIdealTextFormatting))]
+    public partial double EffectiveElementScale { get; set; } = 1.0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ElementScaleText))]
+    public partial int ElementScalePercent { get; set; } = 100;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCompactLayout))]
@@ -209,6 +238,12 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
     public string SettingsSizeCompactLabel => IsChineseUi ? "紧凑" : "Compact";
     public string SettingsSizeStandardLabel => IsChineseUi ? "标准" : "Standard";
     public string SettingsSizeExpandedLabel => IsChineseUi ? "展开" : "Expanded";
+    public string SettingsElementScaleLabel => IsChineseUi ? "元素大小" : "Scale";
+    public string SettingsScaleAutoLabel => IsChineseUi ? "自动" : "Auto";
+    public string SettingsScaleAutoTooltip => IsChineseUi
+        ? "根据高分屏分辨率自动适配元素大小"
+        : "Auto-adapt element size for high-resolution displays";
+    public string ElementScaleText => $"{ElementScalePercent}%";
     public string SettingsCornersLabel => IsChineseUi ? "圆角" : "Corners";
     public string SettingsCornerRoundLabel => IsChineseUi ? "圆润" : "Round";
     public string SettingsCornerSmallLabel => IsChineseUi ? "微圆" : "Small";
@@ -221,6 +256,7 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
     public event Action? RefreshTriggered;
 
     private bool _initializing = true;
+    private bool _syncingElementScale;
 
     protected WidgetViewModelBase(WidgetInstanceConfig config, IWidgetHostContext host)
     {
@@ -244,9 +280,163 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
         CornerStyle = Enum.IsDefined(config.CornerStyle) ? config.CornerStyle : WidgetCornerStyle.Round;
         ActiveSizePreset = Enum.IsDefined(config.SizePreset) ? config.SizePreset : WidgetSizePreset.Standard;
 
+        var initialMetrics = host.GetDisplayMetricsForRect(new WidgetRect(X, Y, Width, Height));
+        MonitorDpiScale = initialMetrics.MaxDpiScale;
+        AutoDisplayScale = ComputeAutoDisplayScale(initialMetrics);
+
+        var hasManualScale = double.IsFinite(config.ElementScale) && config.ElementScale > 0.0;
+        IsAutoElementScale = !hasManualScale;
+        var initialScale = hasManualScale
+            ? Math.Clamp(Math.Round(config.ElementScale, 2), MinElementScale, MaxElementScale)
+            : ResolvePassiveAutoScale(AutoDisplayScale, Width, Height, ActiveSizePreset);
+        EffectiveElementScale = initialScale;
+        ElementScalePercent = (int)Math.Round(initialScale * 100.0);
+
         _initializing = false;
         UpdateLayoutTier(Width, Height);
         ApplyTheme(host.IsLightTheme);
+    }
+
+    public static double ComputeAutoDisplayScale(WidgetDisplayMetrics metrics)
+    {
+        var workW = metrics.WorkAreaWidthDips > 0 ? metrics.WorkAreaWidthDips : 1920.0;
+        var workH = metrics.WorkAreaHeightDips > 0 ? metrics.WorkAreaHeightDips : 1040.0;
+        var logicalRatio = Math.Min(workW / 1920.0, workH / 1040.0);
+        if (logicalRatio <= 1.04)
+            return 1.0;
+
+        var raw = 1.0 + (logicalRatio - 1.0) * 0.45;
+        var stepped = Math.Round(raw * 20.0) / 20.0;
+        return Math.Clamp(stepped, 1.0, 1.45);
+    }
+
+    public void UpdateDisplayMetrics(WidgetDisplayMetrics metrics)
+    {
+        var dpi = metrics.MaxDpiScale;
+        var autoScale = ComputeAutoDisplayScale(metrics);
+        var dpiChanged = Math.Abs(MonitorDpiScale - dpi) > 0.01;
+        var autoChanged = Math.Abs(AutoDisplayScale - autoScale) > 0.005;
+
+        MonitorDpiScale = dpi;
+        AutoDisplayScale = autoScale;
+
+        if (IsAutoElementScale)
+        {
+            var resolved = ResolvePassiveAutoScale(autoScale, Width, Height, ActiveSizePreset);
+            if (Math.Abs(EffectiveElementScale - resolved) > 0.005)
+            {
+                SetEffectiveElementScaleInternal(resolved);
+                UpdateLayoutTier(Width, Height);
+            }
+        }
+        else if (dpiChanged || autoChanged)
+        {
+            OnPropertyChanged(nameof(UseIdealTextFormatting));
+        }
+    }
+
+    partial void OnElementScalePercentChanged(int value)
+    {
+        if (_initializing || _syncingElementScale)
+            return;
+
+        ApplyManualElementScale(value / 100.0);
+    }
+
+    [RelayCommand]
+    public void EnableAutoElementScale()
+    {
+        var previousTier = LayoutTier;
+        Config.ElementScale = 0.0;
+        IsAutoElementScale = true;
+
+        var targetScale = AutoDisplayScale;
+        SetEffectiveElementScaleInternal(targetScale);
+        EnsureWindowFitsTierForScale(previousTier, targetScale);
+        UpdateLayoutTier(Width, Height);
+        Host.NotifyConfigChanged();
+    }
+
+    [RelayCommand]
+    public void SetElementScalePercent(int percent)
+    {
+        ApplyManualElementScale(percent / 100.0);
+    }
+
+    private void ApplyManualElementScale(double scale)
+    {
+        var clamped = Math.Clamp(Math.Round(scale, 2), MinElementScale, MaxElementScale);
+        if (!IsAutoElementScale
+            && Math.Abs(EffectiveElementScale - clamped) < 0.001
+            && Math.Abs(Config.ElementScale - clamped) < 0.001)
+        {
+            return;
+        }
+
+        var previousTier = LayoutTier;
+
+        Config.ElementScale = clamped;
+        IsAutoElementScale = false;
+        SetEffectiveElementScaleInternal(clamped);
+        EnsureWindowFitsTierForScale(previousTier, clamped);
+        UpdateLayoutTier(Width, Height);
+        Host.NotifyConfigChanged();
+    }
+
+    private void SetEffectiveElementScaleInternal(double scale)
+    {
+        EffectiveElementScale = scale;
+        var pct = (int)Math.Round(scale * 100.0);
+        if (ElementScalePercent != pct)
+        {
+            _syncingElementScale = true;
+            try
+            {
+                ElementScalePercent = pct;
+            }
+            finally
+            {
+                _syncingElementScale = false;
+            }
+        }
+    }
+
+    private double ResolvePassiveAutoScale(double autoScale, double width, double height, WidgetSizePreset preset)
+    {
+        if (autoScale <= 1.005)
+            return 1.0;
+
+        var tier = preset switch
+        {
+            WidgetSizePreset.Compact => WidgetLayoutTier.Compact,
+            WidgetSizePreset.Expanded => WidgetLayoutTier.Expanded,
+            _ => WidgetLayoutTier.Standard
+        };
+        var (minLogicalW, minLogicalH) = GetMinLogicalSizeForTier(tier);
+        if (minLogicalW <= 0 || minLogicalH <= 0)
+            return autoScale;
+
+        var maxFit = Math.Min(width / minLogicalW, height / minLogicalH);
+        if (maxFit >= autoScale)
+            return autoScale;
+
+        var safe = Math.Floor(maxFit * 20.0) / 20.0;
+        return Math.Clamp(safe, 1.0, autoScale);
+    }
+
+    private void EnsureWindowFitsTierForScale(WidgetLayoutTier tier, double scale)
+    {
+        var (minLogicalW, minLogicalH) = GetMinLogicalSizeForTier(tier);
+        var requiredW = Math.Max(EffectiveMinWidth, Math.Ceiling(minLogicalW * scale));
+        var requiredH = Math.Max(EffectiveMinHeight, Math.Ceiling(minLogicalH * scale));
+
+        if (Width < requiredW || Height < requiredH)
+        {
+            var nextW = Math.Max(Width, requiredW);
+            var nextH = Math.Max(Height, requiredH);
+            var clamped = Host.ClampToVisibleMonitors(new WidgetRect(X, Y, nextW, nextH));
+            UpdateBounds(clamped, persist: false);
+        }
     }
 
     partial void OnWidthChanged(double value)
@@ -299,6 +489,13 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
         _ => (352, 240)
     };
 
+    protected virtual (double Width, double Height) GetMinLogicalSizeForTier(WidgetLayoutTier tier) => tier switch
+    {
+        WidgetLayoutTier.Compact => (MinWidth, MinHeight),
+        WidgetLayoutTier.Expanded => (336, 292),
+        _ => (292, 180)
+    };
+
     protected virtual WidgetLayoutTier ComputeLayoutTier(double width, double height)
     {
         if (height < 176 || width < 292)
@@ -311,11 +508,19 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
     protected virtual bool ComputeIsWideCompact(double width, double height, WidgetLayoutTier tier)
         => tier == WidgetLayoutTier.Compact && width >= 312 && height < 176;
 
+    protected virtual void OnLogicalSizeChanged(double logicalWidth, double logicalHeight, WidgetLayoutTier tier)
+    {
+    }
+
     protected void UpdateLayoutTier(double width, double height)
     {
-        var tier = ComputeLayoutTier(width, height);
+        var scale = EffectiveElementScale > 0.1 ? EffectiveElementScale : 1.0;
+        var logicalW = width / scale;
+        var logicalH = height / scale;
+
+        var tier = ComputeLayoutTier(logicalW, logicalH);
         LayoutTier = tier;
-        IsWideCompactLayout = ComputeIsWideCompact(width, height, tier);
+        IsWideCompactLayout = ComputeIsWideCompact(logicalW, logicalH, tier);
         ActiveSizePreset = tier switch
         {
             WidgetLayoutTier.Compact => WidgetSizePreset.Compact,
@@ -323,14 +528,15 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
             _ => WidgetSizePreset.Standard
         };
         Config.SizePreset = ActiveSizePreset;
+        OnLogicalSizeChanged(logicalW, logicalH, tier);
     }
 
     public void UpdateBounds(WidgetRect rect, bool persist = true)
     {
         X = rect.X;
         Y = rect.Y;
-        Width = Math.Max(MinWidth, rect.Width);
-        Height = Math.Max(MinHeight, rect.Height);
+        Width = Math.Max(EffectiveMinWidth, rect.Width);
+        Height = Math.Max(EffectiveMinHeight, rect.Height);
 
         Config.X = X;
         Config.Y = Y;
@@ -345,8 +551,8 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
     {
         X = Config.X;
         Y = Config.Y;
-        Width = Math.Max(MinWidth, Config.Width);
-        Height = Math.Max(MinHeight, Config.Height);
+        Width = Math.Max(EffectiveMinWidth, Config.Width);
+        Height = Math.Max(EffectiveMinHeight, Config.Height);
         PageIndex = Config.PageIndex;
     }
 
@@ -368,7 +574,13 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
     [RelayCommand]
     public void ApplySizePreset(WidgetSizePreset preset)
     {
-        var (targetW, targetH) = GetPresetSize(preset);
+        var targetScale = IsAutoElementScale ? AutoDisplayScale : EffectiveElementScale;
+        if (Math.Abs(EffectiveElementScale - targetScale) > 0.005)
+            SetEffectiveElementScaleInternal(targetScale);
+
+        var (baseW, baseH) = GetPresetSize(preset);
+        var targetW = Math.Round(baseW * targetScale);
+        var targetH = Math.Round(baseH * targetScale);
         var clamped = Host.ClampToVisibleMonitors(new WidgetRect(X, Y, targetW, targetH));
         UpdateBounds(clamped, persist: true);
         ActiveSizePreset = preset;
