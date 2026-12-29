@@ -262,12 +262,20 @@ public sealed class ConfigService
                 widget.Id = Guid.NewGuid().ToString("N");
             if (!Enum.IsDefined(widget.Kind))
                 widget.Kind = Fish.Precursor.Kernel.Models.PrecursorWidgetKind.SystemPerf;
+            if (!Enum.IsDefined(widget.CornerStyle))
+                widget.CornerStyle = Fish.Precursor.EngineRender.Contracts.WidgetCornerStyle.Round;
+            if (!Enum.IsDefined(widget.SizePreset))
+                widget.SizePreset = Fish.Precursor.EngineRender.Contracts.WidgetSizePreset.Standard;
+            if (!Enum.IsDefined(widget.WeatherTempUnit))
+                widget.WeatherTempUnit = Fish.Precursor.EngineRender.Contracts.WeatherTemperatureUnit.Celsius;
+            if (!Enum.IsDefined(widget.WeatherBackdropMode))
+                widget.WeatherBackdropMode = Fish.Precursor.EngineRender.Contracts.WeatherBackdropMode.Atmospheric;
             widget.PageIndex = Math.Clamp(widget.PageIndex, 0, config.PageCount - 1);
-            widget.Width = Math.Max(260, widget.Width);
-            widget.Height = Math.Max(176, widget.Height);
-            widget.Opacity = Math.Clamp(widget.Opacity, 0.25, 1.0);
+            widget.Width = Math.Max(220, widget.Width);
+            widget.Height = Math.Max(104, widget.Height);
+            widget.Opacity = Math.Clamp(widget.Opacity <= 0 ? 0.82 : widget.Opacity, 0.35, 1.0);
             widget.SamplingIntervalMs = Math.Clamp(widget.SamplingIntervalMs <= 0 ? 1000 : widget.SamplingIntervalMs, 500, 10_000);
-            widget.WeatherRefreshMinutes = Math.Clamp(widget.WeatherRefreshMinutes <= 0 ? 20 : widget.WeatherRefreshMinutes, 5, 180);
+            widget.WeatherRefreshMinutes = Math.Clamp(widget.WeatherRefreshMinutes <= 0 ? 30 : widget.WeatherRefreshMinutes, 5, 180);
         }
 
         return config;

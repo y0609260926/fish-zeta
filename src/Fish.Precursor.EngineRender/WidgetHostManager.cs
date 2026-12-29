@@ -123,7 +123,7 @@ public sealed class WidgetHostManager : IDisposable
         foreach (var win in _windows)
         {
             win.ViewModel.ApplyTheme(isLightTheme);
-            _host.ApplyBackdrop(win, win.ViewModel.EnableBlur);
+            _host.ApplyBackdrop(win, win.ViewModel.EnableBlur, win.ViewModel.CornerStyle);
         }
     }
 
@@ -135,7 +135,7 @@ public sealed class WidgetHostManager : IDisposable
         foreach (var win in _windows)
         {
             _host.AttachToDesktopLayer(win);
-            _host.ApplyBackdrop(win, win.ViewModel.EnableBlur);
+            _host.ApplyBackdrop(win, win.ViewModel.EnableBlur, win.ViewModel.CornerStyle);
         }
     }
 

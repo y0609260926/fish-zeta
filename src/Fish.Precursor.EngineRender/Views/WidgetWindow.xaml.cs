@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -12,8 +13,6 @@ namespace Fish.Precursor.EngineRender.Views;
 
 public partial class WidgetWindow : Window
 {
-    private const double OuterCornerRadiusDip = 8.0;
-
     private readonly WidgetViewModelBase _vm;
     private readonly IWidgetHostContext _host;
 
@@ -23,6 +22,12 @@ public partial class WidgetWindow : Window
     private double _dragStartLeft;
     private double _dragStartTop;
     private Point _lastDragDpiScale = new(1, 1);
+
+    private MenuItem? _compactSizeMenuItem;
+    private MenuItem? _standardSizeMenuItem;
+    private MenuItem? _expandedSizeMenuItem;
+    private MenuItem? _blurMenuItem;
+    private MenuItem? _lockMenuItem;
 
     public WidgetViewModelBase ViewModel => _vm;
 
@@ -35,6 +40,8 @@ public partial class WidgetWindow : Window
         DataContext = _vm;
 
         _vm.BackdropChanged += OnBackdropChanged;
+        _vm.RefreshTriggered += OnRefreshTriggered;
+        _vm.PropertyChanged += OnViewModelPropertyChanged;
         ContentHostGrid.SizeChanged += ContentHostGrid_SizeChanged;
         MouseEnter += (_, _) => SetChromeHovered(true);
         MouseLeave += (_, _) => SetChromeHovered(false);
@@ -42,6 +49,39 @@ public partial class WidgetWindow : Window
         Closed += OnWindowClosed;
 
         BuildContextMenu();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WidgetViewModelBase.CornerStyle))
+        {
+            UpdateContentClip();
+        }
+        else if (e.PropertyName == nameof(WidgetViewModelBase.IsSettingsOpen))
+        {
+            HeaderActions.IsHitTestVisible = IsMouseOver && !_vm.IsSettingsOpen;
+            if (_vm.IsSettingsOpen)
+                AnimateSettingsEntrance();
+        }
+    }
+
+    private void AnimateSettingsEntrance()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
+        var slideAnim = new DoubleAnimation(8.0, 0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease };
+        SettingsOverlay.BeginAnimation(OpacityProperty, fadeAnim);
+        if (SettingsOverlay.RenderTransform is TranslateTransform slideTransform)
+            slideTransform.BeginAnimation(TranslateTransform.YProperty, slideAnim);
+    }
+
+    private void OnRefreshTriggered()
+    {
+        var spin = new DoubleAnimation(0.0, 360.0, TimeSpan.FromMilliseconds(460))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        RefreshIconRotate.BeginAnimation(RotateTransform.AngleProperty, spin);
     }
 
     private void ContentHostGrid_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -54,14 +94,21 @@ public partial class WidgetWindow : Window
         if (width <= 0 || height <= 0)
             return;
 
-        var geometry = new RectangleGeometry(new Rect(0, 0, width, height), OuterCornerRadiusDip, OuterCornerRadiusDip);
+        var radius = _vm.OuterCornerRadiusValue;
+        if (radius <= 0)
+        {
+            ContentHostGrid.Clip = null;
+            return;
+        }
+
+        var geometry = new RectangleGeometry(new Rect(0, 0, width, height), radius, radius);
         geometry.Freeze();
         ContentHostGrid.Clip = geometry;
     }
 
     private void SetChromeHovered(bool hovered)
     {
-        HeaderActions.IsHitTestVisible = hovered;
+        HeaderActions.IsHitTestVisible = hovered && !_vm.IsSettingsOpen;
         var anim = new DoubleAnimation(hovered ? 1.0 : 0.0, TimeSpan.FromMilliseconds(140))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
@@ -73,7 +120,7 @@ public partial class WidgetWindow : Window
     private void Window_SourceInitialized(object? sender, EventArgs e)
     {
         _host.AttachToDesktopLayer(this);
-        _host.ApplyBackdrop(this, _vm.EnableBlur);
+        _host.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -86,7 +133,7 @@ public partial class WidgetWindow : Window
             if (!IsLoaded)
                 return;
             UpdateContentClip();
-            _host.ApplyBackdrop(this, _vm.EnableBlur);
+            _host.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
         });
     }
 
@@ -96,9 +143,16 @@ public partial class WidgetWindow : Window
             WindowState = WindowState.Normal;
     }
 
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && _vm.HandleEscapeKey())
+            e.Handled = true;
+    }
+
     private void OnBackdropChanged()
     {
-        _host.ApplyBackdrop(this, _vm.EnableBlur);
+        UpdateContentClip();
+        _host.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
     }
 
     private void BuildContextMenu()
@@ -110,23 +164,41 @@ public partial class WidgetWindow : Window
         refreshItem.Click += (_, _) => _vm.RefreshNow();
         menu.Items.Add(refreshItem);
 
-        var blurItem = new MenuItem
+        var sizeRoot = new MenuItem { Header = isZh ? "尺寸布局" : "Layout Size" };
+        _compactSizeMenuItem = new MenuItem { Header = isZh ? "紧凑" : "Compact", IsCheckable = true };
+        _compactSizeMenuItem.Click += (_, _) => _vm.ApplySizePreset(WidgetSizePreset.Compact);
+        _standardSizeMenuItem = new MenuItem { Header = isZh ? "标准" : "Standard", IsCheckable = true };
+        _standardSizeMenuItem.Click += (_, _) => _vm.ApplySizePreset(WidgetSizePreset.Standard);
+        _expandedSizeMenuItem = new MenuItem { Header = isZh ? "展开" : "Expanded", IsCheckable = true };
+        _expandedSizeMenuItem.Click += (_, _) => _vm.ApplySizePreset(WidgetSizePreset.Expanded);
+        sizeRoot.Items.Add(_compactSizeMenuItem);
+        sizeRoot.Items.Add(_standardSizeMenuItem);
+        sizeRoot.Items.Add(_expandedSizeMenuItem);
+        menu.Items.Add(sizeRoot);
+
+        var settingsItem = new MenuItem { Header = isZh ? "小组件设置..." : "Widget Settings..." };
+        settingsItem.Click += (_, _) => _vm.ToggleSettings();
+        menu.Items.Add(settingsItem);
+
+        menu.Items.Add(new Separator());
+
+        _blurMenuItem = new MenuItem
         {
             Header = isZh ? "亚克力模糊背景" : "Acrylic Blur Backdrop",
             IsCheckable = true,
             IsChecked = _vm.EnableBlur
         };
-        blurItem.Click += (_, _) => _vm.ToggleBlur();
-        menu.Items.Add(blurItem);
+        _blurMenuItem.Click += (_, _) => _vm.ToggleBlur();
+        menu.Items.Add(_blurMenuItem);
 
-        var lockItem = new MenuItem
+        _lockMenuItem = new MenuItem
         {
             Header = isZh ? "锁定此小组件位置" : "Lock Widget Position",
             IsCheckable = true,
             IsChecked = _vm.IsLocked
         };
-        lockItem.Click += (_, _) => _vm.ToggleLocalLock();
-        menu.Items.Add(lockItem);
+        _lockMenuItem.Click += (_, _) => _vm.ToggleLocalLock();
+        menu.Items.Add(_lockMenuItem);
 
         menu.Items.Add(new Separator());
 
@@ -139,16 +211,16 @@ public partial class WidgetWindow : Window
 
     private void OnContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
-        if (ContextMenu is null)
-            return;
-
-        if (ContextMenu.Items.Count >= 3)
-        {
-            if (ContextMenu.Items[1] is MenuItem blurItem)
-                blurItem.IsChecked = _vm.EnableBlur;
-            if (ContextMenu.Items[2] is MenuItem lockItem)
-                lockItem.IsChecked = _vm.IsLocked;
-        }
+        if (_compactSizeMenuItem is not null)
+            _compactSizeMenuItem.IsChecked = _vm.ActiveSizePreset == WidgetSizePreset.Compact;
+        if (_standardSizeMenuItem is not null)
+            _standardSizeMenuItem.IsChecked = _vm.ActiveSizePreset == WidgetSizePreset.Standard;
+        if (_expandedSizeMenuItem is not null)
+            _expandedSizeMenuItem.IsChecked = _vm.ActiveSizePreset == WidgetSizePreset.Expanded;
+        if (_blurMenuItem is not null)
+            _blurMenuItem.IsChecked = _vm.EnableBlur;
+        if (_lockMenuItem is not null)
+            _lockMenuItem.IsChecked = _vm.IsLocked;
     }
 
     private static bool IsInsideInteractiveControl(DependencyObject? source)
@@ -156,7 +228,7 @@ public partial class WidgetWindow : Window
         var cur = source;
         while (cur is not null)
         {
-            if (cur is ButtonBase or TextBoxBase or Thumb or ScrollBar)
+            if (cur is ButtonBase or TextBoxBase or Thumb or ScrollBar or Slider)
                 return true;
             cur = VisualTreeHelper.GetParent(cur);
         }
@@ -263,17 +335,72 @@ public partial class WidgetWindow : Window
         _host.ApplyDragBackdrop(this, _vm.EnableBlur, isDragging: true);
     }
 
-    private void ResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
+    private void ApplyEdgeResize(double leftDelta, double topDelta, double widthDelta, double heightDelta)
     {
         if (_vm.IsLocked || !_isResizing)
             return;
 
-        var proposedW = Math.Max(_vm.MinWidth, Width + e.HorizontalChange);
-        var proposedH = Math.Max(_vm.MinHeight, Height + e.VerticalChange);
-        var snapped = _host.SnapResize(_vm.Id, new WidgetRect(Left, Top, proposedW, proposedH), _vm.MinWidth, _vm.MinHeight);
-        Width = snapped.Width;
-        Height = snapped.Height;
+        var rightAnchor = Left + Width;
+        var bottomAnchor = Top + Height;
+
+        var desiredW = Math.Max(_vm.MinWidth, Width + widthDelta);
+        var desiredH = Math.Max(_vm.MinHeight, Height + heightDelta);
+
+        var desiredX = leftDelta != 0 ? rightAnchor - desiredW : Left;
+        var desiredY = topDelta != 0 ? bottomAnchor - desiredH : Top;
+
+        var snapped = _host.SnapResize(
+            _vm.Id,
+            new WidgetRect(desiredX, desiredY, desiredW, desiredH),
+            _vm.MinWidth,
+            _vm.MinHeight);
+
+        if (leftDelta != 0)
+        {
+            var clampedW = Math.Max(_vm.MinWidth, snapped.Width);
+            Left = rightAnchor - clampedW;
+            Width = clampedW;
+        }
+        else if (widthDelta != 0)
+        {
+            Width = Math.Max(_vm.MinWidth, snapped.Width);
+        }
+
+        if (topDelta != 0)
+        {
+            var clampedH = Math.Max(_vm.MinHeight, snapped.Height);
+            Top = bottomAnchor - clampedH;
+            Height = clampedH;
+        }
+        else if (heightDelta != 0)
+        {
+            Height = Math.Max(_vm.MinHeight, snapped.Height);
+        }
     }
+
+    private void ResizeLeft_DragDelta(object sender, DragDeltaEventArgs e)
+        => ApplyEdgeResize(leftDelta: e.HorizontalChange, topDelta: 0, widthDelta: -e.HorizontalChange, heightDelta: 0);
+
+    private void ResizeRight_DragDelta(object sender, DragDeltaEventArgs e)
+        => ApplyEdgeResize(leftDelta: 0, topDelta: 0, widthDelta: e.HorizontalChange, heightDelta: 0);
+
+    private void ResizeTop_DragDelta(object sender, DragDeltaEventArgs e)
+        => ApplyEdgeResize(leftDelta: 0, topDelta: e.VerticalChange, widthDelta: 0, heightDelta: -e.VerticalChange);
+
+    private void ResizeBottom_DragDelta(object sender, DragDeltaEventArgs e)
+        => ApplyEdgeResize(leftDelta: 0, topDelta: 0, widthDelta: 0, heightDelta: e.VerticalChange);
+
+    private void ResizeTopLeft_DragDelta(object sender, DragDeltaEventArgs e)
+        => ApplyEdgeResize(leftDelta: e.HorizontalChange, topDelta: e.VerticalChange, widthDelta: -e.HorizontalChange, heightDelta: -e.VerticalChange);
+
+    private void ResizeTopRight_DragDelta(object sender, DragDeltaEventArgs e)
+        => ApplyEdgeResize(leftDelta: 0, topDelta: e.VerticalChange, widthDelta: e.HorizontalChange, heightDelta: -e.VerticalChange);
+
+    private void ResizeBottomLeft_DragDelta(object sender, DragDeltaEventArgs e)
+        => ApplyEdgeResize(leftDelta: e.HorizontalChange, topDelta: 0, widthDelta: -e.HorizontalChange, heightDelta: e.VerticalChange);
+
+    private void ResizeBottomRight_DragDelta(object sender, DragDeltaEventArgs e)
+        => ApplyEdgeResize(leftDelta: 0, topDelta: 0, widthDelta: e.HorizontalChange, heightDelta: e.VerticalChange);
 
     private void ResizeThumb_DragCompleted(object sender, DragCompletedEventArgs e)
     {
@@ -286,6 +413,8 @@ public partial class WidgetWindow : Window
         if (!_vm.IsLocked)
             _vm.UpdateBounds(new WidgetRect(Left, Top, Width, Height), persist: true);
     }
+
+    private void SettingsButton_Click(object sender, RoutedEventArgs e) => _vm.ToggleSettings();
 
     private void LockButton_Click(object sender, RoutedEventArgs e) => _vm.ToggleLocalLock();
 
@@ -305,6 +434,8 @@ public partial class WidgetWindow : Window
 
         ContentHostGrid.SizeChanged -= ContentHostGrid_SizeChanged;
         _vm.BackdropChanged -= OnBackdropChanged;
+        _vm.RefreshTriggered -= OnRefreshTriggered;
+        _vm.PropertyChanged -= OnViewModelPropertyChanged;
         _vm.Dispose();
     }
 }

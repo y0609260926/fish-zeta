@@ -6,6 +6,7 @@ namespace Fish.Precursor.EngineRender.Controls;
 
 /// <summary>
 /// Minimalist, layered Fluent weather iconography rendered via DrawingContext.
+/// Supports both atmospheric dark surfaces and light Fluent neutral glass.
 /// </summary>
 public sealed class WeatherGlyph : FrameworkElement
 {
@@ -15,10 +16,22 @@ public sealed class WeatherGlyph : FrameworkElement
         typeof(WeatherGlyph),
         new FrameworkPropertyMetadata(WeatherIconKind.PartlyCloudy, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty UseLightSurfaceContrastProperty = DependencyProperty.Register(
+        nameof(UseLightSurfaceContrast),
+        typeof(bool),
+        typeof(WeatherGlyph),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public WeatherIconKind IconKind
     {
         get => (WeatherIconKind)GetValue(IconKindProperty);
         set => SetValue(IconKindProperty, value);
+    }
+
+    public bool UseLightSurfaceContrast
+    {
+        get => (bool)GetValue(UseLightSurfaceContrastProperty);
+        set => SetValue(UseLightSurfaceContrastProperty, value);
     }
 
     private static readonly RadialGradientBrush SunAura = CreateRadial(
@@ -43,6 +56,10 @@ public sealed class WeatherGlyph : FrameworkElement
         Color.FromRgb(248, 250, 255),
         Color.FromRgb(192, 206, 255));
 
+    private static readonly LinearGradientBrush MoonLightSurfaceBrush = CreateLinear(
+        Color.FromRgb(99, 102, 241),
+        Color.FromRgb(79, 70, 229));
+
     private static readonly LinearGradientBrush CloudFrontBrush = CreateLinear(
         Color.FromArgb(250, 255, 255, 255),
         Color.FromArgb(236, 222, 234, 248));
@@ -55,9 +72,27 @@ public sealed class WeatherGlyph : FrameworkElement
         Color.FromArgb(245, 235, 242, 250),
         Color.FromArgb(230, 178, 194, 214));
 
+    // High-legibility cloud palette for Light Fluent Neutral surfaces
+    private static readonly LinearGradientBrush CloudLightFrontBrush = CreateLinear(
+        Color.FromArgb(248, 188, 204, 222),
+        Color.FromArgb(245, 138, 158, 184));
+
+    private static readonly LinearGradientBrush CloudLightBackBrush = CreateLinear(
+        Color.FromArgb(230, 160, 176, 196),
+        Color.FromArgb(220, 118, 136, 160));
+
+    private static readonly LinearGradientBrush CloudLightStormBrush = CreateLinear(
+        Color.FromArgb(248, 142, 158, 178),
+        Color.FromArgb(244, 96, 112, 134));
+
+    private static readonly Pen CloudLightStrokePen = CreateStrokePen(Color.FromArgb(68, 64, 84, 108), 1.8);
+
     private static readonly SolidColorBrush RainStreakBrush = Freeze(Color.FromArgb(232, 147, 218, 253));
+    private static readonly SolidColorBrush RainLightStreakBrush = Freeze(Color.FromArgb(232, 2, 132, 199));
     private static readonly SolidColorBrush SnowCrystalBrush = Freeze(Color.FromArgb(235, 240, 249, 255));
+    private static readonly SolidColorBrush SnowLightCrystalBrush = Freeze(Color.FromArgb(225, 56, 142, 214));
     private static readonly SolidColorBrush StarBrush = Freeze(Color.FromArgb(224, 254, 249, 206));
+    private static readonly SolidColorBrush StarLightBrush = Freeze(Color.FromArgb(210, 129, 140, 248));
 
     private static readonly LinearGradientBrush BoltBrush = CreateLinear(
         Color.FromRgb(254, 243, 156),
@@ -67,7 +102,10 @@ public sealed class WeatherGlyph : FrameworkElement
     private static readonly SolidColorBrush FogBar2Brush = Freeze(Color.FromArgb(156, 224, 235, 248));
     private static readonly SolidColorBrush FogBar3Brush = Freeze(Color.FromArgb(116, 214, 228, 244));
 
-    // Balanced cloud silhouette normalized to a 100x58 viewbox
+    private static readonly SolidColorBrush FogLightBar1Brush = Freeze(Color.FromArgb(196, 120, 136, 156));
+    private static readonly SolidColorBrush FogLightBar2Brush = Freeze(Color.FromArgb(156, 134, 150, 170));
+    private static readonly SolidColorBrush FogLightBar3Brush = Freeze(Color.FromArgb(116, 148, 163, 184));
+
     private static readonly Geometry NormalizedCloudGeom = BuildNormalizedCloudGeometry();
 
     private static SolidColorBrush Freeze(Color c)
@@ -75,6 +113,13 @@ public sealed class WeatherGlyph : FrameworkElement
         var b = new SolidColorBrush(c);
         b.Freeze();
         return b;
+    }
+
+    private static Pen CreateStrokePen(Color c, double thickness)
+    {
+        var p = new Pen(Freeze(c), thickness) { LineJoin = PenLineJoin.Round };
+        p.Freeze();
+        return p;
     }
 
     private static RadialGradientBrush CreateRadial(Color inner, Color outer, Point origin, double radius)
@@ -138,6 +183,12 @@ public sealed class WeatherGlyph : FrameworkElement
 
         var ox = (ActualWidth - s) * 0.5;
         var oy = (ActualHeight - s) * 0.5;
+        var lightSurface = UseLightSurfaceContrast;
+
+        var frontCloud = lightSurface ? CloudLightFrontBrush : CloudFrontBrush;
+        var backCloud = lightSurface ? CloudLightBackBrush : CloudBackBrush;
+        var stormCloud = lightSurface ? CloudLightStormBrush : CloudStormBrush;
+        var cloudStroke = lightSurface ? CloudLightStrokePen : null;
 
         dc.PushTransform(new TranslateTransform(ox, oy));
         try
@@ -149,37 +200,37 @@ public sealed class WeatherGlyph : FrameworkElement
                     break;
 
                 case WeatherIconKind.ClearNight:
-                    DrawMoon(dc, s);
+                    DrawMoon(dc, s, lightSurface);
                     break;
 
                 case WeatherIconKind.PartlyCloudy:
                     DrawSun(dc, new Point(s * 0.63, s * 0.34), s * 0.20);
-                    DrawCloud(dc, s * 0.08, s * 0.35, s * 0.78, CloudFrontBrush);
+                    DrawCloud(dc, s * 0.08, s * 0.35, s * 0.78, frontCloud, cloudStroke);
                     break;
 
                 case WeatherIconKind.Cloudy:
-                    DrawCloud(dc, s * 0.26, s * 0.22, s * 0.64, CloudBackBrush);
-                    DrawCloud(dc, s * 0.07, s * 0.35, s * 0.78, CloudFrontBrush);
+                    DrawCloud(dc, s * 0.26, s * 0.22, s * 0.64, backCloud, cloudStroke);
+                    DrawCloud(dc, s * 0.07, s * 0.35, s * 0.78, frontCloud, cloudStroke);
                     break;
 
                 case WeatherIconKind.Fog:
-                    DrawCloud(dc, s * 0.11, s * 0.16, s * 0.76, CloudFrontBrush);
-                    DrawFogBars(dc, s);
+                    DrawCloud(dc, s * 0.11, s * 0.16, s * 0.76, frontCloud, cloudStroke);
+                    DrawFogBars(dc, s, lightSurface);
                     break;
 
                 case WeatherIconKind.Drizzle:
                 case WeatherIconKind.Rain:
-                    DrawCloud(dc, s * 0.11, s * 0.14, s * 0.76, CloudStormBrush);
-                    DrawRainStreaks(dc, s, heavy: IconKind == WeatherIconKind.Rain);
+                    DrawCloud(dc, s * 0.11, s * 0.14, s * 0.76, stormCloud, cloudStroke);
+                    DrawRainStreaks(dc, s, heavy: IconKind == WeatherIconKind.Rain, lightSurface);
                     break;
 
                 case WeatherIconKind.Snow:
-                    DrawCloud(dc, s * 0.11, s * 0.14, s * 0.76, CloudFrontBrush);
-                    DrawSnowFlakes(dc, s);
+                    DrawCloud(dc, s * 0.11, s * 0.14, s * 0.76, frontCloud, cloudStroke);
+                    DrawSnowFlakes(dc, s, lightSurface);
                     break;
 
                 case WeatherIconKind.Thunderstorm:
-                    DrawCloud(dc, s * 0.11, s * 0.13, s * 0.76, CloudStormBrush);
+                    DrawCloud(dc, s * 0.11, s * 0.13, s * 0.76, stormCloud, cloudStroke);
                     DrawLightning(dc, s);
                     break;
             }
@@ -196,7 +247,7 @@ public sealed class WeatherGlyph : FrameworkElement
         dc.DrawEllipse(SunCoreBrush, null, center, radius, radius);
     }
 
-    private static void DrawMoon(DrawingContext dc, double s)
+    private static void DrawMoon(DrawingContext dc, double s, bool lightSurface)
     {
         var center = new Point(s * 0.47, s * 0.52);
         var r = s * 0.28;
@@ -207,13 +258,14 @@ public sealed class WeatherGlyph : FrameworkElement
         var cutout = new EllipseGeometry(new Point(center.X + r * 0.46, center.Y - r * 0.32), r * 0.85, r * 0.85);
         var crescent = new CombinedGeometry(GeometryCombineMode.Exclude, outer, cutout);
         crescent.Freeze();
-        dc.DrawGeometry(MoonBodyBrush, null, crescent);
+        dc.DrawGeometry(lightSurface ? MoonLightSurfaceBrush : MoonBodyBrush, null, crescent);
 
-        DrawSparkle(dc, new Point(s * 0.74, s * 0.28), s * 0.056);
-        DrawSparkle(dc, new Point(s * 0.80, s * 0.44), s * 0.036);
+        var starBrush = lightSurface ? StarLightBrush : StarBrush;
+        DrawSparkle(dc, new Point(s * 0.74, s * 0.28), s * 0.056, starBrush);
+        DrawSparkle(dc, new Point(s * 0.80, s * 0.44), s * 0.036, starBrush);
     }
 
-    private static void DrawSparkle(DrawingContext dc, Point c, double r)
+    private static void DrawSparkle(DrawingContext dc, Point c, double r, Brush brush)
     {
         var g = new StreamGeometry();
         using (var ctx = g.Open())
@@ -229,10 +281,10 @@ public sealed class WeatherGlyph : FrameworkElement
             ctx.LineTo(new Point(c.X - inner, c.Y - inner), false, false);
         }
         g.Freeze();
-        dc.DrawGeometry(StarBrush, null, g);
+        dc.DrawGeometry(brush, null, g);
     }
 
-    private static void DrawCloud(DrawingContext dc, double x, double y, double width, Brush fill)
+    private static void DrawCloud(DrawingContext dc, double x, double y, double width, Brush fill, Pen? stroke = null)
     {
         var scale = width / 100.0;
         var transform = new TransformGroup();
@@ -240,13 +292,13 @@ public sealed class WeatherGlyph : FrameworkElement
         transform.Children.Add(new TranslateTransform(x, y));
         transform.Freeze();
         dc.PushTransform(transform);
-        dc.DrawGeometry(fill, null, NormalizedCloudGeom);
+        dc.DrawGeometry(fill, stroke, NormalizedCloudGeom);
         dc.Pop();
     }
 
-    private static void DrawRainStreaks(DrawingContext dc, double s, bool heavy)
+    private static void DrawRainStreaks(DrawingContext dc, double s, bool heavy, bool lightSurface)
     {
-        var pen = new Pen(RainStreakBrush, Math.Max(1.4, s * 0.048))
+        var pen = new Pen(lightSurface ? RainLightStreakBrush : RainStreakBrush, Math.Max(1.4, s * 0.048))
         {
             StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round
@@ -261,10 +313,11 @@ public sealed class WeatherGlyph : FrameworkElement
             dc.DrawLine(pen, new Point(s * x1, s * y1), new Point(s * x2, s * y2));
     }
 
-    private static void DrawSnowFlakes(DrawingContext dc, double s)
+    private static void DrawSnowFlakes(DrawingContext dc, double s, bool lightSurface)
     {
+        var snowBrush = lightSurface ? SnowLightCrystalBrush : SnowCrystalBrush;
         var r = Math.Max(1.8, s * 0.056);
-        var pen = new Pen(SnowCrystalBrush, Math.Max(1.0, s * 0.028))
+        var pen = new Pen(snowBrush, Math.Max(1.0, s * 0.028))
         {
             StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round
@@ -274,9 +327,9 @@ public sealed class WeatherGlyph : FrameworkElement
         if (s < 24)
         {
             var dotR = Math.Max(1.3, s * 0.05);
-            dc.DrawEllipse(SnowCrystalBrush, null, new Point(s * 0.33, s * 0.74), dotR, dotR);
-            dc.DrawEllipse(SnowCrystalBrush, null, new Point(s * 0.50, s * 0.81), dotR, dotR);
-            dc.DrawEllipse(SnowCrystalBrush, null, new Point(s * 0.67, s * 0.74), dotR, dotR);
+            dc.DrawEllipse(snowBrush, null, new Point(s * 0.33, s * 0.74), dotR, dotR);
+            dc.DrawEllipse(snowBrush, null, new Point(s * 0.50, s * 0.81), dotR, dotR);
+            dc.DrawEllipse(snowBrush, null, new Point(s * 0.67, s * 0.74), dotR, dotR);
             return;
         }
 
@@ -294,13 +347,13 @@ public sealed class WeatherGlyph : FrameworkElement
         dc.DrawLine(pen, new Point(c.X - r * cos30, c.Y + r * sin30), new Point(c.X + r * cos30, c.Y - r * sin30));
     }
 
-    private static void DrawFogBars(DrawingContext dc, double s)
+    private static void DrawFogBars(DrawingContext dc, double s, bool lightSurface)
     {
         var h = Math.Max(1.6, s * 0.048);
         var rad = h * 0.5;
-        dc.DrawRoundedRectangle(FogBar1Brush, null, new Rect(s * 0.16, s * 0.66, s * 0.68, h), rad, rad);
-        dc.DrawRoundedRectangle(FogBar2Brush, null, new Rect(s * 0.24, s * 0.76, s * 0.54, h), rad, rad);
-        dc.DrawRoundedRectangle(FogBar3Brush, null, new Rect(s * 0.32, s * 0.86, s * 0.36, h), rad, rad);
+        dc.DrawRoundedRectangle(lightSurface ? FogLightBar1Brush : FogBar1Brush, null, new Rect(s * 0.16, s * 0.66, s * 0.68, h), rad, rad);
+        dc.DrawRoundedRectangle(lightSurface ? FogLightBar2Brush : FogBar2Brush, null, new Rect(s * 0.24, s * 0.76, s * 0.54, h), rad, rad);
+        dc.DrawRoundedRectangle(lightSurface ? FogLightBar3Brush : FogBar3Brush, null, new Rect(s * 0.32, s * 0.86, s * 0.36, h), rad, rad);
     }
 
     private static void DrawLightning(DrawingContext dc, double s)

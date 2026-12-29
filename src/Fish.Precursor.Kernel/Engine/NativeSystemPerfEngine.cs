@@ -157,7 +157,13 @@ public sealed class NativeSystemPerfEngine : ISystemPerfEngine
             HasCpuData: (native.Flags & PrecursorEngineNative.FlagCpuValid) != 0,
             HasMemoryData: (native.Flags & PrecursorEngineNative.FlagMemoryValid) != 0,
             HasGpuUtilData: (native.Flags & PrecursorEngineNative.FlagGpuUtilValid) != 0,
-            HasGpuVramData: (native.Flags & PrecursorEngineNative.FlagGpuVramValid) != 0);
+            HasGpuVramData: (native.Flags & PrecursorEngineNative.FlagGpuVramValid) != 0,
+            NetworkRxBytesPerSec: native.NetworkRxBytesPerSec,
+            NetworkTxBytesPerSec: native.NetworkTxBytesPerSec,
+            DiskReadBytesPerSec: native.DiskReadBytesPerSec,
+            DiskWriteBytesPerSec: native.DiskWriteBytesPerSec,
+            HasNetworkData: (native.Flags & PrecursorEngineNative.FlagNetValid) != 0,
+            HasDiskData: (native.Flags & PrecursorEngineNative.FlagDiskValid) != 0);
     }
 
     private static unsafe int GetNullTerminatedLength(char* ptr, int maxLen)

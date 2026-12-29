@@ -21,7 +21,8 @@
         TextOptions.TextRenderingMode="ClearType"
         Loaded="Window_Loaded"
         StateChanged="Window_StateChanged"
-        SourceInitialized="Window_SourceInitialized">
+        SourceInitialized="Window_SourceInitialized"
+        PreviewKeyDown="Window_PreviewKeyDown">
 
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0"
@@ -32,93 +33,109 @@
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
-        <views:InverseBooleanToVisibilityConverter x:Key="InvBoolToVis" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Fish.Precursor.EngineRender;component/Views/WidgetSharedResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
 
-        <DataTemplate DataType="{x:Type vm:SystemPerfWidgetViewModel}">
-            <views:SystemPerfWidgetView />
-        </DataTemplate>
-        <DataTemplate DataType="{x:Type vm:WeatherWidgetViewModel}">
-            <views:WeatherWidgetView />
-        </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:SystemPerfWidgetViewModel}">
+                <views:SystemPerfWidgetView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:WeatherWidgetViewModel}">
+                <views:WeatherWidgetView />
+            </DataTemplate>
 
-        <Geometry x:Key="IconRefresh">M19,12 A7,7 0 1,1 16.9,7.1 M19,4 V8 H15</Geometry>
-        <Geometry x:Key="IconLock">M7,11 V8 A5,5 0 0,1 17,8 V11 M6,11 H18 A2,2 0 0,1 20,13 V19 A2,2 0 0,1 18,21 H6 A2,2 0 0,1 4,19 V13 A2,2 0 0,1 6,11 Z</Geometry>
-        <Geometry x:Key="IconUnlock">M7,11 V8 A5,5 0 0,1 16.5,6 M6,11 H18 A2,2 0 0,1 20,13 V19 A2,2 0 0,1 18,21 H6 A2,2 0 0,1 4,19 V13 A2,2 0 0,1 6,11 Z</Geometry>
-        <Geometry x:Key="IconClose">M6.5,6.5 L17.5,17.5 M17.5,6.5 L6.5,17.5</Geometry>
+            <Geometry x:Key="IconSliders">M4,7 H9 M13,7 H20 M11,7 A2,2 0 1,0 11,6.99 M4,12 H15 M19,12 H20 M17,12 A2,2 0 1,0 17,11.99 M4,17 H7 M11,17 H20 M9,17 A2,2 0 1,0 9,16.99</Geometry>
+            <Geometry x:Key="IconRefresh">M19,12 A7,7 0 1,1 16.9,7.1 M19,4 V8 H15</Geometry>
+            <Geometry x:Key="IconLock">M7,11 V8 A5,5 0 0,1 17,8 V11 M6,11 H18 A2,2 0 0,1 20,13 V19 A2,2 0 0,1 18,21 H6 A2,2 0 0,1 4,19 V13 A2,2 0 0,1 6,11 Z</Geometry>
+            <Geometry x:Key="IconUnlock">M7,11 V8 A5,5 0 0,1 16.5,6 M6,11 H18 A2,2 0 0,1 20,13 V19 A2,2 0 0,1 18,21 H6 A2,2 0 0,1 4,19 V13 A2,2 0 0,1 6,11 Z</Geometry>
+            <Geometry x:Key="IconClose">M6.5,6.5 L17.5,17.5 M17.5,6.5 L6.5,17.5</Geometry>
 
-        <Style x:Key="FloatingActionBtnStyle" TargetType="Button">
-            <Setter Property="Width" Value="22" />
-            <Setter Property="Height" Value="22" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{Binding ChromeButtonHoverBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{Binding ChromeButtonPressedBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+            <Style x:Key="FloatingActionBtnStyle" TargetType="Button">
+                <Setter Property="Width" Value="20" />
+                <Setter Property="Height" Value="20" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{Binding ChromeButtonHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{Binding ChromeButtonPressedBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
 
-        <Style x:Key="FloatingCloseBtnStyle" TargetType="Button" BasedOn="{StaticResource FloatingActionBtnStyle}">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#38E85A6A" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#54E85A6A" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+            <Style x:Key="FloatingCloseBtnStyle" TargetType="Button" BasedOn="{StaticResource FloatingActionBtnStyle}">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#38E85A6A" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#54E85A6A" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
 
-        <Style x:Key="WidgetResizeThumbStyle" TargetType="Thumb">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Thumb">
-                        <Border Background="{TemplateBinding Background}">
-                            <Path x:Name="GripArc"
-                                  Data="M13,6 A7,7 0 0,1 6,13"
-                                  Stroke="{Binding ChromeIconBrush}"
-                                  StrokeThickness="1.5"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  Opacity="0.45" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="GripArc" Property="Opacity" Value="0.88" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+            <Style x:Key="EdgeResizeThumbStyle" TargetType="Thumb">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Thumb">
+                            <Border Background="{TemplateBinding Background}" />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="CornerGripThumbStyle" TargetType="Thumb">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Thumb">
+                            <Border Background="{TemplateBinding Background}">
+                                <Path x:Name="GripArc"
+                                      Data="M12.5,5.5 A7,7 0 0,1 5.5,12.5"
+                                      Stroke="{Binding ChromeIconBrush}"
+                                      StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Opacity="0.46" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="GripArc" Property="Opacity" Value="0.92" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
     <Grid x:Name="RootGrid">
-        <!-- Clipped full-bleed surface matching DWM DWMWCP_ROUND (8px) 1:1 with zero edge seam -->
+        <!-- Clipped full-bleed surface matching DWM corner preference 1:1 with zero edge seam -->
         <Grid x:Name="ContentHostGrid"
               Background="{Binding SurfaceBrush}"
               MouseLeftButtonDown="Surface_MouseLeftButtonDown"
@@ -126,15 +143,27 @@
               MouseLeftButtonUp="Surface_MouseLeftButtonUp"
               LostMouseCapture="Surface_LostMouseCapture">
 
-            <!-- Full-bleed Widget Content -->
-            <ContentControl Content="{Binding}" Focusable="False" />
+            <!-- Full-bleed Widget Content (hidden while Quick Settings is open so no text ghosts through frosted overlay) -->
+            <ContentControl Content="{Binding}"
+                            Visibility="{Binding IsSettingsOpen, Converter={StaticResource WidgetInvBoolToVis}}"
+                            Focusable="False" />
 
-            <!-- Hover-Revealed Theme-Adaptive Action Capsule (Lock / Refresh / Remove) -->
+            <!-- Smooth Inline Quick Settings Overlay -->
+            <views:WidgetSettingsOverlay x:Name="SettingsOverlay"
+                                         Visibility="{Binding IsSettingsOpen, Converter={StaticResource WidgetBoolToVis}}"
+                                         Opacity="0">
+                <views:WidgetSettingsOverlay.RenderTransform>
+                    <TranslateTransform Y="8" />
+                </views:WidgetSettingsOverlay.RenderTransform>
+            </views:WidgetSettingsOverlay>
+
+            <!-- Hover-Revealed Theme-Adaptive Action Capsule (Settings / Lock / Refresh / Remove) -->
             <Border x:Name="HeaderActions"
+                    Visibility="{Binding IsSettingsOpen, Converter={StaticResource WidgetInvBoolToVis}}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Top"
-                    Margin="0,8,8,0"
-                    Padding="2.5,2"
+                    Margin="0,6,6,0"
+                    Padding="2,2"
                     CornerRadius="6"
                     Background="{Binding ChromePillBackgroundBrush}"
                     BorderBrush="{Binding ChromePillBorderBrush}"
@@ -142,6 +171,15 @@
                     Opacity="0"
                     IsHitTestVisible="False">
                 <StackPanel Orientation="Horizontal">
+                    <Button Style="{StaticResource FloatingActionBtnStyle}"
+                            ToolTip="{Binding SettingsActionTooltip}"
+                            Click="SettingsButton_Click">
+                        <Path Data="{StaticResource IconSliders}"
+                              Width="10.5" Height="10.5" Stretch="Uniform"
+                              Stroke="{Binding ChromeIconBrush}"
+                              StrokeThickness="1.65"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Button>
                     <Button Style="{StaticResource FloatingActionBtnStyle}"
                             ToolTip="{Binding LockTooltip}"
                             Click="LockButton_Click">
@@ -166,11 +204,17 @@
                     <Button Style="{StaticResource FloatingActionBtnStyle}"
                             ToolTip="{Binding RefreshActionTooltip}"
                             Click="RefreshButton_Click">
-                        <Path Data="{StaticResource IconRefresh}"
+                        <Path x:Name="RefreshIconPath"
+                              Data="{StaticResource IconRefresh}"
                               Width="10.5" Height="10.5" Stretch="Uniform"
                               Stroke="{Binding ChromeIconBrush}"
                               StrokeThickness="1.65"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform>
+                                <RotateTransform x:Name="RefreshIconRotate" Angle="0" />
+                            </Path.RenderTransform>
+                        </Path>
                     </Button>
                     <Button Style="{StaticResource FloatingCloseBtnStyle}"
                             ToolTip="{Binding RemoveActionTooltip}"
@@ -184,25 +228,92 @@
                 </StackPanel>
             </Border>
 
-            <!-- Bottom-Right Curved Resize Handle (hidden when locked, fades in on hover) -->
-            <Thumb x:Name="ResizeThumb"
-                   Style="{StaticResource WidgetResizeThumbStyle}"
-                   Visibility="{Binding IsLocked, Converter={StaticResource InvBoolToVis}}"
-                   Opacity="0"
-                   Width="16"
-                   Height="16"
-                   Margin="0,0,2,2"
-                   HorizontalAlignment="Right"
-                   VerticalAlignment="Bottom"
-                   Cursor="SizeNWSE"
-                   DragStarted="ResizeThumb_DragStarted"
-                   DragDelta="ResizeThumb_DragDelta"
-                   DragCompleted="ResizeThumb_DragCompleted" />
+            <!-- 8-Directional Edge & Corner Resize Handles (hidden when locked) -->
+            <Grid Visibility="{Binding IsLocked, Converter={StaticResource WidgetInvBoolToVis}}">
+                <Thumb Style="{StaticResource EdgeResizeThumbStyle}"
+                       HorizontalAlignment="Left"
+                       Width="5"
+                       Margin="0,10,0,10"
+                       Cursor="SizeWE"
+                       DragStarted="ResizeThumb_DragStarted"
+                       DragDelta="ResizeLeft_DragDelta"
+                       DragCompleted="ResizeThumb_DragCompleted" />
+
+                <Thumb Style="{StaticResource EdgeResizeThumbStyle}"
+                       HorizontalAlignment="Right"
+                       Width="5"
+                       Margin="0,10,0,10"
+                       Cursor="SizeWE"
+                       DragStarted="ResizeThumb_DragStarted"
+                       DragDelta="ResizeRight_DragDelta"
+                       DragCompleted="ResizeThumb_DragCompleted" />
+
+                <Thumb Style="{StaticResource EdgeResizeThumbStyle}"
+                       VerticalAlignment="Top"
+                       Height="5"
+                       Margin="10,0,10,0"
+                       Cursor="SizeNS"
+                       DragStarted="ResizeThumb_DragStarted"
+                       DragDelta="ResizeTop_DragDelta"
+                       DragCompleted="ResizeThumb_DragCompleted" />
+
+                <Thumb Style="{StaticResource EdgeResizeThumbStyle}"
+                       VerticalAlignment="Bottom"
+                       Height="5"
+                       Margin="10,0,10,0"
+                       Cursor="SizeNS"
+                       DragStarted="ResizeThumb_DragStarted"
+                       DragDelta="ResizeBottom_DragDelta"
+                       DragCompleted="ResizeThumb_DragCompleted" />
+
+                <Thumb Style="{StaticResource EdgeResizeThumbStyle}"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Top"
+                       Width="10"
+                       Height="10"
+                       Cursor="SizeNWSE"
+                       DragStarted="ResizeThumb_DragStarted"
+                       DragDelta="ResizeTopLeft_DragDelta"
+                       DragCompleted="ResizeThumb_DragCompleted" />
+
+                <Thumb Style="{StaticResource EdgeResizeThumbStyle}"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Top"
+                       Width="10"
+                       Height="10"
+                       Cursor="SizeNESW"
+                       DragStarted="ResizeThumb_DragStarted"
+                       DragDelta="ResizeTopRight_DragDelta"
+                       DragCompleted="ResizeThumb_DragCompleted" />
+
+                <Thumb Style="{StaticResource EdgeResizeThumbStyle}"
+                       HorizontalAlignment="Left"
+                       VerticalAlignment="Bottom"
+                       Width="10"
+                       Height="10"
+                       Cursor="SizeNESW"
+                       DragStarted="ResizeThumb_DragStarted"
+                       DragDelta="ResizeBottomLeft_DragDelta"
+                       DragCompleted="ResizeThumb_DragCompleted" />
+
+                <Thumb x:Name="ResizeThumb"
+                       Style="{StaticResource CornerGripThumbStyle}"
+                       Opacity="0"
+                       Width="15"
+                       Height="15"
+                       Margin="0,0,2,2"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Bottom"
+                       Cursor="SizeNWSE"
+                       DragStarted="ResizeThumb_DragStarted"
+                       DragDelta="ResizeBottomRight_DragDelta"
+                       DragCompleted="ResizeThumb_DragCompleted" />
+            </Grid>
         </Grid>
 
-        <!-- Clean 1px Outer Border Overlay (no top white line, no child inset seam) -->
+        <!-- Clean 1px Outer Border Overlay (tracks CornerStyle live, zero nested seam) -->
         <Border x:Name="OuterBorder"
-                CornerRadius="8"
+                CornerRadius="{Binding OuterCornerRadius}"
                 Background="Transparent"
                 BorderBrush="{Binding BorderBrush}"
                 BorderThickness="1"

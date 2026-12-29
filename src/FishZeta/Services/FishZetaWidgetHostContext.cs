@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using Fish.Precursor.EngineRender.Contracts;
 using FishZeta.Interop;
 using FishZeta.Models;
@@ -25,6 +26,7 @@ internal sealed class FishZetaWidgetHostContext : IWidgetHostContext
     public bool IsChineseUi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("zh", StringComparison.OrdinalIgnoreCase);
     public int ActivePageIndex => _fenceManager.ActivePageIndex;
     public bool AreWidgetsVisible => _fenceManager.AreFencesVisible;
+    public System.Windows.Media.Color? SystemAccentColor => ThemeService.CurrentAccentColor;
 
     public void AttachToDesktopLayer(Window window) => DesktopHostHelper.AttachToDesktopLayer(window);
 
@@ -36,9 +38,18 @@ internal sealed class FishZetaWidgetHostContext : IWidgetHostContext
     }
 
     public void ApplyBackdrop(Window window, bool enableBlur)
+        => ApplyBackdrop(window, enableBlur, WidgetCornerStyle.Round);
+
+    public void ApplyBackdrop(Window window, bool enableBlur, WidgetCornerStyle cornerStyle)
     {
         DesktopHostHelper.RefreshWindowTheme(window, IsLightTheme);
-        DesktopHostHelper.ApplyBackdrop(window, enableBlur, FenceCornerStyle.Round);
+        var fenceCorner = cornerStyle switch
+        {
+            WidgetCornerStyle.RoundSmall => FenceCornerStyle.RoundSmall,
+            WidgetCornerStyle.Sharp => FenceCornerStyle.DoNotRound,
+            _ => FenceCornerStyle.Round
+        };
+        DesktopHostHelper.ApplyBackdrop(window, enableBlur, fenceCorner);
     }
 
     public void ApplyDragBackdrop(Window window, bool enableBlur, bool isDragging)

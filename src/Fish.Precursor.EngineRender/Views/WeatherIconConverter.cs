@@ -8,49 +8,50 @@ namespace Fish.Precursor.EngineRender.Views;
 
 /// <summary>
 /// Translucent, desaturated atmospheric glass gradients matching WMO weather states.
-/// Designed to blend softly over Windows 11 Acrylic blur with effortless white-ink legibility.
+/// Designed to blend softly over Windows 11 Acrylic blur with crisp white-ink legibility.
+/// Overall translucency is modulated by the widget's Opacity setting via the backdrop layer.
 /// </summary>
 internal sealed class WeatherSkyBackgroundConverter : IValueConverter
 {
     private static readonly LinearGradientBrush ClearDaySky = CreateSky(
-        Color.FromArgb(196, 26, 72, 128),
-        Color.FromArgb(188, 42, 100, 162),
-        Color.FromArgb(180, 68, 130, 186));
+        Color.FromRgb(26, 72, 128),
+        Color.FromRgb(42, 100, 162),
+        Color.FromRgb(68, 130, 186));
 
     private static readonly LinearGradientBrush ClearNightSky = CreateSky(
-        Color.FromArgb(214, 13, 21, 38),
-        Color.FromArgb(208, 22, 35, 62),
-        Color.FromArgb(200, 34, 49, 82));
+        Color.FromRgb(13, 21, 38),
+        Color.FromRgb(22, 35, 62),
+        Color.FromRgb(34, 49, 82));
 
     private static readonly LinearGradientBrush PartlyCloudySky = CreateSky(
-        Color.FromArgb(200, 32, 68, 106),
-        Color.FromArgb(192, 50, 90, 130),
-        Color.FromArgb(184, 76, 114, 152));
+        Color.FromRgb(32, 68, 106),
+        Color.FromRgb(50, 90, 130),
+        Color.FromRgb(76, 114, 152));
 
     private static readonly LinearGradientBrush CloudySky = CreateSky(
-        Color.FromArgb(204, 42, 55, 72),
-        Color.FromArgb(196, 58, 72, 90),
-        Color.FromArgb(188, 76, 92, 110));
+        Color.FromRgb(42, 55, 72),
+        Color.FromRgb(58, 72, 90),
+        Color.FromRgb(76, 92, 110));
 
     private static readonly LinearGradientBrush FogSky = CreateSky(
-        Color.FromArgb(204, 56, 68, 82),
-        Color.FromArgb(196, 74, 88, 102),
-        Color.FromArgb(188, 94, 108, 122));
+        Color.FromRgb(56, 68, 82),
+        Color.FromRgb(74, 88, 102),
+        Color.FromRgb(94, 108, 122));
 
     private static readonly LinearGradientBrush RainSky = CreateSky(
-        Color.FromArgb(210, 22, 42, 62),
-        Color.FromArgb(204, 33, 58, 84),
-        Color.FromArgb(196, 46, 76, 106));
+        Color.FromRgb(22, 42, 62),
+        Color.FromRgb(33, 58, 84),
+        Color.FromRgb(46, 76, 106));
 
     private static readonly LinearGradientBrush SnowSky = CreateSky(
-        Color.FromArgb(200, 46, 78, 112),
-        Color.FromArgb(192, 68, 104, 140),
-        Color.FromArgb(184, 96, 132, 166));
+        Color.FromRgb(46, 78, 112),
+        Color.FromRgb(68, 104, 140),
+        Color.FromRgb(96, 132, 166));
 
     private static readonly LinearGradientBrush StormSky = CreateSky(
-        Color.FromArgb(216, 23, 24, 46),
-        Color.FromArgb(210, 35, 36, 68),
-        Color.FromArgb(202, 52, 50, 90));
+        Color.FromRgb(23, 24, 46),
+        Color.FromRgb(35, 36, 68),
+        Color.FromRgb(52, 50, 90));
 
     private static LinearGradientBrush CreateSky(Color top, Color mid, Color bottom)
     {
@@ -91,19 +92,19 @@ internal sealed class WeatherSkyBackgroundConverter : IValueConverter
 
 internal sealed class WeatherAmbientBrushConverter : IValueConverter
 {
-    private static readonly RadialGradientBrush SunGlow = CreateGlow(Color.FromArgb(42, 255, 230, 158));
-    private static readonly RadialGradientBrush MoonGlow = CreateGlow(Color.FromArgb(34, 148, 163, 255));
-    private static readonly RadialGradientBrush SoftGlow = CreateGlow(Color.FromArgb(24, 255, 255, 255));
-    private static readonly RadialGradientBrush StormGlow = CreateGlow(Color.FromArgb(34, 167, 139, 250));
+    private static readonly RadialGradientBrush SunGlow = CreateGlow(Color.FromArgb(46, 255, 224, 138));
+    private static readonly RadialGradientBrush MoonGlow = CreateGlow(Color.FromArgb(36, 148, 163, 255));
+    private static readonly RadialGradientBrush SoftGlow = CreateGlow(Color.FromArgb(24, 180, 210, 245));
+    private static readonly RadialGradientBrush StormGlow = CreateGlow(Color.FromArgb(36, 167, 139, 250));
 
     private static RadialGradientBrush CreateGlow(Color c)
     {
         var g = new RadialGradientBrush
         {
-            Center = new Point(0.82, 0.20),
-            GradientOrigin = new Point(0.82, 0.20),
-            RadiusX = 0.62,
-            RadiusY = 0.62
+            Center = new Point(0.50, 0.22),
+            GradientOrigin = new Point(0.50, 0.22),
+            RadiusX = 0.58,
+            RadiusY = 0.52
         };
         g.GradientStops.Add(new GradientStop(c, 0.0));
         g.GradientStops.Add(new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 1.0));
@@ -124,33 +125,6 @@ internal sealed class WeatherAmbientBrushConverter : IValueConverter
             _ => SoftGlow
         };
     }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        => Binding.DoNothing;
-}
-
-internal sealed class InverseBooleanToVisibilityConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => value is true ? Visibility.Collapsed : Visibility.Visible;
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        => Binding.DoNothing;
-}
-
-internal sealed class NonEmptyStringToVisibilityConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => value is string s && !string.IsNullOrWhiteSpace(s) ? Visibility.Visible : Visibility.Collapsed;
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        => Binding.DoNothing;
-}
-
-internal sealed class EmptyStringToVisibilityConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => value is string s && !string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible;
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         => Binding.DoNothing;

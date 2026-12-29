@@ -28,4 +28,5 @@ target_link_libraries(Fish.Precursor.Engine PRIVATE
     dxgi
     pdh
     powrprof
+    iphlpapi
 )

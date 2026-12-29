@@ -38,12 +38,18 @@ internal sealed class OpenMeteoForecastResponse
     [JsonPropertyName("current")]
     public OpenMeteoCurrentBlock? Current { get; set; }
 
+    [JsonPropertyName("hourly")]
+    public OpenMeteoHourlyBlock? Hourly { get; set; }
+
     [JsonPropertyName("daily")]
     public OpenMeteoDailyBlock? Daily { get; set; }
 }
 
 internal sealed class OpenMeteoCurrentBlock
 {
+    [JsonPropertyName("time")]
+    public string? Time { get; set; }
+
     [JsonPropertyName("temperature_2m")]
     public double Temperature2m { get; set; }
 
@@ -56,11 +62,35 @@ internal sealed class OpenMeteoCurrentBlock
     [JsonPropertyName("wind_speed_10m")]
     public double WindSpeed10m { get; set; }
 
+    [JsonPropertyName("wind_direction_10m")]
+    public int? WindDirection10m { get; set; }
+
+    [JsonPropertyName("uv_index")]
+    public double? UvIndex { get; set; }
+
     [JsonPropertyName("weather_code")]
     public int WeatherCode { get; set; }
 
     [JsonPropertyName("is_day")]
     public int IsDay { get; set; }
+}
+
+internal sealed class OpenMeteoHourlyBlock
+{
+    [JsonPropertyName("time")]
+    public List<string>? Time { get; set; }
+
+    [JsonPropertyName("temperature_2m")]
+    public List<double>? Temperature2m { get; set; }
+
+    [JsonPropertyName("weather_code")]
+    public List<int>? WeatherCode { get; set; }
+
+    [JsonPropertyName("precipitation_probability")]
+    public List<int?>? PrecipitationProbability { get; set; }
+
+    [JsonPropertyName("is_day")]
+    public List<int>? IsDay { get; set; }
 }
 
 internal sealed class OpenMeteoDailyBlock
@@ -76,6 +106,9 @@ internal sealed class OpenMeteoDailyBlock
 
     [JsonPropertyName("temperature_2m_max")]
     public List<double>? Temperature2mMax { get; set; }
+
+    [JsonPropertyName("precipitation_probability_max")]
+    public List<int?>? PrecipitationProbabilityMax { get; set; }
 }
 
 internal sealed class IpWhoIsResponse
@@ -122,6 +155,8 @@ internal sealed class WeatherDiskCacheDocument
 [JsonSerializable(typeof(IpWhoIsResponse))]
 [JsonSerializable(typeof(WeatherDiskCacheDocument))]
 [JsonSerializable(typeof(WeatherSnapshot))]
+[JsonSerializable(typeof(DailyForecastItem))]
+[JsonSerializable(typeof(HourlyForecastItem))]
 [JsonSerializable(typeof(GeoLocation))]
 internal sealed partial class KernelJsonContext : JsonSerializerContext
 {

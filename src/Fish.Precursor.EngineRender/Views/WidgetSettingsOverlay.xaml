@@ -1,0 +1,479 @@
+<UserControl x:Class="Fish.Precursor.EngineRender.Views.WidgetSettingsOverlay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             xmlns:contracts="clr-namespace:Fish.Precursor.EngineRender.Contracts"
+             xmlns:vm="clr-namespace:Fish.Precursor.EngineRender.ViewModels"
+             xmlns:views="clr-namespace:Fish.Precursor.EngineRender.Views"
+             FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/Fish.Precursor.EngineRender;component/Views/WidgetSharedResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <Geometry x:Key="IconBackArrow">M15,6 L9,12 L15,18</Geometry>
+            <Geometry x:Key="CornerArcRound">M2,11 V6.5 A4.5,4.5 0 0,1 6.5,2 H11</Geometry>
+            <Geometry x:Key="CornerArcSmall">M2,11 V4.2 A2.2,2.2 0 0,1 4.2,2 H11</Geometry>
+            <Geometry x:Key="CornerArcSharp">M2,11 V2 H11</Geometry>
+
+            <Style x:Key="OverlayGhostBackButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="6,3,8,3" />
+                <Setter Property="Margin" Value="-6,0,0,0" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="4"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{Binding ControlHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{Binding ControlPressedBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="SettingsLabelStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="FontWeight" Value="Medium" />
+                <Setter Property="Foreground" Value="{Binding OverlaySecondaryTextBrush}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <!-- SystemPerf-specific quick settings -->
+            <DataTemplate DataType="{x:Type vm:SystemPerfWidgetViewModel}">
+                <StackPanel>
+                    <!-- Sampling Interval -->
+                    <Grid Margin="0,0,0,7">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding SamplingIntervalLabel}"
+                                   Style="{StaticResource SettingsLabelStyle}"
+                                   Margin="0,0,10,0" />
+                        <UniformGrid Grid.Column="1" Columns="3" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="8,3"
+                                    Margin="0,0,4,0"
+                                    Content="0.5s"
+                                    views:WidgetChoice.IsSelected="{Binding SamplingIntervalMs, Converter={StaticResource WidgetValueEquals}, ConverterParameter=500}"
+                                    Command="{Binding SetSamplingIntervalCommand}">
+                                <Button.CommandParameter>
+                                    <sys:Int32>500</sys:Int32>
+                                </Button.CommandParameter>
+                            </Button>
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="8,3"
+                                    Margin="0,0,4,0"
+                                    Content="1s"
+                                    views:WidgetChoice.IsSelected="{Binding SamplingIntervalMs, Converter={StaticResource WidgetValueEquals}, ConverterParameter=1000}"
+                                    Command="{Binding SetSamplingIntervalCommand}">
+                                <Button.CommandParameter>
+                                    <sys:Int32>1000</sys:Int32>
+                                </Button.CommandParameter>
+                            </Button>
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="8,3"
+                                    Content="2s"
+                                    views:WidgetChoice.IsSelected="{Binding SamplingIntervalMs, Converter={StaticResource WidgetValueEquals}, ConverterParameter=2000}"
+                                    Command="{Binding SetSamplingIntervalCommand}">
+                                <Button.CommandParameter>
+                                    <sys:Int32>2000</sys:Int32>
+                                </Button.CommandParameter>
+                            </Button>
+                        </UniformGrid>
+                    </Grid>
+
+                    <!-- Compact Side-by-Side Visibility Toggles -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{Binding ShowMemoryTrendLabel}" Style="{StaticResource SettingsLabelStyle}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+                            <ToggleButton Grid.Column="1" Style="{StaticResource WidgetPillSwitchStyle}" IsChecked="{Binding ShowMemoryTrend, Mode=TwoWay}" />
+                        </Grid>
+                        <Grid Grid.Column="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{Binding ShowIoMetricsLabel}" Style="{StaticResource SettingsLabelStyle}" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+                            <ToggleButton Grid.Column="1" Style="{StaticResource WidgetPillSwitchStyle}" IsChecked="{Binding ShowIoMetrics, Mode=TwoWay}" />
+                        </Grid>
+                    </Grid>
+                </StackPanel>
+            </DataTemplate>
+
+            <!-- Weather-specific quick settings -->
+            <DataTemplate DataType="{x:Type vm:WeatherWidgetViewModel}">
+                <StackPanel>
+                    <!-- Surface Style Visual Swatches (Sky Glass vs Fluent Neutral) -->
+                    <Grid Margin="0,0,0,7">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding SurfaceStyleLabel}"
+                                   Style="{StaticResource SettingsLabelStyle}"
+                                   Margin="0,0,10,0" />
+                        <UniformGrid Grid.Column="1" Columns="2" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="7,3.5"
+                                    Margin="0,0,4,0"
+                                    HorizontalContentAlignment="Left"
+                                    views:WidgetChoice.IsSelected="{Binding BackdropMode, Converter={StaticResource WidgetValueEquals}, ConverterParameter={x:Static contracts:WeatherBackdropMode.Atmospheric}}"
+                                    Command="{Binding SetBackdropModeCommand}"
+                                    CommandParameter="{x:Static contracts:WeatherBackdropMode.Atmospheric}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Width="14" Height="10" CornerRadius="2.5" Margin="0,0,5,0">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#FF215A99" Offset="0" />
+                                                <GradientStop Color="#FF5392C7" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <TextBlock Text="{Binding SurfaceAtmosphericLabel}" FontSize="10.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="7,3.5"
+                                    HorizontalContentAlignment="Left"
+                                    views:WidgetChoice.IsSelected="{Binding BackdropMode, Converter={StaticResource WidgetValueEquals}, ConverterParameter={x:Static contracts:WeatherBackdropMode.FluentNeutral}}"
+                                    Command="{Binding SetBackdropModeCommand}"
+                                    CommandParameter="{x:Static contracts:WeatherBackdropMode.FluentNeutral}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Width="14"
+                                            Height="10"
+                                            CornerRadius="2.5"
+                                            Margin="0,0,5,0"
+                                            BorderThickness="1"
+                                            BorderBrush="#448892A0">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#FF2F343D" Offset="0" />
+                                                <GradientStop Color="#FF6D7480" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <TextBlock Text="{Binding SurfaceFluentLabel}" FontSize="10.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                    </Grid>
+
+                    <!-- Temperature Unit + Refresh Interval -->
+                    <Grid Margin="0,0,0,7">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding TemperatureUnitLabel}"
+                                   Style="{StaticResource SettingsLabelStyle}"
+                                   Margin="0,0,10,0" />
+                        <UniformGrid Grid.Column="1" Columns="2" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="12,3"
+                                    Margin="0,0,4,0"
+                                    Content="°C"
+                                    views:WidgetChoice.IsSelected="{Binding TemperatureUnit, Converter={StaticResource WidgetValueEquals}, ConverterParameter={x:Static contracts:WeatherTemperatureUnit.Celsius}}"
+                                    Command="{Binding SetTemperatureUnitCommand}"
+                                    CommandParameter="{x:Static contracts:WeatherTemperatureUnit.Celsius}" />
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="12,3"
+                                    Content="°F"
+                                    views:WidgetChoice.IsSelected="{Binding TemperatureUnit, Converter={StaticResource WidgetValueEquals}, ConverterParameter={x:Static contracts:WeatherTemperatureUnit.Fahrenheit}}"
+                                    Command="{Binding SetTemperatureUnitCommand}"
+                                    CommandParameter="{x:Static contracts:WeatherTemperatureUnit.Fahrenheit}" />
+                        </UniformGrid>
+                    </Grid>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding RefreshIntervalLabel}"
+                                   Style="{StaticResource SettingsLabelStyle}"
+                                   Margin="0,0,10,0" />
+                        <UniformGrid Grid.Column="1" Columns="3" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="7,3"
+                                    Margin="0,0,4,0"
+                                    Content="15m"
+                                    views:WidgetChoice.IsSelected="{Binding RefreshMinutes, Converter={StaticResource WidgetValueEquals}, ConverterParameter=15}"
+                                    Command="{Binding SetRefreshIntervalCommand}">
+                                <Button.CommandParameter>
+                                    <sys:Int32>15</sys:Int32>
+                                </Button.CommandParameter>
+                            </Button>
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="7,3"
+                                    Margin="0,0,4,0"
+                                    Content="30m"
+                                    views:WidgetChoice.IsSelected="{Binding RefreshMinutes, Converter={StaticResource WidgetValueEquals}, ConverterParameter=30}"
+                                    Command="{Binding SetRefreshIntervalCommand}">
+                                <Button.CommandParameter>
+                                    <sys:Int32>30</sys:Int32>
+                                </Button.CommandParameter>
+                            </Button>
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="7,3"
+                                    Content="60m"
+                                    views:WidgetChoice.IsSelected="{Binding RefreshMinutes, Converter={StaticResource WidgetValueEquals}, ConverterParameter=60}"
+                                    Command="{Binding SetRefreshIntervalCommand}">
+                                <Button.CommandParameter>
+                                    <sys:Int32>60</sys:Int32>
+                                </Button.CommandParameter>
+                            </Button>
+                        </UniformGrid>
+                    </Grid>
+                </StackPanel>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Border Background="{Binding SettingsOverlayBrush}"
+            Padding="14,9,14,10">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Compact Header Bar -->
+            <Grid Grid.Row="0" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0"
+                        Style="{StaticResource OverlayGhostBackButtonStyle}"
+                        Command="{Binding CloseSettingsCommand}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconBackArrow}"
+                              Width="9.5" Height="9.5" Stretch="Uniform"
+                              Stroke="{Binding OverlaySecondaryTextBrush}"
+                              StrokeThickness="1.75"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              VerticalAlignment="Center"
+                              Margin="0,0,4,0" />
+                        <TextBlock Text="{Binding SettingsDoneLabel}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{Binding OverlayPrimaryTextBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+
+                <TextBlock Grid.Column="1"
+                           Text="{Binding Title}"
+                           FontSize="11"
+                           Foreground="{Binding OverlayMutedTextBrush}"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+            </Grid>
+
+            <!-- Scrollable Controls Area (zero scrollbars at Standard/Expanded, graceful scroll at Compact) -->
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          CanContentScroll="False"
+                          Focusable="False">
+                <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource WidgetSlimScrollBarStyle}" />
+                </ScrollViewer.Resources>
+
+                <StackPanel>
+                    <!-- 1. Visual Size Layout Preset Picker (inline proportion glyphs) -->
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding SettingsSizeLabel}"
+                                   Style="{StaticResource SettingsLabelStyle}"
+                                   Margin="0,0,10,0" />
+                        <UniformGrid Grid.Column="1" Columns="3" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="7,3.5"
+                                    Margin="0,0,4,0"
+                                    views:WidgetChoice.IsSelected="{Binding ActiveSizePreset, Converter={StaticResource WidgetValueEquals}, ConverterParameter={x:Static contracts:WidgetSizePreset.Compact}}"
+                                    Command="{Binding ApplySizePresetCommand}"
+                                    CommandParameter="{x:Static contracts:WidgetSizePreset.Compact}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Width="11" Height="6" CornerRadius="1.5" BorderThickness="1.2"
+                                            BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                            VerticalAlignment="Center" Margin="0,0,4,0" />
+                                    <TextBlock Text="{Binding SettingsSizeCompactLabel}" FontSize="10.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="7,3.5"
+                                    Margin="0,0,4,0"
+                                    views:WidgetChoice.IsSelected="{Binding ActiveSizePreset, Converter={StaticResource WidgetValueEquals}, ConverterParameter={x:Static contracts:WidgetSizePreset.Standard}}"
+                                    Command="{Binding ApplySizePresetCommand}"
+                                    CommandParameter="{x:Static contracts:WidgetSizePreset.Standard}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Width="11" Height="8.5" CornerRadius="1.5" BorderThickness="1.2"
+                                            BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                            VerticalAlignment="Center" Margin="0,0,4,0" />
+                                    <TextBlock Text="{Binding SettingsSizeStandardLabel}" FontSize="10.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="7,3.5"
+                                    views:WidgetChoice.IsSelected="{Binding ActiveSizePreset, Converter={StaticResource WidgetValueEquals}, ConverterParameter={x:Static contracts:WidgetSizePreset.Expanded}}"
+                                    Command="{Binding ApplySizePresetCommand}"
+                                    CommandParameter="{x:Static contracts:WidgetSizePreset.Expanded}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Width="11" Height="11" CornerRadius="1.5" BorderThickness="1.2"
+                                            BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                            VerticalAlignment="Center" Margin="0,0,4,0" />
+                                    <TextBlock Text="{Binding SettingsSizeExpandedLabel}" FontSize="10.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                    </Grid>
+
+                    <!-- 2. Visual Corner Radius Picker -->
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding SettingsCornersLabel}"
+                                   Style="{StaticResource SettingsLabelStyle}"
+                                   Margin="0,0,10,0" />
+                        <UniformGrid Grid.Column="1" Columns="3" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="7,3.5"
+                                    Margin="0,0,4,0"
+                                    views:WidgetChoice.IsSelected="{Binding CornerStyle, Converter={StaticResource WidgetValueEquals}, ConverterParameter={x:Static contracts:WidgetCornerStyle.Round}}"
+                                    Command="{Binding SetCornerStyleCommand}"
+                                    CommandParameter="{x:Static contracts:WidgetCornerStyle.Round}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource CornerArcRound}" Width="9" Height="9" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Margin="0,0,4,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding SettingsCornerRoundLabel}" FontSize="10.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="7,3.5"
+                                    Margin="0,0,4,0"
+                                    views:WidgetChoice.IsSelected="{Binding CornerStyle, Converter={StaticResource WidgetValueEquals}, ConverterParameter={x:Static contracts:WidgetCornerStyle.RoundSmall}}"
+                                    Command="{Binding SetCornerStyleCommand}"
+                                    CommandParameter="{x:Static contracts:WidgetCornerStyle.RoundSmall}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource CornerArcSmall}" Width="9" Height="9" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Margin="0,0,4,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding SettingsCornerSmallLabel}" FontSize="10.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Style="{StaticResource WidgetChoiceButtonStyle}"
+                                    Padding="7,3.5"
+                                    views:WidgetChoice.IsSelected="{Binding CornerStyle, Converter={StaticResource WidgetValueEquals}, ConverterParameter={x:Static contracts:WidgetCornerStyle.Sharp}}"
+                                    Command="{Binding SetCornerStyleCommand}"
+                                    CommandParameter="{x:Static contracts:WidgetCornerStyle.Sharp}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource CornerArcSharp}" Width="9" Height="9" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Margin="0,0,4,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding SettingsCornerSharpLabel}" FontSize="10.5" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                    </Grid>
+
+                    <!-- 3. Opacity Slider -->
+                    <Grid Margin="0,0,0,7">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="34" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding SettingsOpacityLabel}"
+                                   Style="{StaticResource SettingsLabelStyle}"
+                                   Margin="0,0,10,0" />
+                        <Slider Grid.Column="1"
+                                Style="{StaticResource WidgetSlimSliderStyle}"
+                                Minimum="35"
+                                Maximum="100"
+                                SmallChange="5"
+                                LargeChange="10"
+                                Value="{Binding OpacityPercent, Mode=TwoWay}"
+                                VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding OpacityPercentText}"
+                                   FontSize="10.5"
+                                   Typography.NumeralAlignment="Tabular"
+                                   Foreground="{Binding OverlayMutedTextBrush}"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- 4. Acrylic Blur Switch -->
+                    <Grid Margin="0,0,0,9">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding SettingsBlurLabel}"
+                                   Style="{StaticResource SettingsLabelStyle}" />
+                        <ToggleButton Grid.Column="1"
+                                      Style="{StaticResource WidgetPillSwitchStyle}"
+                                      IsChecked="{Binding EnableBlur, Mode=TwoWay}" />
+                    </Grid>
+
+                    <!-- Hairline Divider -->
+                    <Border Height="1" Background="{Binding OverlayDividerBrush}" Margin="0,0,0,9" />
+
+                    <!-- 5. Widget-Specific Controls -->
+                    <ContentControl Content="{Binding}" Focusable="False" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</UserControl>

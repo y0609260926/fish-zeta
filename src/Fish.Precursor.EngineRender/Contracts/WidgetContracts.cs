@@ -1,7 +1,39 @@
+using System.Text.Json.Serialization;
 using System.Windows;
+using System.Windows.Media;
 using Fish.Precursor.Kernel.Models;
 
 namespace Fish.Precursor.EngineRender.Contracts;
+
+[JsonConverter(typeof(JsonStringEnumConverter<WidgetCornerStyle>))]
+public enum WidgetCornerStyle
+{
+    Round = 0,
+    RoundSmall = 1,
+    Sharp = 2
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<WidgetSizePreset>))]
+public enum WidgetSizePreset
+{
+    Compact = 0,
+    Standard = 1,
+    Expanded = 2
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<WeatherTemperatureUnit>))]
+public enum WeatherTemperatureUnit
+{
+    Celsius = 0,
+    Fahrenheit = 1
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<WeatherBackdropMode>))]
+public enum WeatherBackdropMode
+{
+    Atmospheric = 0,
+    FluentNeutral = 1
+}
 
 public readonly record struct WidgetRect(double X, double Y, double Width, double Height)
 {
@@ -18,15 +50,19 @@ public sealed class WidgetInstanceConfig
 
     public double X { get; set; } = 120;
     public double Y { get; set; } = 120;
-    public double Width { get; set; } = 320;
-    public double Height { get; set; } = 210;
+    public double Width { get; set; } = 360;
+    public double Height { get; set; } = 238;
 
-    public double Opacity { get; set; } = 0.80;
+    public double Opacity { get; set; } = 0.82;
     public bool EnableBlur { get; set; } = true;
     public bool IsLocked { get; set; }
+    public WidgetCornerStyle CornerStyle { get; set; } = WidgetCornerStyle.Round;
+    public WidgetSizePreset SizePreset { get; set; } = WidgetSizePreset.Standard;
 
     // SystemPerf options
     public int SamplingIntervalMs { get; set; } = 1000;
+    public bool ShowMemoryTrend { get; set; } = true;
+    public bool ShowIoMetrics { get; set; } = true;
 
     // Weather options
     public string? WeatherCityName { get; set; }
@@ -36,7 +72,9 @@ public sealed class WidgetInstanceConfig
     public double? WeatherLatitude { get; set; }
     public double? WeatherLongitude { get; set; }
     public bool WeatherAutoDetect { get; set; } = true;
-    public int WeatherRefreshMinutes { get; set; } = 20;
+    public int WeatherRefreshMinutes { get; set; } = 30;
+    public WeatherTemperatureUnit WeatherTempUnit { get; set; } = WeatherTemperatureUnit.Celsius;
+    public WeatherBackdropMode WeatherBackdropMode { get; set; } = WeatherBackdropMode.Atmospheric;
 
     public GeoLocation? TryGetSavedLocation()
     {
@@ -74,12 +112,16 @@ public sealed class WidgetInstanceConfig
                 PageIndex = pageIndex,
                 X = x,
                 Y = y,
-                Width = 324,
-                Height = 256,
+                Width = 344,
+                Height = 266,
                 Opacity = 0.84,
                 EnableBlur = true,
+                CornerStyle = WidgetCornerStyle.Round,
+                SizePreset = WidgetSizePreset.Standard,
                 WeatherAutoDetect = true,
-                WeatherRefreshMinutes = 20
+                WeatherRefreshMinutes = 30,
+                WeatherTempUnit = WeatherTemperatureUnit.Celsius,
+                WeatherBackdropMode = WeatherBackdropMode.Atmospheric
             },
             _ => new WidgetInstanceConfig
             {
@@ -88,11 +130,15 @@ public sealed class WidgetInstanceConfig
                 PageIndex = pageIndex,
                 X = x,
                 Y = y,
-                Width = 348,
-                Height = 246,
+                Width = 360,
+                Height = 252,
                 Opacity = 0.82,
                 EnableBlur = true,
-                SamplingIntervalMs = 1000
+                CornerStyle = WidgetCornerStyle.Round,
+                SizePreset = WidgetSizePreset.Standard,
+                SamplingIntervalMs = 1000,
+                ShowMemoryTrend = true,
+                ShowIoMetrics = true
             }
         };
     }
@@ -104,10 +150,12 @@ public interface IWidgetHostContext
     bool IsChineseUi { get; }
     int ActivePageIndex { get; }
     bool AreWidgetsVisible { get; }
+    Color? SystemAccentColor => null;
 
     void AttachToDesktopLayer(Window window);
     void SendToDesktopLayer(Window window);
-    void ApplyBackdrop(Window window, bool enableBlur);
+    void ApplyBackdrop(Window window, bool enableBlur) => ApplyBackdrop(window, enableBlur, WidgetCornerStyle.Round);
+    void ApplyBackdrop(Window window, bool enableBlur, WidgetCornerStyle cornerStyle) => ApplyBackdrop(window, enableBlur);
     void ApplyDragBackdrop(Window window, bool enableBlur, bool isDragging);
     bool TryGetPhysicalCursorPos(out double x, out double y);
     WidgetRect SnapMove(string widgetId, WidgetRect moving);

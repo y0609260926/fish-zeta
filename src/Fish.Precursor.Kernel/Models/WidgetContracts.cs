@@ -56,7 +56,13 @@ public readonly record struct SystemPerfSnapshot(
     bool HasCpuData,
     bool HasMemoryData,
     bool HasGpuUtilData,
-    bool HasGpuVramData)
+    bool HasGpuVramData,
+    ulong NetworkRxBytesPerSec = 0,
+    ulong NetworkTxBytesPerSec = 0,
+    ulong DiskReadBytesPerSec = 0,
+    ulong DiskWriteBytesPerSec = 0,
+    bool HasNetworkData = false,
+    bool HasDiskData = false)
 {
     public double MemoryUsedGiB => MemoryUsedBytes / 1073741824.0;
     public double MemoryTotalGiB => MemoryTotalBytes / 1073741824.0;
@@ -101,7 +107,15 @@ public sealed record DailyForecastItem(
     DateOnly Date,
     int WeatherCode,
     double TempMinC,
-    double TempMaxC);
+    double TempMaxC,
+    int? PrecipitationProbabilityMax = null);
+
+public sealed record HourlyForecastItem(
+    DateTime Time,
+    double TemperatureC,
+    int WeatherCode,
+    int PrecipitationProbability,
+    bool IsDay);
 
 public sealed record WeatherSnapshot(
     GeoLocation Location,
@@ -113,7 +127,10 @@ public sealed record WeatherSnapshot(
     bool IsDay,
     DateTimeOffset FetchedUtc,
     bool FromCache,
-    IReadOnlyList<DailyForecastItem> DailyForecast);
+    IReadOnlyList<DailyForecastItem> DailyForecast,
+    IReadOnlyList<HourlyForecastItem>? HourlyForecast = null,
+    double? UvIndex = null,
+    int? WindDirectionDegrees = null);
 
 public static class WeatherCodeCatalog
 {

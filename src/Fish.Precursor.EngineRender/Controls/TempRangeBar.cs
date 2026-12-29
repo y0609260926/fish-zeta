@@ -4,7 +4,9 @@ using System.Windows.Media;
 namespace Fish.Precursor.EngineRender.Controls;
 
 /// <summary>
-/// Renders a refined temperature range bar inside a slim rounded track.
+/// Renders a temperature range pill inside a slim rounded track where the color spectrum
+/// spans the entire track frame from cool blue (left) to warm red (right), so each day's
+/// pill reflects the exact color slice of its temperature interval.
 /// </summary>
 public sealed class TempRangeBar : FrameworkElement
 {
@@ -20,25 +22,58 @@ public sealed class TempRangeBar : FrameworkElement
         typeof(TempRangeBar),
         new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty CurrentPositionRatioProperty = DependencyProperty.Register(
+        nameof(CurrentPositionRatio),
+        typeof(double?),
+        typeof(TempRangeBar),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty TrackBrushProperty = DependencyProperty.Register(
         nameof(TrackBrush),
         typeof(Brush),
         typeof(TempRangeBar),
         new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromArgb(44, 0, 0, 0)), FrameworkPropertyMetadataOptions.AffectsRender));
 
-    private static readonly LinearGradientBrush RangeGradient = CreateRangeGradient();
+    private static readonly SolidColorBrush CurrentDotFill = CreateFrozen(Color.FromRgb(255, 255, 255));
+    private static readonly Pen CurrentDotOutline = CreateOutlinePen();
 
-    private static LinearGradientBrush CreateRangeGradient()
+    private double _cachedTrackWidth = -1.0;
+    private LinearGradientBrush? _cachedSpectrumBrush;
+
+    private static SolidColorBrush CreateFrozen(Color c)
     {
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+
+    private static Pen CreateOutlinePen()
+    {
+        var p = new Pen(CreateFrozen(Color.FromArgb(128, 15, 23, 42)), 1.0);
+        p.Freeze();
+        return p;
+    }
+
+    private LinearGradientBrush GetFullTrackSpectrumBrush(double trackWidth)
+    {
+        if (_cachedSpectrumBrush is not null && Math.Abs(_cachedTrackWidth - trackWidth) < 0.25)
+            return _cachedSpectrumBrush;
+
         var g = new LinearGradientBrush
         {
-            StartPoint = new Point(0, 0.5),
-            EndPoint = new Point(1, 0.5)
+            MappingMode = BrushMappingMode.Absolute,
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(trackWidth, 0)
         };
-        g.GradientStops.Add(new GradientStop(Color.FromRgb(125, 211, 252), 0.0));
-        g.GradientStops.Add(new GradientStop(Color.FromRgb(253, 230, 138), 0.62));
-        g.GradientStops.Add(new GradientStop(Color.FromRgb(253, 164, 175), 1.0));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(74, 163, 248), 0.00));  // Cool blue (coldest end)
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(96, 209, 232), 0.30));  // Crisp cyan
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(247, 206, 94), 0.62));  // Warm amber
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(245, 140, 78), 0.84));  // Warm orange
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(239, 92, 102), 1.00));  // Coral red (warmest end)
         g.Freeze();
+
+        _cachedTrackWidth = trackWidth;
+        _cachedSpectrumBrush = g;
         return g;
     }
 
@@ -52,6 +87,12 @@ public sealed class TempRangeBar : FrameworkElement
     {
         get => (double)GetValue(WidthRatioProperty);
         set => SetValue(WidthRatioProperty, value);
+    }
+
+    public double? CurrentPositionRatio
+    {
+        get => (double?)GetValue(CurrentPositionRatioProperty);
+        set => SetValue(CurrentPositionRatioProperty, value);
     }
 
     public Brush TrackBrush
@@ -69,7 +110,7 @@ public sealed class TempRangeBar : FrameworkElement
         if (w <= 4 || h <= 2)
             return;
 
-        var barH = Math.Min(3.5, h);
+        var barH = Math.Min(4.0, h);
         var y = (h - barH) * 0.5;
         var radius = barH * 0.5;
 
@@ -82,6 +123,14 @@ public sealed class TempRangeBar : FrameworkElement
         if (fillX + fillW > w)
             fillX = Math.Max(0, w - fillW);
 
-        dc.DrawRoundedRectangle(RangeGradient, null, new Rect(fillX, y, fillW, barH), radius, radius);
+        var spectrumBrush = GetFullTrackSpectrumBrush(w);
+        dc.DrawRoundedRectangle(spectrumBrush, null, new Rect(fillX, y, fillW, barH), radius, radius);
+
+        if (CurrentPositionRatio is double cur && double.IsFinite(cur))
+        {
+            var clampedCur = Math.Clamp(cur, offset, Math.Min(1.0, offset + ratio));
+            var dotX = Math.Clamp(w * clampedCur, 3.0, Math.Max(3.0, w - 3.0));
+            dc.DrawEllipse(CurrentDotFill, CurrentDotOutline, new Point(dotX, h * 0.5), 2.8, 2.8);
+        }
     }
 }

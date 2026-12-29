@@ -6,12 +6,14 @@ namespace Fish.Precursor.Kernel.Engine;
 internal static partial class PrecursorEngineNative
 {
     public const string DllName = "Fish.Precursor.Engine.dll";
-    public const uint ExpectedAbiVersion = 1u;
+    public const uint ExpectedAbiVersion = 2u;
 
     public const uint FlagCpuValid = 1u << 0;
     public const uint FlagMemoryValid = 1u << 1;
     public const uint FlagGpuUtilValid = 1u << 2;
     public const uint FlagGpuVramValid = 1u << 3;
+    public const uint FlagNetValid = 1u << 4;
+    public const uint FlagDiskValid = 1u << 5;
 
     [StructLayout(LayoutKind.Sequential, Pack = 8, CharSet = CharSet.Unicode)]
     public unsafe struct FpSystemPerfSnapshotNative
@@ -34,6 +36,11 @@ internal static partial class PrecursorEngineNative
         public ulong GpuVramTotalBytes;
         public uint GpuAvailable;
         public uint Flags;
+
+        public ulong NetworkRxBytesPerSec;
+        public ulong NetworkTxBytesPerSec;
+        public ulong DiskReadBytesPerSec;
+        public ulong DiskWriteBytesPerSec;
 
         public fixed char GpuName[128];
     }

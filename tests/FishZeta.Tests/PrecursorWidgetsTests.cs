@@ -36,6 +36,7 @@ public sealed class PrecursorWidgetsTests
         Assert.True(snap.MemoryTotalBytes > 0);
         Assert.True(snap.MemoryUsedBytes <= snap.MemoryTotalBytes);
         Assert.InRange(snap.MemoryUsedPercent, 0.0, 100.0);
+        Assert.True(snap.HasNetworkData);
 
         engine.SetPaused(true);
         engine.SetSamplingInterval(TimeSpan.FromMilliseconds(1000));
@@ -45,24 +46,41 @@ public sealed class PrecursorWidgetsTests
     }
 
     [Fact]
-    public async Task OpenMeteoWeatherProvider_ParsesCurrentAndDailyForecast()
+    public async Task OpenMeteoWeatherProvider_ParsesCurrentHourlyAndFiveDayForecast()
     {
         const string json = """
             {
               "timezone": "Asia/Shanghai",
               "current": {
+                "time": "2026-12-21T14:15",
                 "temperature_2m": 23.6,
                 "apparent_temperature": 25.1,
                 "relative_humidity_2m": 62,
                 "wind_speed_10m": 11.4,
+                "wind_direction_10m": 45,
+                "uv_index": 4.2,
                 "weather_code": 2,
                 "is_day": 1
               },
+              "hourly": {
+                "time": [
+                  "2026-12-21T13:00",
+                  "2026-12-21T14:00",
+                  "2026-12-21T15:00",
+                  "2026-12-21T16:00",
+                  "2026-12-21T17:00"
+                ],
+                "temperature_2m": [22.0, 23.6, 24.1, 23.0, 21.2],
+                "weather_code": [2, 2, 61, 61, 3],
+                "precipitation_probability": [10, 15, 65, 45, 20],
+                "is_day": [1, 1, 1, 1, 0]
+              },
               "daily": {
-                "time": ["2026-12-21", "2026-12-22", "2026-12-23"],
-                "weather_code": [2, 61, 0],
-                "temperature_2m_min": [14.2, 12.8, 10.5],
-                "temperature_2m_max": [24.5, 20.1, 19.3]
+                "time": ["2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25"],
+                "weather_code": [2, 61, 0, 3, 71],
+                "temperature_2m_min": [14.2, 12.8, 10.5, 9.0, 6.5],
+                "temperature_2m_max": [24.5, 20.1, 19.3, 17.5, 13.0],
+                "precipitation_probability_max": [15, 70, 5, 25, 80]
               }
             }
             """;
@@ -81,12 +99,22 @@ public sealed class PrecursorWidgetsTests
         Assert.Equal(25.1, snapshot.ApparentTemperatureC, 1);
         Assert.Equal(62, snapshot.RelativeHumidityPercent);
         Assert.Equal(11.4, snapshot.WindSpeedKmh, 1);
+        Assert.Equal(45, snapshot.WindDirectionDegrees);
+        Assert.NotNull(snapshot.UvIndex);
+        Assert.Equal(4.2, snapshot.UvIndex!.Value, 1);
         Assert.Equal(2, snapshot.WeatherCode);
         Assert.True(snapshot.IsDay);
         Assert.False(snapshot.FromCache);
         Assert.Equal("Asia/Shanghai", snapshot.Location.Timezone);
-        Assert.Equal(3, snapshot.DailyForecast.Count);
+        Assert.Equal(5, snapshot.DailyForecast.Count);
         Assert.Equal(61, snapshot.DailyForecast[1].WeatherCode);
+        Assert.Equal(70, snapshot.DailyForecast[1].PrecipitationProbabilityMax);
+
+        // Hourly forecast anchors to current hour (14:00), skipping 13:00
+        Assert.NotNull(snapshot.HourlyForecast);
+        Assert.Equal(4, snapshot.HourlyForecast!.Count);
+        Assert.Equal(14, snapshot.HourlyForecast[0].Time.Hour);
+        Assert.Equal(65, snapshot.HourlyForecast[1].PrecipitationProbability);
     }
 
     [Fact]
@@ -265,7 +293,13 @@ public sealed class PrecursorWidgetsTests
             HasCpuData: true,
             HasMemoryData: true,
             HasGpuUtilData: true,
-            HasGpuVramData: true));
+            HasGpuVramData: true,
+            NetworkRxBytesPerSec: 1_572_864,
+            NetworkTxBytesPerSec: 256_000,
+            DiskReadBytesPerSec: 52_428_800,
+            DiskWriteBytesPerSec: 12_582_912,
+            HasNetworkData: true,
+            HasDiskData: true));
 
         Assert.Equal("35%", perfVm.CpuPercentText);
         Assert.Contains("4.25 GHz", perfVm.CpuDetailText);
@@ -274,6 +308,32 @@ public sealed class PrecursorWidgetsTests
         Assert.Equal("22%", perfVm.GpuPercentText);
         Assert.Equal("3.0 / 12.0 GB", perfVm.GpuVramDetailText);
         Assert.Equal(25.0, perfVm.GpuVramPercent, 1);
+        Assert.Single(perfVm.MemoryHistory);
+        Assert.Equal("1.5 MB/s", perfVm.NetworkRxText);
+        Assert.Equal("250 KB/s", perfVm.NetworkTxText);
+        Assert.Equal("50.0 MB/s", perfVm.DiskReadText);
+        Assert.Equal("12.0 MB/s", perfVm.DiskWriteText);
+        Assert.True(perfVm.ShowIoSection);
+
+        // Responsive layout tier transitions & presets
+        Assert.Equal(WidgetLayoutTier.Standard, perfVm.LayoutTier);
+        perfVm.ApplySizePreset(WidgetSizePreset.Compact);
+        Assert.Equal(WidgetLayoutTier.Compact, perfVm.LayoutTier);
+        Assert.False(perfVm.IsWideCompactLayout);
+        perfVm.UpdateBounds(new WidgetRect(100, 100, 360, 120), persist: false);
+        Assert.Equal(WidgetLayoutTier.Compact, perfVm.LayoutTier);
+        Assert.True(perfVm.IsWideCompactLayout);
+        perfVm.ApplySizePreset(WidgetSizePreset.Expanded);
+        Assert.Equal(WidgetLayoutTier.Expanded, perfVm.LayoutTier);
+
+        // Corner style, opacity, and sampling rate settings persist cleanly
+        perfVm.SetCornerStyle(WidgetCornerStyle.RoundSmall);
+        Assert.Equal(WidgetCornerStyle.RoundSmall, perfCfg.CornerStyle);
+        Assert.Equal(4.0, perfVm.OuterCornerRadiusValue);
+        perfVm.OpacityPercent = 65;
+        Assert.Equal(0.65, perfCfg.Opacity, 2);
+        perfVm.SetSamplingInterval(500);
+        Assert.Equal(500, perfCfg.SamplingIntervalMs);
 
         // Widget lock is independent of fence global lock and toggles cleanly
         Assert.False(perfVm.IsLocked);
@@ -283,6 +343,115 @@ public sealed class PrecursorWidgetsTests
         perfVm.ToggleLocalLock();
         Assert.False(perfVm.IsLocked);
         Assert.False(perfCfg.IsLocked);
+    }
+
+    [Fact]
+    public void WeatherWidgetViewModel_SupportsResponsivePresetsUnitsAndBackdropModes()
+    {
+        var host = new StubWidgetHostContext();
+        var cfg = WidgetInstanceConfig.CreateDefault(PrecursorWidgetKind.Weather, 0, 100, 100, isZh: false);
+        cfg.WeatherAutoDetect = false;
+
+        var loc = new GeoLocation("Tokyo", "Tokyo", "Japan", 35.6762, 139.6503, "Asia/Tokyo");
+        var snap = new WeatherSnapshot(
+            Location: loc,
+            TemperatureC: 20.0,
+            ApparentTemperatureC: 19.0,
+            RelativeHumidityPercent: 55,
+            WindSpeedKmh: 16.0,
+            WeatherCode: 2,
+            IsDay: true,
+            FetchedUtc: DateTimeOffset.UtcNow,
+            FromCache: false,
+            DailyForecast:
+            [
+                new DailyForecastItem(DateOnly.FromDateTime(DateTime.Now), 2, 14.0, 22.0, 10),
+                new DailyForecastItem(DateOnly.FromDateTime(DateTime.Now.AddDays(1)), 61, 12.0, 19.0, 75),
+                new DailyForecastItem(DateOnly.FromDateTime(DateTime.Now.AddDays(2)), 0, 10.0, 21.0, 0),
+                new DailyForecastItem(DateOnly.FromDateTime(DateTime.Now.AddDays(3)), 3, 11.0, 18.0, 30),
+                new DailyForecastItem(DateOnly.FromDateTime(DateTime.Now.AddDays(4)), 0, 13.0, 23.0, 5)
+            ],
+            HourlyForecast:
+            [
+                new HourlyForecastItem(new DateTime(2026, 12, 29, 14, 0, 0), 20.0, 2, 10, true),
+                new HourlyForecastItem(new DateTime(2026, 12, 29, 15, 0, 0), 21.0, 61, 50, true),
+                new HourlyForecastItem(new DateTime(2026, 12, 29, 16, 0, 0), 19.0, 3, 25, true)
+            ],
+            UvIndex: 4.0,
+            WindDirectionDegrees: 90);
+
+        var weatherSvc = new StubWeatherService(snap);
+        var locSvc = new StubLocationService();
+        using var vm = new WeatherWidgetViewModel(cfg, host, weatherSvc, locSvc);
+
+        vm.ApplyWeather(snap);
+
+        Assert.Equal("20", vm.TemperatureNumberText);
+        Assert.Equal("19°", vm.ApparentTempText);
+        Assert.Equal("16 km/h E", vm.WindText);
+        Assert.True(vm.HasUvData);
+        Assert.Equal("4 Mod", vm.UvIndexText);
+        Assert.True(vm.HasHourlyData);
+        Assert.Equal(3, vm.HourlyPoints.Count);
+        Assert.Equal(3, vm.Forecasts.Count);
+        Assert.Equal(5, vm.ExpandedForecasts.Count);
+        // Only notable precipitation (>= 20%) displays a rain indicator
+        Assert.Null(vm.Forecasts[0].PrecipText);
+        Assert.Equal("75%", vm.Forecasts[1].PrecipText);
+        Assert.NotNull(vm.Forecasts[0].CurrentPositionRatio);
+
+        // Live °C -> °F conversion without re-fetching
+        vm.SetTemperatureUnit(WeatherTemperatureUnit.Fahrenheit);
+        Assert.Equal(WeatherTemperatureUnit.Fahrenheit, cfg.WeatherTempUnit);
+        Assert.Equal("68", vm.TemperatureNumberText);
+        Assert.Contains("mph", vm.WindText);
+
+        // Backdrop mode switch & responsive size presets
+        Assert.True(vm.IsAtmosphericMode);
+        vm.SetBackdropMode(WeatherBackdropMode.FluentNeutral);
+        Assert.False(vm.IsAtmosphericMode);
+        Assert.Equal(WeatherBackdropMode.FluentNeutral, cfg.WeatherBackdropMode);
+
+        Assert.Equal(WidgetLayoutTier.Standard, vm.LayoutTier);
+        vm.ApplySizePreset(WidgetSizePreset.Compact);
+        Assert.Equal(WidgetLayoutTier.Compact, vm.LayoutTier);
+        vm.ApplySizePreset(WidgetSizePreset.Expanded);
+        Assert.Equal(WidgetLayoutTier.Expanded, vm.LayoutTier);
+    }
+
+    [Fact]
+    public void ConfigService_PreservesRedesignedWidgetFieldsAndCompactDimensions()
+    {
+        var cfg = new AppConfig { PageCount = 1 };
+        var compactPerf = WidgetInstanceConfig.CreateDefault(PrecursorWidgetKind.SystemPerf, 0, 40, 40, isZh: true);
+        compactPerf.Width = 240;
+        compactPerf.Height = 116;
+        compactPerf.CornerStyle = WidgetCornerStyle.Sharp;
+        compactPerf.SizePreset = WidgetSizePreset.Compact;
+        compactPerf.ShowMemoryTrend = false;
+        compactPerf.ShowIoMetrics = false;
+
+        var fluentWeather = WidgetInstanceConfig.CreateDefault(PrecursorWidgetKind.Weather, 0, 320, 40, isZh: false);
+        fluentWeather.WeatherTempUnit = WeatherTemperatureUnit.Fahrenheit;
+        fluentWeather.WeatherBackdropMode = WeatherBackdropMode.FluentNeutral;
+
+        cfg.Widgets.Add(compactPerf);
+        cfg.Widgets.Add(fluentWeather);
+
+        var bytes = ConfigService.SerializeToBytes(cfg);
+        var loaded = JsonSerializer.Deserialize(bytes, FishZetaJsonContext.Default.AppConfig);
+        Assert.NotNull(loaded);
+        ConfigService.Normalize(loaded!);
+
+        Assert.Equal(240, loaded!.Widgets[0].Width);
+        Assert.Equal(116, loaded.Widgets[0].Height);
+        Assert.Equal(WidgetCornerStyle.Sharp, loaded.Widgets[0].CornerStyle);
+        Assert.Equal(WidgetSizePreset.Compact, loaded.Widgets[0].SizePreset);
+        Assert.False(loaded.Widgets[0].ShowMemoryTrend);
+        Assert.False(loaded.Widgets[0].ShowIoMetrics);
+
+        Assert.Equal(WeatherTemperatureUnit.Fahrenheit, loaded.Widgets[1].WeatherTempUnit);
+        Assert.Equal(WeatherBackdropMode.FluentNeutral, loaded.Widgets[1].WeatherBackdropMode);
     }
 
     [Fact]
@@ -327,6 +496,21 @@ public sealed class PrecursorWidgetsTests
         public bool TryGetSnapshot(out SystemPerfSnapshot snapshot) { snapshot = default; return false; }
         public bool TrySampleNow(out SystemPerfSnapshot snapshot) { snapshot = default; return false; }
         public void Dispose() { }
+    }
+
+    private sealed class StubWeatherService(WeatherSnapshot? snapshot) : IWeatherService
+    {
+        public Task<WeatherSnapshot?> GetWeatherAsync(GeoLocation location, bool forceRefresh = false, CancellationToken cancellationToken = default)
+            => Task.FromResult(snapshot);
+    }
+
+    private sealed class StubLocationService : ILocationService
+    {
+        public Task<LocationDetectionResult> DetectCurrentLocationAsync(string? language = null, bool allowIpFallback = true, CancellationToken cancellationToken = default)
+            => Task.FromResult(new LocationDetectionResult(null, LocationDetectionStatus.OfflineOrFailed));
+
+        public Task<IReadOnlyList<GeoLocation>> SearchCitiesAsync(string query, string? language = null, int maxResults = 6, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<GeoLocation>>([]);
     }
 
     private sealed class StubWidgetHostContext : IWidgetHostContext

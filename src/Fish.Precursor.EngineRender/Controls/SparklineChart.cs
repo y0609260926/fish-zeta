@@ -17,6 +17,24 @@ public sealed class SparklineChart : FrameworkElement
         typeof(SparklineChart),
         new FrameworkPropertyMetadata(new SolidColorBrush(Color.FromRgb(56, 189, 248)), FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public static readonly DependencyProperty StrokeThicknessProperty = DependencyProperty.Register(
+        nameof(StrokeThickness),
+        typeof(double),
+        typeof(SparklineChart),
+        new FrameworkPropertyMetadata(1.5, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ShowAreaFillProperty = DependencyProperty.Register(
+        nameof(ShowAreaFill),
+        typeof(bool),
+        typeof(SparklineChart),
+        new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ShowEndpointDotProperty = DependencyProperty.Register(
+        nameof(ShowEndpointDot),
+        typeof(bool),
+        typeof(SparklineChart),
+        new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
     public static readonly DependencyProperty GridLineBrushProperty = DependencyProperty.Register(
         nameof(GridLineBrush),
         typeof(Brush),
@@ -39,6 +57,24 @@ public sealed class SparklineChart : FrameworkElement
     {
         get => (Brush)GetValue(StrokeBrushProperty);
         set => SetValue(StrokeBrushProperty, value);
+    }
+
+    public double StrokeThickness
+    {
+        get => (double)GetValue(StrokeThicknessProperty);
+        set => SetValue(StrokeThicknessProperty, value);
+    }
+
+    public bool ShowAreaFill
+    {
+        get => (bool)GetValue(ShowAreaFillProperty);
+        set => SetValue(ShowAreaFillProperty, value);
+    }
+
+    public bool ShowEndpointDot
+    {
+        get => (bool)GetValue(ShowEndpointDotProperty);
+        set => SetValue(ShowEndpointDotProperty, value);
     }
 
     public Brush? GridLineBrush
@@ -66,7 +102,7 @@ public sealed class SparklineChart : FrameworkElement
         {
             var gridPen = new Pen(GridLineBrush, 1.0) { DashStyle = DashStyles.Dot };
             gridPen.Freeze();
-            var midY = Math.Round(height * 0.5) + 0.5;
+            var midY = Math.Round(MapY(50.0, height)) + 0.5;
             dc.DrawLine(gridPen, new Point(0, midY), new Point(width, midY));
         }
 
@@ -84,14 +120,17 @@ public sealed class SparklineChart : FrameworkElement
             pts[i] = new Point(i * stepX, MapY(values[i], height));
 
         var lineGeom = new StreamGeometry();
-        var fillGeom = new StreamGeometry();
+        StreamGeometry? fillGeom = ShowAreaFill ? new StreamGeometry() : null;
 
         using (var lineCtx = lineGeom.Open())
-        using (var fillCtx = fillGeom.Open())
+        using (var fillCtx = fillGeom?.Open())
         {
             lineCtx.BeginFigure(pts[0], isFilled: false, isClosed: false);
-            fillCtx.BeginFigure(new Point(pts[0].X, height), isFilled: true, isClosed: true);
-            fillCtx.LineTo(pts[0], isStroked: false, isSmoothJoin: false);
+            if (fillCtx is not null)
+            {
+                fillCtx.BeginFigure(new Point(pts[0].X, height), isFilled: true, isClosed: true);
+                fillCtx.LineTo(pts[0], isStroked: false, isSmoothJoin: false);
+            }
 
             for (var i = 1; i < count; i++)
             {
@@ -102,17 +141,16 @@ public sealed class SparklineChart : FrameworkElement
                 var ctrl2 = new Point(midX, curr.Y);
 
                 lineCtx.BezierTo(ctrl1, ctrl2, curr, isStroked: true, isSmoothJoin: true);
-                fillCtx.BezierTo(ctrl1, ctrl2, curr, isStroked: false, isSmoothJoin: false);
+                fillCtx?.BezierTo(ctrl1, ctrl2, curr, isStroked: false, isSmoothJoin: false);
             }
 
-            fillCtx.LineTo(new Point(pts[count - 1].X, height), isStroked: false, isSmoothJoin: false);
+            fillCtx?.LineTo(new Point(pts[count - 1].X, height), isStroked: false, isSmoothJoin: false);
         }
 
         lineGeom.Freeze();
-        fillGeom.Freeze();
+        fillGeom?.Freeze();
 
-        // Delicate top-to-bottom area wash
-        if (StrokeBrush is SolidColorBrush scb)
+        if (fillGeom is not null && StrokeBrush is SolidColorBrush scb)
         {
             var grad = new LinearGradientBrush(
                 Color.FromArgb(34, scb.Color.R, scb.Color.G, scb.Color.B),
@@ -123,7 +161,7 @@ public sealed class SparklineChart : FrameworkElement
             dc.DrawGeometry(grad, null, fillGeom);
         }
 
-        var pen = new Pen(StrokeBrush, 1.5)
+        var pen = new Pen(StrokeBrush, Math.Clamp(StrokeThickness, 0.8, 3.0))
         {
             LineJoin = PenLineJoin.Round,
             StartLineCap = PenLineCap.Round,
@@ -132,15 +170,17 @@ public sealed class SparklineChart : FrameworkElement
         pen.Freeze();
         dc.DrawGeometry(null, pen, lineGeom);
 
-        // Subtle live endpoint dot
-        var last = pts[count - 1];
-        if (StrokeBrush is SolidColorBrush dotScb)
+        if (ShowEndpointDot)
         {
-            var halo = new SolidColorBrush(Color.FromArgb(54, dotScb.Color.R, dotScb.Color.G, dotScb.Color.B));
-            halo.Freeze();
-            dc.DrawEllipse(halo, null, last, 3.6, 3.6);
+            var last = pts[count - 1];
+            if (StrokeBrush is SolidColorBrush dotScb)
+            {
+                var halo = new SolidColorBrush(Color.FromArgb(52, dotScb.Color.R, dotScb.Color.G, dotScb.Color.B));
+                halo.Freeze();
+                dc.DrawEllipse(halo, null, last, 3.5, 3.5);
+            }
+            dc.DrawEllipse(StrokeBrush, null, last, 1.9, 1.9);
         }
-        dc.DrawEllipse(StrokeBrush, null, last, 2.0, 2.0);
     }
 
     private static double MapY(double value, double height)

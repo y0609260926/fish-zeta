@@ -13,12 +13,14 @@ extern "C" {
 #define FP_ENGINE_API __declspec(dllimport)
 #endif
 
-#define FP_ENGINE_ABI_VERSION 1u
+#define FP_ENGINE_ABI_VERSION 2u
 
 #define FP_PERF_FLAG_CPU_VALID      (1u << 0)
 #define FP_PERF_FLAG_MEMORY_VALID   (1u << 1)
 #define FP_PERF_FLAG_GPU_UTIL_VALID (1u << 2)
 #define FP_PERF_FLAG_GPU_VRAM_VALID (1u << 3)
+#define FP_PERF_FLAG_NET_VALID      (1u << 4)
+#define FP_PERF_FLAG_DISK_VALID     (1u << 5)
 
 typedef void* FpEngineHandle;
 
@@ -43,6 +45,11 @@ typedef struct FpSystemPerfSnapshot
     uint64_t GpuVramTotalBytes;
     uint32_t GpuAvailable;
     uint32_t Flags;
+
+    uint64_t NetworkRxBytesPerSec;
+    uint64_t NetworkTxBytesPerSec;
+    uint64_t DiskReadBytesPerSec;
+    uint64_t DiskWriteBytesPerSec;
 
     wchar_t  GpuName[128];
 } FpSystemPerfSnapshot;

@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Fish.Precursor.EngineRender.ViewModels;
 
@@ -41,6 +43,7 @@ public partial class WeatherWidgetView : UserControl
     {
         if (e.PropertyName == nameof(WeatherWidgetViewModel.IsSearchOpen) && _boundVm?.IsSearchOpen == true)
         {
+            AnimateSearchEntrance();
             _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {
                 CitySearchBox.Focus();
@@ -48,6 +51,13 @@ public partial class WeatherWidgetView : UserControl
                 CitySearchBox.SelectAll();
             });
         }
+    }
+
+    private void AnimateSearchEntrance()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        CitySearchOverlay.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease });
+        SearchSlideTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8.0, 0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease });
     }
 
     private void CitySearchBox_KeyDown(object sender, KeyEventArgs e)

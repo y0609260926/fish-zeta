@@ -62,6 +62,7 @@ public sealed class ThemeService : IDisposable
 
     public static bool IsCurrentLightTheme => _current?.IsLightTheme ?? ReadSystemAppsUseLightTheme();
     public static bool IsCurrentTaskbarLight => _current?.IsTaskbarLight ?? ReadSystemTaskbarUsesLightTheme();
+    public static MediaColor CurrentAccentColor => _current?._accentColor ?? ReadSystemAccentColor();
 
     public static (string BgHex, string HeaderHex, string TextHex, string BorderHex) GetDefaultFenceAppearance(bool? isLightOverride = null)
     {
@@ -94,6 +95,7 @@ public sealed class ThemeService : IDisposable
 
         var modeChanged = force || isLight != _isLightTheme;
         var taskbarChanged = isTaskbarLight != _isTaskbarLight;
+        var accentChanged = accent != _accentColor;
         _isLightTheme = isLight;
         _isTaskbarLight = isTaskbarLight;
         _accentColor = accent;
@@ -106,7 +108,7 @@ public sealed class ThemeService : IDisposable
         if (!modeChanged)
         {
             ApplyAccentResources(app.Resources, accent, isLight);
-            if (taskbarChanged)
+            if (taskbarChanged || accentChanged)
                 ThemeChanged?.Invoke(this, EventArgs.Empty);
             return;
         }

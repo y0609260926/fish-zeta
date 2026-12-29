@@ -1,5 +1,9 @@
 #include "TelemetryEngine.h"
 
+#include <ws2tcpip.h>
+#include <ws2ipdef.h>
+#include <iphlpapi.h>
+#include <netioapi.h>
 #include <powrprof.h>
 #include <pdhmsg.h>
 
@@ -79,7 +83,8 @@ TelemetryEngine::TelemetryEngine(uint32_t samplingIntervalMs)
     m_powerInfoBuffer.resize(static_cast<size_t>(m_logicalCores) * sizeof(ProcessorPowerInformationLocal));
 
     InitGpuAdapter();
-    InitPdhGpuCounter();
+    InitPdhCounters();
+    PrimeNetworkBaseline();
 
     // Prime baseline counters so first real sample has a valid delta.
     FILETIME idle{}, kernel{}, user{};
@@ -124,7 +129,7 @@ TelemetryEngine::~TelemetryEngine()
         m_wakeEvent = nullptr;
     }
 
-    CleanupPdhGpuCounter();
+    CleanupPdhCounters();
     m_gpuAdapter.Reset();
 }
 
@@ -243,11 +248,27 @@ void TelemetryEngine::PerformSample(FpSystemPerfSnapshot& snapshot)
 
     bool gpuUtilValid = false;
     bool gpuVramValid = false;
-    SampleGpu(snapshot.GpuUtilizationPercent, snapshot.GpuVramUsedBytes, snapshot.GpuVramTotalBytes, gpuUtilValid, gpuVramValid);
+    bool diskValid = false;
+    SampleGpuAndDisk(
+        snapshot.GpuUtilizationPercent,
+        snapshot.GpuVramUsedBytes,
+        snapshot.GpuVramTotalBytes,
+        gpuUtilValid,
+        gpuVramValid,
+        snapshot.DiskReadBytesPerSec,
+        snapshot.DiskWriteBytesPerSec,
+        diskValid);
     if (gpuUtilValid)
         flags |= FP_PERF_FLAG_GPU_UTIL_VALID;
     if (gpuVramValid)
         flags |= FP_PERF_FLAG_GPU_VRAM_VALID;
+    if (diskValid)
+        flags |= FP_PERF_FLAG_DISK_VALID;
+
+    if (SampleNetwork(snapshot.NetworkRxBytesPerSec, snapshot.NetworkTxBytesPerSec))
+    {
+        flags |= FP_PERF_FLAG_NET_VALID;
+    }
 
     snapshot.GpuAvailable = (m_gpuAdapter != nullptr || gpuUtilValid || gpuVramValid) ? 1u : 0u;
     snapshot.Flags = flags;
@@ -310,7 +331,7 @@ void TelemetryEngine::InitGpuAdapter()
     }
 }
 
-void TelemetryEngine::InitPdhGpuCounter()
+void TelemetryEngine::InitPdhCounters()
 {
     if (PdhOpenQueryW(nullptr, 0, &m_pdhQuery) != ERROR_SUCCESS)
     {
@@ -318,14 +339,50 @@ void TelemetryEngine::InitPdhGpuCounter()
         return;
     }
 
-    const PDH_STATUS addStatus = PdhAddEnglishCounterW(
-        m_pdhQuery,
-        L"\\GPU Engine(*)\\Utilization Percentage",
-        0,
-        &m_pdhGpuCounter);
-    if (addStatus != ERROR_SUCCESS)
+    bool anyAdded = false;
+
+    if (PdhAddEnglishCounterW(
+            m_pdhQuery,
+            L"\\GPU Engine(*)\\Utilization Percentage",
+            0,
+            &m_pdhGpuCounter) == ERROR_SUCCESS)
     {
-        CleanupPdhGpuCounter();
+        anyAdded = true;
+    }
+    else
+    {
+        m_pdhGpuCounter = nullptr;
+    }
+
+    if (PdhAddEnglishCounterW(
+            m_pdhQuery,
+            L"\\PhysicalDisk(_Total)\\Disk Read Bytes/sec",
+            0,
+            &m_pdhDiskReadCounter) == ERROR_SUCCESS)
+    {
+        anyAdded = true;
+    }
+    else
+    {
+        m_pdhDiskReadCounter = nullptr;
+    }
+
+    if (PdhAddEnglishCounterW(
+            m_pdhQuery,
+            L"\\PhysicalDisk(_Total)\\Disk Write Bytes/sec",
+            0,
+            &m_pdhDiskWriteCounter) == ERROR_SUCCESS)
+    {
+        anyAdded = true;
+    }
+    else
+    {
+        m_pdhDiskWriteCounter = nullptr;
+    }
+
+    if (!anyAdded)
+    {
+        CleanupPdhCounters();
         return;
     }
 
@@ -335,15 +392,24 @@ void TelemetryEngine::InitPdhGpuCounter()
     }
 }
 
-void TelemetryEngine::CleanupPdhGpuCounter()
+void TelemetryEngine::CleanupPdhCounters()
 {
     if (m_pdhQuery)
     {
         PdhCloseQuery(m_pdhQuery);
         m_pdhQuery = nullptr;
         m_pdhGpuCounter = nullptr;
+        m_pdhDiskReadCounter = nullptr;
+        m_pdhDiskWriteCounter = nullptr;
         m_pdhWarmedUp = false;
     }
+}
+
+void TelemetryEngine::PrimeNetworkBaseline()
+{
+    uint64_t dummyRx = 0;
+    uint64_t dummyTx = 0;
+    SampleNetwork(dummyRx, dummyTx);
 }
 
 bool TelemetryEngine::SampleCpu(double& outPercent, uint32_t& outFreqMhz, uint32_t& outLogicalCores)
@@ -436,18 +502,24 @@ bool TelemetryEngine::SampleMemory(double& outPercent, uint64_t& outUsedBytes, u
     return true;
 }
 
-void TelemetryEngine::SampleGpu(
-    double& outUtilPercent,
+void TelemetryEngine::SampleGpuAndDisk(
+    double& outGpuUtilPercent,
     uint64_t& outVramUsed,
     uint64_t& outVramTotal,
-    bool& outUtilValid,
-    bool& outVramValid)
+    bool& outGpuUtilValid,
+    bool& outVramValid,
+    uint64_t& outDiskReadBps,
+    uint64_t& outDiskWriteBps,
+    bool& outDiskValid)
 {
-    outUtilPercent = 0.0;
+    outGpuUtilPercent = 0.0;
     outVramUsed = 0;
     outVramTotal = 0;
-    outUtilValid = false;
+    outGpuUtilValid = false;
     outVramValid = false;
+    outDiskReadBps = 0;
+    outDiskWriteBps = 0;
+    outDiskValid = false;
 
     // 1. DXGI VRAM usage & total
     if (m_gpuAdapter)
@@ -466,8 +538,8 @@ void TelemetryEngine::SampleGpu(
         }
     }
 
-    // 2. PDH GPU Engine Utilization (Task Manager style: sum per engine type, take max across engine types)
-    if (!m_pdhQuery || !m_pdhGpuCounter)
+    // 2. Shared PDH collection for GPU Engine Utilization & PhysicalDisk I/O
+    if (!m_pdhQuery)
         return;
 
     if (PdhCollectQueryData(m_pdhQuery) != ERROR_SUCCESS)
@@ -478,6 +550,43 @@ void TelemetryEngine::SampleGpu(
         m_pdhWarmedUp = true;
         return;
     }
+
+    // 2a. PhysicalDisk Read / Write throughput
+    if (m_pdhDiskReadCounter || m_pdhDiskWriteCounter)
+    {
+        bool readOk = false;
+        bool writeOk = false;
+
+        if (m_pdhDiskReadCounter)
+        {
+            PDH_FMT_COUNTERVALUE readVal{};
+            if (PdhGetFormattedCounterValue(m_pdhDiskReadCounter, PDH_FMT_DOUBLE, nullptr, &readVal) == ERROR_SUCCESS &&
+                (readVal.CStatus == ERROR_SUCCESS || readVal.CStatus == PDH_CSTATUS_NEW_DATA) &&
+                std::isfinite(readVal.doubleValue))
+            {
+                outDiskReadBps = readVal.doubleValue > 0.0 ? static_cast<uint64_t>(readVal.doubleValue) : 0ull;
+                readOk = true;
+            }
+        }
+
+        if (m_pdhDiskWriteCounter)
+        {
+            PDH_FMT_COUNTERVALUE writeVal{};
+            if (PdhGetFormattedCounterValue(m_pdhDiskWriteCounter, PDH_FMT_DOUBLE, nullptr, &writeVal) == ERROR_SUCCESS &&
+                (writeVal.CStatus == ERROR_SUCCESS || writeVal.CStatus == PDH_CSTATUS_NEW_DATA) &&
+                std::isfinite(writeVal.doubleValue))
+            {
+                outDiskWriteBps = writeVal.doubleValue > 0.0 ? static_cast<uint64_t>(writeVal.doubleValue) : 0ull;
+                writeOk = true;
+            }
+        }
+
+        outDiskValid = readOk || writeOk;
+    }
+
+    // 2b. PDH GPU Engine Utilization (Task Manager style: sum per engine type, take max across engine types)
+    if (!m_pdhGpuCounter)
+        return;
 
     DWORD bufferSize = 0;
     DWORD itemCount = 0;
@@ -492,8 +601,8 @@ void TelemetryEngine::SampleGpu(
     {
         if (status == ERROR_SUCCESS)
         {
-            outUtilPercent = 0.0;
-            outUtilValid = true;
+            outGpuUtilPercent = 0.0;
+            outGpuUtilValid = true;
         }
         return;
     }
@@ -561,8 +670,70 @@ void TelemetryEngine::SampleGpu(
             maxEngineUtil = sum;
     }
 
-    outUtilPercent = std::clamp(maxEngineUtil, 0.0, 100.0);
-    outUtilValid = true;
+    outGpuUtilPercent = std::clamp(maxEngineUtil, 0.0, 100.0);
+    outGpuUtilValid = true;
+}
+
+bool TelemetryEngine::SampleNetwork(uint64_t& outRxBytesPerSec, uint64_t& outTxBytesPerSec)
+{
+    outRxBytesPerSec = m_lastNetRxBps;
+    outTxBytesPerSec = m_lastNetTxBps;
+
+    PMIB_IF_TABLE2 table = nullptr;
+    if (GetIfTable2(&table) != NO_ERROR || !table)
+        return false;
+
+    uint64_t totalIn = 0;
+    uint64_t totalOut = 0;
+    for (ULONG i = 0; i < table->NumEntries; ++i)
+    {
+        const MIB_IF_ROW2& row = table->Table[i];
+        if (row.OperStatus != IfOperStatusUp)
+            continue;
+        if (row.Type == IF_TYPE_SOFTWARE_LOOPBACK || row.Type == IF_TYPE_TUNNEL)
+            continue;
+        if (row.InterfaceAndOperStatusFlags.FilterInterface)
+            continue;
+
+        totalIn += row.InOctets;
+        totalOut += row.OutOctets;
+    }
+
+    FreeMibTable(table);
+
+    const uint64_t nowTick = GetTickCount64();
+    if (!m_hasPrevNetCounters)
+    {
+        m_prevNetInBytes = totalIn;
+        m_prevNetOutBytes = totalOut;
+        m_prevNetTickMs = nowTick;
+        m_hasPrevNetCounters = true;
+        outRxBytesPerSec = 0;
+        outTxBytesPerSec = 0;
+        return true;
+    }
+
+    const uint64_t deltaMs = nowTick >= m_prevNetTickMs ? (nowTick - m_prevNetTickMs) : 0;
+    if (deltaMs < 50)
+    {
+        outRxBytesPerSec = m_lastNetRxBps;
+        outTxBytesPerSec = m_lastNetTxBps;
+        return true;
+    }
+
+    const uint64_t deltaIn = totalIn >= m_prevNetInBytes ? (totalIn - m_prevNetInBytes) : 0;
+    const uint64_t deltaOut = totalOut >= m_prevNetOutBytes ? (totalOut - m_prevNetOutBytes) : 0;
+
+    m_prevNetInBytes = totalIn;
+    m_prevNetOutBytes = totalOut;
+    m_prevNetTickMs = nowTick;
+
+    m_lastNetRxBps = static_cast<uint64_t>((static_cast<double>(deltaIn) * 1000.0) / static_cast<double>(deltaMs));
+    m_lastNetTxBps = static_cast<uint64_t>((static_cast<double>(deltaOut) * 1000.0) / static_cast<double>(deltaMs));
+
+    outRxBytesPerSec = m_lastNetRxBps;
+    outTxBytesPerSec = m_lastNetTxBps;
+    return true;
 }
 
 uint64_t TelemetryEngine::FileTimeToUint64(const FILETIME& ft)

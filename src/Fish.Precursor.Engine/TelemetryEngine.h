@@ -2,6 +2,7 @@
 
 #include "PrecursorEngineApi.h"
 
+#include <winsock2.h>
 #include <windows.h>
 #include <dxgi1_4.h>
 #include <pdh.h>
@@ -34,12 +35,22 @@ private:
     void PerformSample(FpSystemPerfSnapshot& snapshot);
 
     void InitGpuAdapter();
-    void InitPdhGpuCounter();
-    void CleanupPdhGpuCounter();
+    void InitPdhCounters();
+    void CleanupPdhCounters();
+    void PrimeNetworkBaseline();
 
     bool SampleCpu(double& outPercent, uint32_t& outFreqMhz, uint32_t& outLogicalCores);
     bool SampleMemory(double& outPercent, uint64_t& outUsedBytes, uint64_t& outTotalBytes);
-    void SampleGpu(double& outUtilPercent, uint64_t& outVramUsed, uint64_t& outVramTotal, bool& outUtilValid, bool& outVramValid);
+    void SampleGpuAndDisk(
+        double& outGpuUtilPercent,
+        uint64_t& outVramUsed,
+        uint64_t& outVramTotal,
+        bool& outGpuUtilValid,
+        bool& outVramValid,
+        uint64_t& outDiskReadBps,
+        uint64_t& outDiskWriteBps,
+        bool& outDiskValid);
+    bool SampleNetwork(uint64_t& outRxBytesPerSec, uint64_t& outTxBytesPerSec);
 
     static uint64_t FileTimeToUint64(const FILETIME& ft);
     static uint64_t GetCurrentUtcMs();
@@ -64,6 +75,14 @@ private:
     uint32_t m_logicalCores = 0;
     std::vector<BYTE> m_powerInfoBuffer;
 
+    // Network sampling state
+    bool m_hasPrevNetCounters = false;
+    uint64_t m_prevNetInBytes = 0;
+    uint64_t m_prevNetOutBytes = 0;
+    uint64_t m_prevNetTickMs = 0;
+    uint64_t m_lastNetRxBps = 0;
+    uint64_t m_lastNetTxBps = 0;
+
     // GPU DXGI state
     Microsoft::WRL::ComPtr<IDXGIAdapter3> m_gpuAdapter;
     LUID m_gpuLuid{};
@@ -73,9 +92,11 @@ private:
     wchar_t m_gpuName[128]{};
     std::wstring m_gpuLuidToken;
 
-    // GPU PDH state
+    // Shared PDH state (GPU engine + PhysicalDisk read/write)
     PDH_HQUERY m_pdhQuery = nullptr;
     PDH_HCOUNTER m_pdhGpuCounter = nullptr;
+    PDH_HCOUNTER m_pdhDiskReadCounter = nullptr;
+    PDH_HCOUNTER m_pdhDiskWriteCounter = nullptr;
     bool m_pdhWarmedUp = false;
     std::vector<BYTE> m_pdhBuffer;
 };
