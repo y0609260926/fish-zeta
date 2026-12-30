@@ -189,6 +189,7 @@ public static class SmoothScroll
         private double _maxOwnedOffset;
         private double _lastObservedOffset;
         private long _lastTimestamp;
+        private IDisposable? _motionHold;
 
         public bool IsAnimating { get; private set; }
         public double TargetOffset => _targetOffset;
@@ -228,6 +229,7 @@ public static class SmoothScroll
             {
                 IsAnimating = true;
                 _lastTimestamp = Stopwatch.GetTimestamp();
+                _motionHold ??= MotionHoldCoordinator.BeginHold();
                 CompositionTarget.Rendering += OnRendering;
             }
         }
@@ -294,6 +296,8 @@ public static class SmoothScroll
                 IsAnimating = false;
             }
 
+            _motionHold?.Dispose();
+            _motionHold = null;
             _velocity = 0.0;
             _scrollViewer = null;
         }

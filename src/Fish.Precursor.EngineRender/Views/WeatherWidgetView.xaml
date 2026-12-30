@@ -690,11 +690,7 @@
         <Border x:Name="CitySearchOverlay"
                 Visibility="{Binding IsSearchOpen, Converter={StaticResource WidgetBoolToVis}}"
                 Background="{Binding SettingsOverlayBrush}"
-                Padding="15,11,15,12"
-                Opacity="0">
-            <Border.RenderTransform>
-                <TranslateTransform x:Name="SearchSlideTransform" Y="8" />
-            </Border.RenderTransform>
+                Padding="15,11,15,12">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />

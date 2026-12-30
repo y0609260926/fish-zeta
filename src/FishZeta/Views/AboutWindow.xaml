@@ -255,7 +255,7 @@
                                    Margin="2,7,0,0" />
                     </StackPanel>
 
-                    <!-- Crisp 2x2 Geometric Brand Emblem (restrained 8px radius, no blur halo or inner rim) -->
+                    <!-- Crisp 2x2 Geometric Brand Emblem -->
                     <Border x:Name="BrandEmblemHost"
                             Grid.Column="1"
                             Width="60"
@@ -263,94 +263,12 @@
                             CornerRadius="8"
                             Background="{DynamicResource SurfaceSectionBrush}"
                             VerticalAlignment="Center"
-                            Margin="16,0,0,0"
-                            RenderTransformOrigin="0.5,0.5">
-                        <Border.RenderTransform>
-                            <ScaleTransform x:Name="EmblemScale" ScaleX="1" ScaleY="1" />
-                        </Border.RenderTransform>
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Style.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Trigger.EnterActions>
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.03" Duration="0:0:0.16">
-                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
-                                                    </DoubleAnimation>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.03" Duration="0:0:0.16">
-                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
-                                                    </DoubleAnimation>
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </Trigger.EnterActions>
-                                        <Trigger.ExitActions>
-                                            <BeginStoryboard>
-                                                <Storyboard>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.20">
-                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
-                                                    </DoubleAnimation>
-                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.20">
-                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
-                                                    </DoubleAnimation>
-                                                </Storyboard>
-                                            </BeginStoryboard>
-                                        </Trigger.ExitActions>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <Border.Resources>
-                            <Storyboard x:Key="BrandEmblemStoryboard" RepeatBehavior="Forever" Duration="0:0:3.6">
-                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent3" Storyboard.TargetProperty="Opacity">
-                                    <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="1" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:0.65" Value="1" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:1.05" Value="0"><EasingDoubleKeyFrame.EasingFunction><CubicEase EasingMode="EaseInOut" /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
-                                    <EasingDoubleKeyFrame KeyTime="0:0:3.25" Value="0" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="1"><EasingDoubleKeyFrame.EasingFunction><CubicEase EasingMode="EaseInOut" /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
-                                </DoubleAnimationUsingKeyFrames>
-                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent2" Storyboard.TargetProperty="Opacity">
-                                    <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:0.65" Value="0" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:1.05" Value="1"><EasingDoubleKeyFrame.EasingFunction><CubicEase EasingMode="EaseInOut" /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
-                                    <EasingDoubleKeyFrame KeyTime="0:0:1.55" Value="1" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:1.95" Value="0"><EasingDoubleKeyFrame.EasingFunction><CubicEase EasingMode="EaseInOut" /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
-                                    <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0" />
-                                </DoubleAnimationUsingKeyFrames>
-                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent0" Storyboard.TargetProperty="Opacity">
-                                    <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:1.55" Value="0" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:1.95" Value="1"><EasingDoubleKeyFrame.EasingFunction><CubicEase EasingMode="EaseInOut" /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
-                                    <EasingDoubleKeyFrame KeyTime="0:0:2.45" Value="1" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:2.85" Value="0"><EasingDoubleKeyFrame.EasingFunction><CubicEase EasingMode="EaseInOut" /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
-                                    <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0" />
-                                </DoubleAnimationUsingKeyFrames>
-                                <DoubleAnimationUsingKeyFrames Storyboard.TargetName="LogoAccent1" Storyboard.TargetProperty="Opacity">
-                                    <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:2.45" Value="0" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:2.85" Value="1"><EasingDoubleKeyFrame.EasingFunction><CubicEase EasingMode="EaseInOut" /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
-                                    <EasingDoubleKeyFrame KeyTime="0:0:3.25" Value="1" />
-                                    <EasingDoubleKeyFrame KeyTime="0:0:3.6" Value="0"><EasingDoubleKeyFrame.EasingFunction><CubicEase EasingMode="EaseInOut" /></EasingDoubleKeyFrame.EasingFunction></EasingDoubleKeyFrame>
-                                </DoubleAnimationUsingKeyFrames>
-                            </Storyboard>
-                        </Border.Resources>
+                            Margin="16,0,0,0">
                         <UniformGrid Columns="2" Rows="2" Margin="13">
-                            <Grid Margin="2">
-                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
-                                <Border x:Name="LogoAccent0" Background="{DynamicResource AccentBrush}" CornerRadius="2" Opacity="0" />
-                            </Grid>
-                            <Grid Margin="2">
-                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
-                                <Border x:Name="LogoAccent1" Background="{DynamicResource AccentBrush}" CornerRadius="2" Opacity="0" />
-                            </Grid>
-                            <Grid Margin="2">
-                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
-                                <Border x:Name="LogoAccent2" Background="{DynamicResource AccentBrush}" CornerRadius="2" Opacity="0" />
-                            </Grid>
-                            <Grid Margin="2">
-                                <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
-                                <Border x:Name="LogoAccent3" Background="{DynamicResource AccentBrush}" CornerRadius="2" Opacity="1" />
-                            </Grid>
+                            <Border Margin="2" Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
+                            <Border Margin="2" Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
+                            <Border Margin="2" Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
+                            <Border Margin="2" Background="{DynamicResource AccentBrush}" CornerRadius="2" />
                         </UniformGrid>
                     </Border>
                 </Grid>
@@ -375,18 +293,6 @@
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                                            <DataTrigger.EnterActions>
-                                                <BeginStoryboard x:Name="RailPulseStoryboard">
-                                                    <Storyboard RepeatBehavior="Forever">
-                                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1.0" To="0.38" Duration="0:0:0.8" AutoReverse="True">
-                                                            <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
-                                                        </DoubleAnimation>
-                                                    </Storyboard>
-                                                </BeginStoryboard>
-                                            </DataTrigger.EnterActions>
-                                            <DataTrigger.ExitActions>
-                                                <StopStoryboard BeginStoryboardName="RailPulseStoryboard" />
-                                            </DataTrigger.ExitActions>
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsUpdateUpToDate}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource StatusSuccessFgBrush}" />
@@ -453,7 +359,8 @@
                                     <Viewbox Width="17" Height="17" Stretch="Uniform" SnapsToDevicePixels="False">
                                         <Canvas Width="24" Height="24">
                                             <!-- Sync -->
-                                            <Canvas Width="24" Height="24" RenderTransformOrigin="0.5,0.5">
+                                            <Canvas Width="24" Height="24" RenderTransformOrigin="0.5,0.5"
+                                                    views:FluentMotion.SpinWhen="{Binding IsCheckingUpdate}">
                                                 <Canvas.RenderTransform><RotateTransform Angle="0" /></Canvas.RenderTransform>
                                                 <Canvas.Style>
                                                     <Style TargetType="Canvas">
@@ -465,22 +372,6 @@
                                                             <DataTrigger Binding="{Binding IsUpdateError}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                                                             <DataTrigger Binding="{Binding IsCheckingUpdate}" Value="True">
                                                                 <Setter Property="Visibility" Value="Visible" />
-                                                                <DataTrigger.EnterActions>
-                                                                    <BeginStoryboard x:Name="SyncSpinStoryboard">
-                                                                        <Storyboard RepeatBehavior="Forever">
-                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:1.0" />
-                                                                        </Storyboard>
-                                                                    </BeginStoryboard>
-                                                                </DataTrigger.EnterActions>
-                                                                <DataTrigger.ExitActions>
-                                                                    <BeginStoryboard>
-                                                                        <Storyboard>
-                                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="360" Duration="0:0:0.28" FillBehavior="Stop">
-                                                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
-                                                                            </DoubleAnimation>
-                                                                        </Storyboard>
-                                                                    </BeginStoryboard>
-                                                                </DataTrigger.ExitActions>
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -545,8 +436,7 @@
                                                FontSize="13"
                                                FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="{Binding UpdateStatusText, NotifyOnTargetUpdated=True}"
-                                               views:FluentMotion.AnimateOnTargetUpdated="True"
+                                    <TextBlock Text="{Binding UpdateStatusText}"
                                                FontSize="12"
                                                TextWrapping="Wrap"
                                                Margin="0,3,0,0">
@@ -576,7 +466,6 @@
                                     <Button Padding="10,5" MinHeight="30" FontSize="12" Margin="6,0,0,0"
                                             Style="{StaticResource FluentPrimaryButtonStyle}"
                                             Visibility="{Binding CanDownloadUpdate, Converter={StaticResource BoolToVis}}"
-                                            views:FluentMotion.AnimateOnVisible="True" views:FluentMotion.SlideOffsetX="8" views:FluentMotion.SlideOffsetY="0"
                                             Command="{Binding DownloadUpdateCommand}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE896;" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" />
@@ -586,7 +475,6 @@
                                     <Button Padding="10,5" MinHeight="30" FontSize="12" Margin="6,0,0,0"
                                             Style="{StaticResource FluentDangerButtonStyle}"
                                             Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}"
-                                            views:FluentMotion.AnimateOnVisible="True" views:FluentMotion.SlideOffsetX="8" views:FluentMotion.SlideOffsetY="0"
                                             Command="{Binding CancelDownloadCommand}">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE711;" FontSize="10.5" Margin="0,0,5,0" VerticalAlignment="Center" />
@@ -596,7 +484,6 @@
                                     <Button Padding="10,5" MinHeight="30" FontSize="12" Margin="6,0,0,0"
                                             Style="{StaticResource FluentSuccessButtonStyle}"
                                             Visibility="{Binding IsReadyToInstall, Converter={StaticResource BoolToVis}}"
-                                            views:FluentMotion.AnimateOnVisible="True" views:FluentMotion.SlideOffsetX="8" views:FluentMotion.SlideOffsetY="0"
                                             Click="InstallUpdateNow_Click">
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock FontFamily="{StaticResource FluentIconFont}" Text="&#xE777;" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" />
@@ -609,7 +496,6 @@
                             <!-- Borderless Release Notes Well -->
                             <Border Visibility="{Binding ShowReleaseNotes, Converter={StaticResource BoolToVis}}"
                                     views:FluentMotion.AnimateOnVisible="True"
-                                    views:FluentMotion.SlideOffsetY="6"
                                     Background="{DynamicResource SurfaceWellBrush}"
                                     CornerRadius="4"
                                     Padding="10,8"
@@ -647,7 +533,6 @@
                             <!-- Download / Verify Progress -->
                             <StackPanel Visibility="{Binding ShowProgressBar, Converter={StaticResource BoolToVis}}"
                                         views:FluentMotion.AnimateOnVisible="True"
-                                        views:FluentMotion.SlideOffsetY="6"
                                         Margin="0,12,0,0">
                                 <Grid Margin="0,0,0,5">
                                     <Grid.ColumnDefinitions>
@@ -767,34 +652,10 @@
                                                Text="&#xE76C;"
                                                FontSize="9.5"
                                                Foreground="{DynamicResource TextMutedBrush}"
-                                               RenderTransformOrigin="0.5,0.5">
+                                               RenderTransformOrigin="0.5,0.5"
+                                               views:FluentMotion.RotateWhen="{Binding IsCacheExpanded}"
+                                               views:FluentMotion.RotateToAngle="90">
                                         <TextBlock.RenderTransform><RotateTransform Angle="0" /></TextBlock.RenderTransform>
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsCacheExpanded}" Value="True">
-                                                        <DataTrigger.EnterActions>
-                                                            <BeginStoryboard>
-                                                                <Storyboard>
-                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="90" Duration="0:0:0.16">
-                                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
-                                                                    </DoubleAnimation>
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </DataTrigger.EnterActions>
-                                                        <DataTrigger.ExitActions>
-                                                            <BeginStoryboard>
-                                                                <Storyboard>
-                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" To="0" Duration="0:0:0.16">
-                                                                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
-                                                                    </DoubleAnimation>
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </DataTrigger.ExitActions>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
                                     </TextBlock>
                                 </Button>
                             </StackPanel>
@@ -803,7 +664,6 @@
                         <!-- Expanded Open Weighted Metrics Strip (No Nested Boxes; Hit Rate 1.5* Focal Column) -->
                         <Grid Visibility="{Binding IsCacheExpanded, Converter={StaticResource BoolToVis}}"
                               views:FluentMotion.AnimateOnVisible="True"
-                              views:FluentMotion.SlideOffsetY="-4"
                               Margin="4,12,4,4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1.5*" />
@@ -894,15 +754,9 @@
                              VerticalAlignment="Center"
                              Stretch="Uniform"
                              SnapsToDevicePixels="False">
-                        <Viewbox.Resources>
-                            <Storyboard x:Key="GeminiLogoStoryboard" RepeatBehavior="Forever">
-                                <DoubleAnimation Storyboard.TargetName="GeminiColorRotate" Storyboard.TargetProperty="Angle" From="0" To="360" Duration="0:0:5" />
-                            </Storyboard>
-                        </Viewbox.Resources>
                         <Grid Width="24" Height="24" Background="#3186FF"
                               Clip="M11.4,1.1 A0.65,0.65 0 0 1 12.6,1.1 C14.0,6.6 17.4,10.0 22.9,11.4 A0.65,0.65 0 0 1 22.9,12.6 C17.4,14.0 14.0,17.4 12.6,22.9 A0.65,0.65 0 0 1 11.4,22.9 C10.0,17.4 6.6,14.0 1.1,12.6 A0.65,0.65 0 0 1 1.1,11.4 C6.6,10.0 10.0,6.6 11.4,1.1 Z">
-                            <Grid Width="30" Height="30" Margin="-3" RenderTransformOrigin="0.5,0.5">
-                                <Grid.RenderTransform><RotateTransform x:Name="GeminiColorRotate" Angle="0" /></Grid.RenderTransform>
+                            <Grid Width="30" Height="30" Margin="-3">
                                 <Rectangle>
                                     <Rectangle.Fill>
                                         <RadialGradientBrush Center="0.48,0.14" GradientOrigin="0.48,0.14" RadiusX="0.46" RadiusY="0.45">

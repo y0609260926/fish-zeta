@@ -2,8 +2,6 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Fish.Precursor.EngineRender.ViewModels;
 
@@ -55,9 +53,7 @@ public partial class WeatherWidgetView : UserControl
 
     private void AnimateSearchEntrance()
     {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        CitySearchOverlay.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease });
-        SearchSlideTransform.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8.0, 0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease });
+        WidgetMotion.FadeIn(CitySearchOverlay, fromOpacity: 0.0, durationMs: WidgetMotion.FastDurationMs);
     }
 
     private void CitySearchBox_KeyDown(object sender, KeyEventArgs e)

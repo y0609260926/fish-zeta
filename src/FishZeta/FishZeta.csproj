@@ -17,8 +17,8 @@
     <RootNamespace>FishZeta</RootNamespace>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <UICulture>zh-Hans</UICulture>
-    <Version>2.0.0</Version>
-    <AppBuildVersion>26A205</AppBuildVersion>
+    <Version>2.0.1</Version>
+    <AppBuildVersion>26A207</AppBuildVersion>
     <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>

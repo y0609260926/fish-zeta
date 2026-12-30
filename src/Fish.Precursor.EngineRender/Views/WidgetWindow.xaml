@@ -155,17 +155,13 @@
                 </ContentControl.LayoutTransform>
             </ContentControl>
 
-            <!-- Smooth Inline Quick Settings Overlay -->
+            <!-- Inline Quick Settings Overlay -->
             <views:WidgetSettingsOverlay x:Name="SettingsOverlay"
-                                         Visibility="{Binding IsSettingsOpen, Converter={StaticResource WidgetBoolToVis}}"
-                                         Opacity="0">
+                                         Visibility="{Binding IsSettingsOpen, Converter={StaticResource WidgetBoolToVis}}">
                 <views:WidgetSettingsOverlay.LayoutTransform>
                     <ScaleTransform ScaleX="{Binding OverlayElementScale}"
                                     ScaleY="{Binding OverlayElementScale}" />
                 </views:WidgetSettingsOverlay.LayoutTransform>
-                <views:WidgetSettingsOverlay.RenderTransform>
-                    <TranslateTransform Y="8" />
-                </views:WidgetSettingsOverlay.RenderTransform>
             </views:WidgetSettingsOverlay>
 
             <!-- Hover-Revealed Theme-Adaptive Action Capsule (Settings / Lock / Refresh / Remove) -->

@@ -63,9 +63,6 @@ public partial class FenceSettingsDialog : Window
     private void Window_SourceInitialized(object? sender, EventArgs e)
         => DesktopHostHelper.ApplyFluentDialogBackdrop(this);
 
-    private void Window_Loaded(object sender, RoutedEventArgs e)
-        => FluentMotion.RunEntranceDeferred(ScrollContentHost, fromOpacity: 0.0, offsetX: 0.0, offsetY: 6.0, durationMs: 180);
-
     private void CloseButton_Click(object sender, RoutedEventArgs e)
         => Close();
 

@@ -17,7 +17,6 @@
         TextOptions.TextRenderingMode="ClearType"
         SourceInitialized="Window_SourceInitialized"
         Loaded="Window_Loaded"
-        Closing="Window_Closing"
         PreviewKeyDown="Window_PreviewKeyDown">
 
     <WindowChrome.WindowChrome>
@@ -29,14 +28,8 @@
     </WindowChrome.WindowChrome>
 
     <Grid>
-        <!-- Unified animated dialog root -->
-        <Grid x:Name="DialogRoot" RenderTransformOrigin="0.5,0.5">
-            <Grid.RenderTransform>
-                <TransformGroup>
-                    <ScaleTransform x:Name="DialogScale" ScaleX="1" ScaleY="1" />
-                    <TranslateTransform x:Name="DialogTranslate" Y="0" />
-                </TransformGroup>
-            </Grid.RenderTransform>
+        <!-- Unified dialog root -->
+        <Grid x:Name="DialogRoot">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
@@ -73,11 +66,7 @@
                             BorderThickness="0"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            RenderTransformOrigin="0.5,0.5"
                             SnapsToDevicePixels="True">
-                        <Border.RenderTransform>
-                            <ScaleTransform x:Name="IconScale" ScaleX="1" ScaleY="1" />
-                        </Border.RenderTransform>
                         <Viewbox Width="18" Height="18" Stretch="Uniform" SnapsToDevicePixels="False">
                             <Canvas Width="24" Height="24">
                                 <!-- Info (i) -->

@@ -17,8 +17,7 @@
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType"
-        SourceInitialized="Window_SourceInitialized"
-        Loaded="Window_Loaded">
+        SourceInitialized="Window_SourceInitialized">
 
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="36"
@@ -168,8 +167,7 @@
                                         <StackPanel Orientation="Horizontal"
                                                     HorizontalAlignment="Center"
                                                     VerticalAlignment="Center"
-                                                    views:FluentMotion.AnimateOnVisible="True"
-                                                    views:FluentMotion.SlideOffsetY="4">
+                                                    views:FluentMotion.AnimateOnVisible="True">
                                             <StackPanel.Style>
                                                 <Style TargetType="StackPanel">
                                                     <Setter Property="Visibility" Value="Visible" />
@@ -203,7 +201,6 @@
                                         <!-- List View Preview -->
                                         <StackPanel Visibility="{Binding IsListView, Converter={StaticResource BoolToVis}}"
                                                     views:FluentMotion.AnimateOnVisible="True"
-                                                    views:FluentMotion.SlideOffsetY="4"
                                                     VerticalAlignment="Center">
                                             <Border CornerRadius="4" Background="{DynamicResource AccentSubtleFillBrush}" Padding="6,4" Margin="0,0,0,4">
                                                 <Grid>

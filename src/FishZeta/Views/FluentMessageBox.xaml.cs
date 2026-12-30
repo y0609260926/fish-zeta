@@ -1,10 +1,7 @@
-using System.ComponentModel;
 using System.Media;
 using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
 using FishZeta.Interop;
 using FishZeta.Resources;
 using WpfButton = System.Windows.Controls.Button;
@@ -30,9 +27,6 @@ public partial class FluentMessageBox : Window
     private readonly MessageBoxImage _icon;
     private readonly MessageBoxResult _dismissResult;
     private WpfButton? _initialFocusButton;
-    private EventHandler? _pendingEntranceHandler;
-    private bool _isExitAnimating;
-    private bool _allowImmediateClose;
 
     public MessageBoxResult Result { get; private set; } = MessageBoxResult.None;
     public string? SelectedActionId { get; private set; }
@@ -303,9 +297,6 @@ public partial class FluentMessageBox : Window
             btn.SetResourceReference(StyleProperty, spec.StyleResourceKey);
             btn.Click += (_, _) =>
             {
-                if (_isExitAnimating)
-                    return;
-
                 Result = spec.Result;
                 Close();
             };
@@ -375,9 +366,6 @@ public partial class FluentMessageBox : Window
             btn.SetResourceReference(StyleProperty, spec.StyleResourceKey);
             btn.Click += (_, _) =>
             {
-                if (_isExitAnimating)
-                    return;
-
                 action.OnClick?.Invoke();
                 if (action.CloseOnClick)
                 {
@@ -398,150 +386,13 @@ public partial class FluentMessageBox : Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        if (SystemParameters.ClientAreaAnimation)
-        {
-            DialogRoot.Opacity = 0.0;
-            DialogScale.ScaleX = 0.95;
-            DialogScale.ScaleY = 0.95;
-            DialogTranslate.Y = 8.0;
-
-            var animateIcon = IconHost.Visibility == Visibility.Visible;
-            if (animateIcon)
-            {
-                IconScale.ScaleX = 0.78;
-                IconScale.ScaleY = 0.78;
-            }
-
-            CancelPendingEntrance();
-            _pendingEntranceHandler = (_, _) =>
-            {
-                CancelPendingEntrance();
-                if (_isExitAnimating || !IsLoaded)
-                    return;
-
-                var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
-                easeOut.Freeze();
-
-                DialogRoot.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160))
-                {
-                    EasingFunction = easeOut,
-                    FillBehavior = FillBehavior.Stop
-                });
-                DialogRoot.Opacity = 1.0;
-
-                var scaleDuration = TimeSpan.FromMilliseconds(210);
-                DialogScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.95, 1.0, scaleDuration)
-                {
-                    EasingFunction = easeOut,
-                    FillBehavior = FillBehavior.Stop
-                });
-                DialogScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.95, 1.0, scaleDuration)
-                {
-                    EasingFunction = easeOut,
-                    FillBehavior = FillBehavior.Stop
-                });
-                DialogScale.ScaleX = 1.0;
-                DialogScale.ScaleY = 1.0;
-
-                DialogTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(8.0, 0.0, scaleDuration)
-                {
-                    EasingFunction = easeOut,
-                    FillBehavior = FillBehavior.Stop
-                });
-                DialogTranslate.Y = 0.0;
-
-                if (animateIcon)
-                {
-                    var backEase = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.38 };
-                    backEase.Freeze();
-                    var iconDuration = TimeSpan.FromMilliseconds(260);
-                    IconScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.78, 1.0, iconDuration)
-                    {
-                        EasingFunction = backEase,
-                        FillBehavior = FillBehavior.Stop
-                    });
-                    IconScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.78, 1.0, iconDuration)
-                    {
-                        EasingFunction = backEase,
-                        FillBehavior = FillBehavior.Stop
-                    });
-                    IconScale.ScaleX = 1.0;
-                    IconScale.ScaleY = 1.0;
-                }
-            };
-            CompositionTarget.Rendering += _pendingEntranceHandler;
-        }
-
         Activate();
         _initialFocusButton?.Focus();
         PlaySystemSound(_icon);
     }
 
-    private void CancelPendingEntrance()
-    {
-        if (_pendingEntranceHandler is not null)
-        {
-            CompositionTarget.Rendering -= _pendingEntranceHandler;
-            _pendingEntranceHandler = null;
-        }
-    }
-
-    private void Window_Closing(object? sender, CancelEventArgs e)
-    {
-        CancelPendingEntrance();
-
-        if (_allowImmediateClose || !SystemParameters.ClientAreaAnimation || !IsLoaded || !IsVisible)
-            return;
-
-        e.Cancel = true;
-        if (_isExitAnimating)
-            return;
-
-        _isExitAnimating = true;
-        IsHitTestVisible = false;
-
-        var easeIn = new CubicEase { EasingMode = EasingMode.EaseIn };
-        easeIn.Freeze();
-        var exitDuration = TimeSpan.FromMilliseconds(115);
-
-        var fadeOut = new DoubleAnimation(DialogRoot.Opacity, 0.0, exitDuration)
-        {
-            EasingFunction = easeIn,
-            FillBehavior = FillBehavior.HoldEnd
-        };
-        fadeOut.Completed += (_, _) =>
-        {
-            _allowImmediateClose = true;
-            Close();
-        };
-
-        var scaleOutX = new DoubleAnimation(DialogScale.ScaleX, 0.96, exitDuration)
-        {
-            EasingFunction = easeIn,
-            FillBehavior = FillBehavior.HoldEnd
-        };
-        var scaleOutY = new DoubleAnimation(DialogScale.ScaleY, 0.96, exitDuration)
-        {
-            EasingFunction = easeIn,
-            FillBehavior = FillBehavior.HoldEnd
-        };
-        var translateOut = new DoubleAnimation(DialogTranslate.Y, 5.0, exitDuration)
-        {
-            EasingFunction = easeIn,
-            FillBehavior = FillBehavior.HoldEnd
-        };
-
-        DialogScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleOutX);
-        DialogScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleOutY);
-        DialogTranslate.BeginAnimation(TranslateTransform.YProperty, translateOut);
-        DialogRoot.BeginAnimation(OpacityProperty, fadeOut);
-    }
-
     private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_isExitAnimating)
-            return;
-
         Result = _dismissResult;
         Close();
     }
@@ -550,12 +401,6 @@ public partial class FluentMessageBox : Window
     {
         if (e.Key == Key.Escape)
         {
-            if (_isExitAnimating)
-            {
-                e.Handled = true;
-                return;
-            }
-
             Result = _dismissResult;
             Close();
             e.Handled = true;

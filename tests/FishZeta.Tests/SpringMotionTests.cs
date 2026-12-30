@@ -169,4 +169,49 @@ public sealed class SpringMotionTests
         Assert.False(MotionHoldCoordinator.IsAnyMotionActive);
         vm.CancelPendingReload();
     }
+
+    [Fact]
+    public void FluentMotion_SharedEasingsAndTimings_FollowRestrainedNativeStandard()
+    {
+        Assert.True(FluentMotion.StandardEaseOut.IsFrozen);
+        Assert.True(FluentMotion.StandardEaseIn.IsFrozen);
+        Assert.True(FluentMotion.StandardEaseInOut.IsFrozen);
+        Assert.InRange(FluentMotion.FastDurationMs, 80, 140);
+        Assert.InRange(FluentMotion.StandardDurationMs, 110, 180);
+        Assert.InRange(FluentMotion.SpatialDurationMs, 140, 220);
+
+        Assert.True(Fish.Precursor.EngineRender.Views.WidgetMotion.StandardEaseOut.IsFrozen);
+        Assert.Equal(FluentMotion.FastDurationMs, Fish.Precursor.EngineRender.Views.WidgetMotion.FastDurationMs);
+        Assert.Equal(FluentMotion.StandardDurationMs, Fish.Precursor.EngineRender.Views.WidgetMotion.StandardDurationMs);
+    }
+
+    [Fact]
+    public void FluentMotion_RotateWhen_BeforeLoad_SnapsImmediatelyWithoutAnimation()
+    {
+        Exception? threadEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var border = new System.Windows.Controls.Border();
+                FluentMotion.SetRotateToAngle(border, 90.0);
+                FluentMotion.SetRotateWhen(border, true);
+
+                var rt = Assert.IsType<System.Windows.Media.RotateTransform>(border.RenderTransform);
+                Assert.Equal(90.0, rt.Angle, precision: 3);
+
+                FluentMotion.SetRotateWhen(border, false);
+                Assert.Equal(0.0, rt.Angle, precision: 3);
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(threadEx);
+    }
 }

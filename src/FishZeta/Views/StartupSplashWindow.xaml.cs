@@ -248,16 +248,7 @@ public partial class StartupSplashWindow : Window
         else
         {
             SplashCard.Opacity = 1;
-            CardScale.ScaleX = 1;
-            CardScale.ScaleY = 1;
             CardTranslate.Y = 0;
-            EmblemScale.ScaleX = 1;
-            EmblemScale.ScaleY = 1;
-            WordmarkContainer.Opacity = 1;
-            WordmarkTranslate.X = 0;
-            VersionContainer.Opacity = 1;
-            VersionTranslate.Y = 0;
-            AccentRevealScale.ScaleX = 1;
         }
 
         _minDisplayTimer.Start();

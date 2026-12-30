@@ -14,14 +14,6 @@ namespace FishZeta.Views;
 internal static class ThemeCrossFade
 {
     private const int MaxCapturePixels = 4096;
-    private static readonly CubicEase FadeEase = CreateEase();
-
-    private static CubicEase CreateEase()
-    {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        ease.Freeze();
-        return ease;
-    }
 
     public static Session CaptureVisibleWindows(System.Windows.Application app)
     {
@@ -103,7 +95,7 @@ internal static class ThemeCrossFade
             _entries = entries;
         }
 
-        public void PlayAndRelease(int durationMs = 200)
+        public void PlayAndRelease(int durationMs = 150)
         {
             if (_started || _entries.Count == 0)
                 return;
@@ -142,7 +134,7 @@ internal static class ThemeCrossFade
 
                 var fade = new DoubleAnimation(1.0, 0.0, duration)
                 {
-                    EasingFunction = FadeEase
+                    EasingFunction = FluentMotion.StandardEaseOut
                 };
                 fade.Completed += (_, _) =>
                 {
@@ -182,7 +174,10 @@ internal static class ThemeCrossFade
 
         protected override void OnRender(DrawingContext drawingContext)
         {
-            drawingContext.DrawImage(_snapshot, new Rect(new System.Windows.Point(0, 0), _renderSize));
+            var size = AdornedElement.RenderSize;
+            if (size.Width <= 0 || size.Height <= 0)
+                size = _renderSize;
+            drawingContext.DrawImage(_snapshot, new Rect(new System.Windows.Point(0, 0), size));
         }
     }
 }

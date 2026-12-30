@@ -1,17 +1,32 @@
-using System.Runtime.CompilerServices;
 using System.Windows;
-using System.Windows.Data;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
 namespace FishZeta.Views;
 
 /// <summary>
-/// Lightweight WinUI 3-style entrance and state-change transitions (150-200ms CubicEase).
-/// Respects <see cref="SystemParameters.ClientAreaAnimation"/>.
+/// Unified, restrained Windows 11 motion primitives.
+/// Zero overshoot (no BackEase), strictly respects <see cref="SystemParameters.ClientAreaAnimation"/>,
+/// and never replays state transitions during initial window load.
 /// </summary>
 public static class FluentMotion
 {
+    public const int FastDurationMs = 110;
+    public const int StandardDurationMs = 140;
+    public const int SpatialDurationMs = 180;
+
+    public static CubicEase StandardEaseOut { get; } = CreateFrozenEase(EasingMode.EaseOut);
+    public static CubicEase StandardEaseIn { get; } = CreateFrozenEase(EasingMode.EaseIn);
+    public static CubicEase StandardEaseInOut { get; } = CreateFrozenEase(EasingMode.EaseInOut);
+
+    private static CubicEase CreateFrozenEase(EasingMode mode)
+    {
+        var ease = new CubicEase { EasingMode = mode };
+        ease.Freeze();
+        return ease;
+    }
+
     public static readonly DependencyProperty AnimateOnVisibleProperty =
         DependencyProperty.RegisterAttached(
             "AnimateOnVisible",
@@ -19,38 +34,48 @@ public static class FluentMotion
             typeof(FluentMotion),
             new PropertyMetadata(false, OnAnimateOnVisibleChanged));
 
-    public static readonly DependencyProperty SlideOffsetYProperty =
+    public static readonly DependencyProperty ToggleKnobTravelProperty =
         DependencyProperty.RegisterAttached(
-            "SlideOffsetY",
+            "ToggleKnobTravel",
             typeof(double),
             typeof(FluentMotion),
-            new PropertyMetadata(8.0));
+            new PropertyMetadata(0.0, OnToggleKnobTravelChanged));
 
-    public static readonly DependencyProperty SlideOffsetXProperty =
+    public static readonly DependencyProperty RotateWhenProperty =
         DependencyProperty.RegisterAttached(
-            "SlideOffsetX",
-            typeof(double),
-            typeof(FluentMotion),
-            new PropertyMetadata(0.0));
-
-    public static readonly DependencyProperty AnimateOnTargetUpdatedProperty =
-        DependencyProperty.RegisterAttached(
-            "AnimateOnTargetUpdated",
+            "RotateWhen",
             typeof(bool),
             typeof(FluentMotion),
-            new PropertyMetadata(false, OnAnimateOnTargetUpdatedChanged));
+            new PropertyMetadata(false, OnRotateWhenChanged));
+
+    public static readonly DependencyProperty RotateToAngleProperty =
+        DependencyProperty.RegisterAttached(
+            "RotateToAngle",
+            typeof(double),
+            typeof(FluentMotion),
+            new PropertyMetadata(180.0, OnRotateToAngleChanged));
+
+    public static readonly DependencyProperty SpinWhenProperty =
+        DependencyProperty.RegisterAttached(
+            "SpinWhen",
+            typeof(bool),
+            typeof(FluentMotion),
+            new PropertyMetadata(false, OnSpinWhenChanged));
 
     public static bool GetAnimateOnVisible(DependencyObject obj) => (bool)obj.GetValue(AnimateOnVisibleProperty);
     public static void SetAnimateOnVisible(DependencyObject obj, bool value) => obj.SetValue(AnimateOnVisibleProperty, value);
 
-    public static double GetSlideOffsetY(DependencyObject obj) => (double)obj.GetValue(SlideOffsetYProperty);
-    public static void SetSlideOffsetY(DependencyObject obj, double value) => obj.SetValue(SlideOffsetYProperty, value);
+    public static double GetToggleKnobTravel(DependencyObject obj) => (double)obj.GetValue(ToggleKnobTravelProperty);
+    public static void SetToggleKnobTravel(DependencyObject obj, double value) => obj.SetValue(ToggleKnobTravelProperty, value);
 
-    public static double GetSlideOffsetX(DependencyObject obj) => (double)obj.GetValue(SlideOffsetXProperty);
-    public static void SetSlideOffsetX(DependencyObject obj, double value) => obj.SetValue(SlideOffsetXProperty, value);
+    public static bool GetRotateWhen(DependencyObject obj) => (bool)obj.GetValue(RotateWhenProperty);
+    public static void SetRotateWhen(DependencyObject obj, bool value) => obj.SetValue(RotateWhenProperty, value);
 
-    public static bool GetAnimateOnTargetUpdated(DependencyObject obj) => (bool)obj.GetValue(AnimateOnTargetUpdatedProperty);
-    public static void SetAnimateOnTargetUpdated(DependencyObject obj, bool value) => obj.SetValue(AnimateOnTargetUpdatedProperty, value);
+    public static double GetRotateToAngle(DependencyObject obj) => (double)obj.GetValue(RotateToAngleProperty);
+    public static void SetRotateToAngle(DependencyObject obj, double value) => obj.SetValue(RotateToAngleProperty, value);
+
+    public static bool GetSpinWhen(DependencyObject obj) => (bool)obj.GetValue(SpinWhenProperty);
+    public static void SetSpinWhen(DependencyObject obj, bool value) => obj.SetValue(SpinWhenProperty, value);
 
     private static void OnAnimateOnVisibleChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -63,139 +88,229 @@ public static class FluentMotion
             fe.IsVisibleChanged -= Element_IsVisibleChanged;
     }
 
-    private static void OnAnimateOnTargetUpdatedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static void Element_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe)
+            return;
+
+        if (e.NewValue is not true)
+        {
+            fe.BeginAnimation(UIElement.OpacityProperty, null);
+            return;
+        }
+
+        // Only fade in when toggled visible after initial layout load, never on window open.
+        if (!fe.IsLoaded)
+            return;
+
+        FadeIn(fe, fromOpacity: 0.0, durationMs: FastDurationMs);
+    }
+
+    private static void OnToggleKnobTravelChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not ToggleButton tb)
+            return;
+
+        tb.Loaded -= Toggle_Loaded;
+        tb.Checked -= Toggle_CheckedStateChanged;
+        tb.Unchecked -= Toggle_CheckedStateChanged;
+
+        if ((double)e.NewValue > 0.0)
+        {
+            tb.Loaded += Toggle_Loaded;
+            tb.Checked += Toggle_CheckedStateChanged;
+            tb.Unchecked += Toggle_CheckedStateChanged;
+            if (tb.IsLoaded)
+                SyncToggleKnob(tb, animate: false);
+        }
+    }
+
+    private static void Toggle_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton tb)
+            SyncToggleKnob(tb, animate: false);
+    }
+
+    private static void Toggle_CheckedStateChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton tb)
+            SyncToggleKnob(tb, animate: tb.IsLoaded && tb.IsVisible);
+    }
+
+    internal static void SyncToggleKnob(ToggleButton tb, bool animate)
+    {
+        if (tb.Template?.FindName("PART_KnobTranslate", tb) is not TranslateTransform knob || knob.IsFrozen)
+            return;
+
+        var targetX = tb.IsChecked == true ? GetToggleKnobTravel(tb) : 0.0;
+        if (!animate || !SystemParameters.ClientAreaAnimation)
+        {
+            knob.BeginAnimation(TranslateTransform.XProperty, null);
+            knob.X = targetX;
+            return;
+        }
+
+        var fromX = knob.X;
+        knob.BeginAnimation(TranslateTransform.XProperty, null);
+        knob.X = targetX;
+        if (Math.Abs(fromX - targetX) <= 0.1)
+            return;
+
+        var slide = new DoubleAnimation(fromX, targetX, TimeSpan.FromMilliseconds(FastDurationMs))
+        {
+            EasingFunction = StandardEaseOut,
+            FillBehavior = FillBehavior.Stop
+        };
+        knob.BeginAnimation(TranslateTransform.XProperty, slide);
+    }
+
+    private static void OnRotateWhenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not FrameworkElement fe)
             return;
 
-        if ((bool)e.NewValue)
-            fe.TargetUpdated += Element_TargetUpdated;
-        else
-            fe.TargetUpdated -= Element_TargetUpdated;
+        fe.Loaded -= Rotate_Loaded;
+        fe.Loaded += Rotate_Loaded;
+        SyncRotation(fe, animate: fe.IsLoaded && fe.IsVisible);
     }
 
-    private static void Element_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    private static void OnRotateToAngleChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (sender is not FrameworkElement fe || e.NewValue is not true)
-            return;
-
-        RunEntrance(fe, fromOpacity: 0.0, offsetX: GetSlideOffsetX(fe), offsetY: GetSlideOffsetY(fe), durationMs: 200);
+        if (d is FrameworkElement fe && fe.IsLoaded)
+            SyncRotation(fe, animate: false);
     }
 
-    private static void Element_TargetUpdated(object? sender, DataTransferEventArgs e)
+    private static void Rotate_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement fe || !fe.IsLoaded || !fe.IsVisible)
-            return;
-
-        RunEntrance(fe, fromOpacity: 0.25, offsetX: 0.0, offsetY: 3.0, durationMs: 160);
+        if (sender is FrameworkElement fe)
+            SyncRotation(fe, animate: false);
     }
 
-    private static readonly CubicEase SharedEaseOut = CreateFrozenEase();
-    private static readonly ConditionalWeakTable<FrameworkElement, PendingDeferredEntrance> PendingEntrances = new();
-
-    private sealed class PendingDeferredEntrance
+    private static void SyncRotation(FrameworkElement fe, bool animate)
     {
-        public EventHandler? Handler;
-        public RoutedEventHandler? UnloadedHandler;
-        public int Generation;
+        var rt = EnsureMutableRotateTransform(fe);
+        var targetAngle = GetRotateWhen(fe) ? GetRotateToAngle(fe) : 0.0;
 
-        public void Cancel(FrameworkElement fe)
+        if (!animate || !SystemParameters.ClientAreaAnimation)
         {
-            if (Handler is not null)
-            {
-                CompositionTarget.Rendering -= Handler;
-                Handler = null;
-            }
-            if (UnloadedHandler is not null)
-            {
-                fe.Unloaded -= UnloadedHandler;
-                UnloadedHandler = null;
-            }
+            rt.BeginAnimation(RotateTransform.AngleProperty, null);
+            rt.Angle = targetAngle;
+            return;
+        }
+
+        var fromAngle = rt.Angle;
+        rt.BeginAnimation(RotateTransform.AngleProperty, null);
+        rt.Angle = targetAngle;
+        if (Math.Abs(fromAngle - targetAngle) <= 0.1)
+            return;
+
+        var anim = new DoubleAnimation(fromAngle, targetAngle, TimeSpan.FromMilliseconds(StandardDurationMs))
+        {
+            EasingFunction = StandardEaseOut,
+            FillBehavior = FillBehavior.Stop
+        };
+        rt.BeginAnimation(RotateTransform.AngleProperty, anim);
+    }
+
+    private static void OnSpinWhenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement fe)
+            return;
+
+        fe.Loaded -= Spin_StateEvent;
+        fe.Unloaded -= Spin_StopEvent;
+        fe.IsVisibleChanged -= Spin_IsVisibleChanged;
+
+        if ((bool)e.NewValue)
+        {
+            fe.Loaded += Spin_StateEvent;
+            fe.Unloaded += Spin_StopEvent;
+            fe.IsVisibleChanged += Spin_IsVisibleChanged;
+        }
+
+        SyncSpin(fe);
+    }
+
+    private static void Spin_StateEvent(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe)
+            SyncSpin(fe);
+    }
+
+    private static void Spin_StopEvent(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe)
+            StopSpin(fe);
+    }
+
+    private static void Spin_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is FrameworkElement fe)
+            SyncSpin(fe);
+    }
+
+    private static void SyncSpin(FrameworkElement fe)
+    {
+        if (!GetSpinWhen(fe) || !fe.IsLoaded || !fe.IsVisible || !SystemParameters.ClientAreaAnimation)
+        {
+            StopSpin(fe);
+            return;
+        }
+
+        var rt = EnsureMutableRotateTransform(fe);
+        var spin = new DoubleAnimation(0.0, 360.0, TimeSpan.FromMilliseconds(1000))
+        {
+            RepeatBehavior = RepeatBehavior.Forever
+        };
+        rt.BeginAnimation(RotateTransform.AngleProperty, spin);
+    }
+
+    private static void StopSpin(FrameworkElement fe)
+    {
+        if (TryFindMutableRotateTransform(fe) is { } rt)
+        {
+            rt.BeginAnimation(RotateTransform.AngleProperty, null);
+            rt.Angle = 0.0;
         }
     }
 
-    private static CubicEase CreateFrozenEase()
+    public static void FadeIn(FrameworkElement fe, double fromOpacity = 0.0, int durationMs = FastDurationMs)
     {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        ease.Freeze();
-        return ease;
+        fe.BeginAnimation(UIElement.OpacityProperty, null);
+        fe.Opacity = 1.0;
+
+        if (!SystemParameters.ClientAreaAnimation || fromOpacity >= 0.99)
+            return;
+
+        var fade = new DoubleAnimation(fromOpacity, 1.0, TimeSpan.FromMilliseconds(durationMs))
+        {
+            EasingFunction = StandardEaseOut,
+            FillBehavior = FillBehavior.Stop
+        };
+        fe.BeginAnimation(UIElement.OpacityProperty, fade);
     }
 
-    /// <summary>
-    /// Prepares the element in its initial entrance pose and defers starting the animation
-    /// until after the first layout/backdrop frame has rendered, preventing first-frame work
-    /// from swallowing the opening frames of the transition.
-    /// </summary>
-    public static void RunEntranceDeferred(FrameworkElement fe, double fromOpacity, double offsetX, double offsetY, int durationMs)
+    public static void AnimateOpacity(UIElement element, double toOpacity, int durationMs = FastDurationMs)
     {
-        var pending = PendingEntrances.GetOrCreateValue(fe);
-        pending.Cancel(fe);
-        var generation = ++pending.Generation;
-
         if (!SystemParameters.ClientAreaAnimation)
         {
-            fe.BeginAnimation(UIElement.OpacityProperty, null);
-            fe.Opacity = 1.0;
+            element.BeginAnimation(UIElement.OpacityProperty, null);
+            element.Opacity = toOpacity;
             return;
         }
 
-        // Hold the element in its starting pose until the first frame has laid out.
-        fe.BeginAnimation(UIElement.OpacityProperty, null);
-        fe.Opacity = fromOpacity;
+        var fromOpacity = element.Opacity;
+        element.BeginAnimation(UIElement.OpacityProperty, null);
+        element.Opacity = toOpacity;
+        if (Math.Abs(fromOpacity - toOpacity) <= 0.005)
+            return;
 
-        if (Math.Abs(offsetX) > 0.01 || Math.Abs(offsetY) > 0.01)
+        var anim = new DoubleAnimation(fromOpacity, toOpacity, TimeSpan.FromMilliseconds(durationMs))
         {
-            var tt = EnsureMutableTranslateTransform(fe);
-            tt.BeginAnimation(TranslateTransform.XProperty, null);
-            tt.BeginAnimation(TranslateTransform.YProperty, null);
-            if (Math.Abs(offsetX) > 0.01)
-                tt.X = offsetX;
-            if (Math.Abs(offsetY) > 0.01)
-                tt.Y = offsetY;
-        }
-
-        RoutedEventHandler? onUnloaded = null;
-        EventHandler? onRender = null;
-
-        void RestoreStaticPose()
-        {
-            fe.Opacity = 1.0;
-            if (Math.Abs(offsetX) > 0.01 || Math.Abs(offsetY) > 0.01)
-            {
-                var tt = EnsureMutableTranslateTransform(fe);
-                if (Math.Abs(offsetX) > 0.01)
-                    tt.X = 0.0;
-                if (Math.Abs(offsetY) > 0.01)
-                    tt.Y = 0.0;
-            }
-        }
-
-        onUnloaded = (_, _) =>
-        {
-            if (pending.Generation == generation)
-            {
-                pending.Cancel(fe);
-                RestoreStaticPose();
-            }
+            EasingFunction = StandardEaseOut,
+            FillBehavior = FillBehavior.Stop
         };
-
-        onRender = (_, _) =>
-        {
-            if (pending.Generation != generation)
-                return;
-
-            pending.Cancel(fe);
-            RestoreStaticPose();
-            if (!fe.IsLoaded)
-                return;
-
-            RunEntrance(fe, fromOpacity, offsetX, offsetY, durationMs);
-        };
-
-        pending.Handler = onRender;
-        pending.UnloadedHandler = onUnloaded;
-        fe.Unloaded += onUnloaded;
-        CompositionTarget.Rendering += onRender;
+        element.BeginAnimation(UIElement.OpacityProperty, anim);
     }
 
     internal static TranslateTransform EnsureMutableTranslateTransform(FrameworkElement fe)
@@ -229,43 +344,44 @@ public static class FluentMotion
         return created;
     }
 
-    public static void RunEntrance(FrameworkElement fe, double fromOpacity, double offsetX, double offsetY, int durationMs)
+    internal static RotateTransform EnsureMutableRotateTransform(FrameworkElement fe)
     {
-        if (!SystemParameters.ClientAreaAnimation)
-            return;
+        if (TryFindMutableRotateTransform(fe) is { } existing)
+            return existing;
 
-        var duration = TimeSpan.FromMilliseconds(durationMs);
+        if (fe.RenderTransformOrigin == default)
+            fe.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
 
-        var fade = new DoubleAnimation(fromOpacity, 1.0, duration)
+        if (fe.RenderTransform is TransformGroup group && !group.IsFrozen)
         {
-            EasingFunction = SharedEaseOut,
-            FillBehavior = FillBehavior.Stop
-        };
-        fe.BeginAnimation(UIElement.OpacityProperty, fade);
-
-        if (Math.Abs(offsetX) > 0.01 || Math.Abs(offsetY) > 0.01)
-        {
-            var tt = EnsureMutableTranslateTransform(fe);
-
-            if (Math.Abs(offsetX) > 0.01)
-            {
-                var slideX = new DoubleAnimation(offsetX, 0.0, duration)
-                {
-                    EasingFunction = SharedEaseOut,
-                    FillBehavior = FillBehavior.Stop
-                };
-                tt.BeginAnimation(TranslateTransform.XProperty, slideX);
-            }
-
-            if (Math.Abs(offsetY) > 0.01)
-            {
-                var slideY = new DoubleAnimation(offsetY, 0.0, duration)
-                {
-                    EasingFunction = SharedEaseOut,
-                    FillBehavior = FillBehavior.Stop
-                };
-                tt.BeginAnimation(TranslateTransform.YProperty, slideY);
-            }
+            var added = new RotateTransform();
+            group.Children.Add(added);
+            return added;
         }
+
+        if (fe.RenderTransform is not null && !ReferenceEquals(fe.RenderTransform, Transform.Identity))
+        {
+            var rt = new RotateTransform();
+            var newGroup = new TransformGroup();
+            newGroup.Children.Add(fe.RenderTransform);
+            newGroup.Children.Add(rt);
+            fe.RenderTransform = newGroup;
+            return rt;
+        }
+
+        var created = new RotateTransform();
+        fe.RenderTransform = created;
+        return created;
+    }
+
+    private static RotateTransform? TryFindMutableRotateTransform(FrameworkElement fe)
+    {
+        if (fe.RenderTransform is RotateTransform existing && !existing.IsFrozen)
+            return existing;
+
+        if (fe.RenderTransform is TransformGroup group && !group.IsFrozen)
+            return group.Children.OfType<RotateTransform>().FirstOrDefault(t => !t.IsFrozen);
+
+        return null;
     }
 }

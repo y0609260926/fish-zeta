@@ -22,9 +22,6 @@ public partial class RulesWindow : Window
     private void Window_SourceInitialized(object? sender, EventArgs e)
         => DesktopHostHelper.ApplyFluentDialogBackdrop(this);
 
-    private void Window_Loaded(object sender, RoutedEventArgs e)
-        => FluentMotion.RunEntranceDeferred(WorkspaceGrid, fromOpacity: 0.0, offsetX: 0.0, offsetY: 6.0, durationMs: 180);
-
     private void MinimizeButton_Click(object sender, RoutedEventArgs e)
         => WindowState = WindowState.Minimized;
 

@@ -48,6 +48,11 @@ public partial class WidgetWindow : Window
         MouseEnter += (_, _) => SetChromeHovered(true);
         MouseLeave += (_, _) => SetChromeHovered(false);
         ContextMenuOpening += OnContextMenuOpening;
+        ContextMenuClosing += (_, _) =>
+        {
+            if (!IsMouseOver && !_isResizing)
+                SetChromeHovered(false);
+        };
         Closed += OnWindowClosed;
 
         BuildContextMenu();
@@ -108,19 +113,20 @@ public partial class WidgetWindow : Window
 
     private void AnimateSettingsEntrance()
     {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
-        var slideAnim = new DoubleAnimation(8.0, 0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease };
-        SettingsOverlay.BeginAnimation(OpacityProperty, fadeAnim);
-        if (SettingsOverlay.RenderTransform is TranslateTransform slideTransform)
-            slideTransform.BeginAnimation(TranslateTransform.YProperty, slideAnim);
+        WidgetMotion.FadeIn(SettingsOverlay, fromOpacity: 0.35, durationMs: WidgetMotion.FastDurationMs);
     }
 
     private void OnRefreshTriggered()
     {
-        var spin = new DoubleAnimation(0.0, 360.0, TimeSpan.FromMilliseconds(460))
+        if (!SystemParameters.ClientAreaAnimation)
+            return;
+
+        RefreshIconRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        RefreshIconRotate.Angle = 0.0;
+        var spin = new DoubleAnimation(0.0, 360.0, TimeSpan.FromMilliseconds(420))
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            EasingFunction = WidgetMotion.StandardEaseOut,
+            FillBehavior = FillBehavior.Stop
         };
         RefreshIconRotate.BeginAnimation(RotateTransform.AngleProperty, spin);
     }
@@ -149,13 +155,11 @@ public partial class WidgetWindow : Window
 
     private void SetChromeHovered(bool hovered)
     {
-        HeaderActions.IsHitTestVisible = hovered && !_vm.IsSettingsOpen;
-        var anim = new DoubleAnimation(hovered ? 1.0 : 0.0, TimeSpan.FromMilliseconds(140))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        HeaderActions.BeginAnimation(OpacityProperty, anim);
-        ResizeThumb.BeginAnimation(OpacityProperty, anim);
+        var effectiveHover = hovered || _isResizing || ContextMenu is { IsOpen: true };
+        HeaderActions.IsHitTestVisible = effectiveHover && !_vm.IsSettingsOpen;
+        var target = effectiveHover ? 1.0 : 0.0;
+        WidgetMotion.AnimateOpacity(HeaderActions, target, WidgetMotion.FastDurationMs);
+        WidgetMotion.AnimateOpacity(ResizeThumb, target, WidgetMotion.FastDurationMs);
     }
 
     private void Window_SourceInitialized(object? sender, EventArgs e)
@@ -484,6 +488,9 @@ public partial class WidgetWindow : Window
             _vm.UpdateBounds(new WidgetRect(Left, Top, Width, Height), persist: true);
             RefreshDisplayMetrics();
         }
+
+        if (!IsMouseOver)
+            SetChromeHovered(false);
     }
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e) => _vm.ToggleSettings();

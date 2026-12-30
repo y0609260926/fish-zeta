@@ -98,6 +98,7 @@
         <Setter Property="Height" Value="18" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Focusable" Value="False" />
+        <Setter Property="views:WidgetMotion.ToggleKnobTravel" Value="16" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
@@ -117,7 +118,7 @@
                                  VerticalAlignment="Center"
                                  Margin="2,0,0,0">
                             <Ellipse.RenderTransform>
-                                <TranslateTransform x:Name="KnobSlide" X="0" />
+                                <TranslateTransform x:Name="PART_KnobTranslate" X="0" />
                             </Ellipse.RenderTransform>
                         </Ellipse>
                     </Border>
@@ -126,34 +127,6 @@
                             <Setter TargetName="Track" Property="Background" Value="{Binding AccentBrush}" />
                             <Setter TargetName="Track" Property="BorderBrush" Value="{Binding AccentBrush}" />
                             <Setter TargetName="Knob" Property="Fill" Value="{Binding AccentOnColorBrush}" />
-                            <Trigger.EnterActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="KnobSlide"
-                                                         Storyboard.TargetProperty="X"
-                                                         To="16"
-                                                         Duration="0:0:0.14">
-                                            <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut" />
-                                            </DoubleAnimation.EasingFunction>
-                                        </DoubleAnimation>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </Trigger.EnterActions>
-                            <Trigger.ExitActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="KnobSlide"
-                                                         Storyboard.TargetProperty="X"
-                                                         To="0"
-                                                         Duration="0:0:0.14">
-                                            <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut" />
-                                            </DoubleAnimation.EasingFunction>
-                                        </DoubleAnimation>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </Trigger.ExitActions>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

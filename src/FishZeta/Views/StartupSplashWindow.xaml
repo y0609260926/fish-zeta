@@ -92,144 +92,40 @@
             </DoubleAnimationUsingKeyFrames>
         </Storyboard>
 
-        <!-- Staggered Fluent Entrance Transition -->
+        <!-- Single cohesive card fade-in -->
         <Storyboard x:Key="EntranceStoryboard">
-            <!-- Card Fade + Scale + Rise -->
             <DoubleAnimation Storyboard.TargetName="SplashCard"
                              Storyboard.TargetProperty="Opacity"
                              From="0" To="1"
-                             Duration="0:0:0.26">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-            <DoubleAnimation Storyboard.TargetName="CardScale"
-                             Storyboard.TargetProperty="ScaleX"
-                             From="0.94" To="1"
-                             Duration="0:0:0.30">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-            <DoubleAnimation Storyboard.TargetName="CardScale"
-                             Storyboard.TargetProperty="ScaleY"
-                             From="0.94" To="1"
-                             Duration="0:0:0.30">
+                             Duration="0:0:0.18">
                 <DoubleAnimation.EasingFunction>
                     <CubicEase EasingMode="EaseOut" />
                 </DoubleAnimation.EasingFunction>
             </DoubleAnimation>
             <DoubleAnimation Storyboard.TargetName="CardTranslate"
                              Storyboard.TargetProperty="Y"
-                             From="12" To="0"
-                             Duration="0:0:0.30">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-
-            <!-- Emblem Subtle Pop -->
-            <DoubleAnimation Storyboard.TargetName="EmblemScale"
-                             Storyboard.TargetProperty="ScaleX"
-                             From="0.84" To="1"
-                             BeginTime="0:0:0.04"
-                             Duration="0:0:0.32">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-            <DoubleAnimation Storyboard.TargetName="EmblemScale"
-                             Storyboard.TargetProperty="ScaleY"
-                             From="0.84" To="1"
-                             BeginTime="0:0:0.04"
-                             Duration="0:0:0.32">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-
-            <!-- Wordmark Reveal -->
-            <DoubleAnimation Storyboard.TargetName="WordmarkContainer"
-                             Storyboard.TargetProperty="Opacity"
-                             From="0" To="1"
-                             BeginTime="0:0:0.10"
-                             Duration="0:0:0.28">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-            <DoubleAnimation Storyboard.TargetName="WordmarkTranslate"
-                             Storyboard.TargetProperty="X"
-                             From="-10" To="0"
-                             BeginTime="0:0:0.10"
-                             Duration="0:0:0.28">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-
-            <!-- Version Readout Reveal -->
-            <DoubleAnimation Storyboard.TargetName="VersionContainer"
-                             Storyboard.TargetProperty="Opacity"
-                             From="0" To="1"
-                             BeginTime="0:0:0.19"
-                             Duration="0:0:0.24">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-            <DoubleAnimation Storyboard.TargetName="VersionTranslate"
-                             Storyboard.TargetProperty="Y"
                              From="6" To="0"
-                             BeginTime="0:0:0.19"
-                             Duration="0:0:0.24">
+                             Duration="0:0:0.18">
                 <DoubleAnimation.EasingFunction>
                     <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-
-            <!-- Bottom Accent Sweep -->
-            <DoubleAnimation Storyboard.TargetName="AccentRevealScale"
-                             Storyboard.TargetProperty="ScaleX"
-                             From="0" To="1"
-                             BeginTime="0:0:0.12"
-                             Duration="0:0:0.95">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseInOut" />
                 </DoubleAnimation.EasingFunction>
             </DoubleAnimation>
         </Storyboard>
 
-        <!-- Smooth Exit Transition -->
+        <!-- Clean Exit Transition -->
         <Storyboard x:Key="ExitStoryboard">
             <DoubleAnimation Storyboard.TargetName="SplashCard"
                              Storyboard.TargetProperty="Opacity"
                              To="0"
-                             Duration="0:0:0.26">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseIn" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-            <DoubleAnimation Storyboard.TargetName="CardScale"
-                             Storyboard.TargetProperty="ScaleX"
-                             To="0.96"
-                             Duration="0:0:0.26">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseIn" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-            <DoubleAnimation Storyboard.TargetName="CardScale"
-                             Storyboard.TargetProperty="ScaleY"
-                             To="0.96"
-                             Duration="0:0:0.26">
+                             Duration="0:0:0.14">
                 <DoubleAnimation.EasingFunction>
                     <CubicEase EasingMode="EaseIn" />
                 </DoubleAnimation.EasingFunction>
             </DoubleAnimation>
             <DoubleAnimation Storyboard.TargetName="CardTranslate"
                              Storyboard.TargetProperty="Y"
-                             To="-8"
-                             Duration="0:0:0.26">
+                             To="-4"
+                             Duration="0:0:0.14">
                 <DoubleAnimation.EasingFunction>
                     <CubicEase EasingMode="EaseIn" />
                 </DoubleAnimation.EasingFunction>
@@ -245,14 +141,10 @@
                 Background="{DynamicResource SurfaceElevatedBrush}"
                 BorderBrush="{DynamicResource OuterRimBorderBrush}"
                 BorderThickness="1"
-                Padding="24,20,26,18"
-                Opacity="0"
-                RenderTransformOrigin="0.5,0.5">
+                Padding="24,20,26,20"
+                Opacity="0">
             <Border.RenderTransform>
-                <TransformGroup>
-                    <ScaleTransform x:Name="CardScale" ScaleX="0.94" ScaleY="0.94" />
-                    <TranslateTransform x:Name="CardTranslate" Y="12" />
-                </TransformGroup>
+                <TranslateTransform x:Name="CardTranslate" Y="6" />
             </Border.RenderTransform>
             <Border.Effect>
                 <DropShadowEffect BlurRadius="22"
@@ -277,11 +169,7 @@
                             CornerRadius="6"
                             Background="{DynamicResource SurfaceCardBrush}"
                             VerticalAlignment="Center"
-                            Margin="0,0,18,0"
-                            RenderTransformOrigin="0.5,0.5">
-                        <Border.RenderTransform>
-                            <ScaleTransform x:Name="EmblemScale" ScaleX="0.84" ScaleY="0.84" />
-                        </Border.RenderTransform>
+                            Margin="0,0,18,0">
                         <UniformGrid Columns="2" Rows="2" Margin="11">
                             <Grid Margin="2">
                                 <Border Background="{DynamicResource TextPrimaryBrush}" CornerRadius="2" />
@@ -302,32 +190,18 @@
                         </UniformGrid>
                     </Border>
 
-                    <!-- Brand Wordmark & Version Readout (crisp typography, no offset shadow layer) -->
+                    <!-- Brand Wordmark & Version Readout -->
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <Grid x:Name="WordmarkContainer"
-                              HorizontalAlignment="Left"
-                              Opacity="0">
-                            <Grid.RenderTransform>
-                                <TranslateTransform x:Name="WordmarkTranslate" X="-10" />
-                            </Grid.RenderTransform>
+                        <TextBlock Text="{x:Static res:Strings.App_Name}"
+                                   FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
+                                   FontSize="34"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   TextOptions.TextFormattingMode="Ideal" />
 
-                            <TextBlock Text="{x:Static res:Strings.App_Name}"
-                                       FontFamily="Bahnschrift, Segoe UI Variable Display, Segoe UI"
-                                       FontSize="34"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       TextOptions.TextFormattingMode="Ideal" />
-                        </Grid>
-
-                        <StackPanel x:Name="VersionContainer"
-                                    Orientation="Horizontal"
+                        <StackPanel Orientation="Horizontal"
                                     VerticalAlignment="Center"
-                                    Margin="0,4,0,0"
-                                    Opacity="0">
-                            <StackPanel.RenderTransform>
-                                <TranslateTransform x:Name="VersionTranslate" Y="6" />
-                            </StackPanel.RenderTransform>
-
+                                    Margin="0,4,0,0">
                             <Border Width="3"
                                     Height="14"
                                     CornerRadius="1.5"
@@ -344,21 +218,6 @@
                         </StackPanel>
                     </StackPanel>
                 </Grid>
-
-                <!-- Subtle Bottom Accent Reveal Bar -->
-                <Border Height="2"
-                        CornerRadius="1"
-                        Background="{DynamicResource DividerStrokeBrush}"
-                        Margin="0,18,0,0"
-                        ClipToBounds="True">
-                    <Border Background="{DynamicResource AccentBrush}"
-                            CornerRadius="1"
-                            RenderTransformOrigin="0,0.5">
-                        <Border.RenderTransform>
-                            <ScaleTransform x:Name="AccentRevealScale" ScaleX="0" />
-                        </Border.RenderTransform>
-                    </Border>
-                </Border>
             </StackPanel>
         </Border>
     </Grid>

@@ -59,7 +59,6 @@ namespace FishZeta.Bootstrapper
         private bool _lastOperationSucceeded;
         private Storyboard? _brandEmblemStoryboard;
         private Storyboard? _startupEmblemStoryboard;
-        private Storyboard? _startupPulseStoryboard;
         private CancellationTokenSource? _manifestFetchCts;
         private CancellationTokenSource? _selfUpdateCts;
         private static readonly object UiRngLock = new object();
@@ -291,19 +290,11 @@ namespace FishZeta.Bootstrapper
                     _startupEmblemStoryboard = embSb;
                     embSb.Begin(StartupEmblemHost, isControllable: true);
                 }
-
-                if (TryFindResource("StartupPulseStoryboard") is Storyboard pulseSb)
-                {
-                    _startupPulseStoryboard = pulseSb;
-                    pulseSb.Begin(this, isControllable: true);
-                }
             }
             else
             {
                 try { _startupEmblemStoryboard?.Stop(StartupEmblemHost); } catch { }
-                try { _startupPulseStoryboard?.Stop(this); } catch { }
                 _startupEmblemStoryboard = null;
-                _startupPulseStoryboard = null;
             }
         }
 

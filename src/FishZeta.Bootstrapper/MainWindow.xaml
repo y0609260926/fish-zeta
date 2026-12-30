@@ -29,51 +29,16 @@
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
-        <!-- Panel smooth entrance transition -->
+        <!-- Clean panel cross-fade transition -->
         <Storyboard x:Key="PanelRevealStoryboard">
             <DoubleAnimation Storyboard.TargetProperty="Opacity"
                              From="0" To="1"
-                             Duration="0:0:0.24">
+                             Duration="0:0:0.12"
+                             FillBehavior="Stop">
                 <DoubleAnimation.EasingFunction>
                     <CubicEase EasingMode="EaseOut" />
                 </DoubleAnimation.EasingFunction>
             </DoubleAnimation>
-            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
-                             From="10" To="0"
-                             Duration="0:0:0.26">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-        </Storyboard>
-
-        <!-- Startup fetching halo pulse -->
-        <Storyboard x:Key="StartupPulseStoryboard" RepeatBehavior="Forever" Duration="0:0:1.8">
-            <DoubleAnimation Storyboard.TargetName="StartupHaloScale"
-                             Storyboard.TargetProperty="ScaleX"
-                             From="0.88" To="1.38"
-                             Duration="0:0:1.6">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-            <DoubleAnimation Storyboard.TargetName="StartupHaloScale"
-                             Storyboard.TargetProperty="ScaleY"
-                             From="0.88" To="1.38"
-                             Duration="0:0:1.6">
-                <DoubleAnimation.EasingFunction>
-                    <CubicEase EasingMode="EaseOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="StartupHaloRing" Storyboard.TargetProperty="Opacity">
-                <EasingDoubleKeyFrame KeyTime="0:0:0.0" Value="0.0" />
-                <EasingDoubleKeyFrame KeyTime="0:0:0.3" Value="0.55" />
-                <EasingDoubleKeyFrame KeyTime="0:0:1.6" Value="0.0">
-                    <EasingDoubleKeyFrame.EasingFunction>
-                        <CubicEase EasingMode="EaseOut" />
-                    </EasingDoubleKeyFrame.EasingFunction>
-                </EasingDoubleKeyFrame>
-            </DoubleAnimationUsingKeyFrames>
         </Storyboard>
     </Window.Resources>
 
@@ -369,21 +334,8 @@
                         <TranslateTransform Y="0" />
                     </Border.RenderTransform>
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <!-- Animated Pulsing Halo + 2x2 Emblem (restrained 8px/6px radii) -->
-                        <Grid Width="88" Height="88" HorizontalAlignment="Center" Margin="0,0,0,18">
-                            <Border x:Name="StartupHaloRing"
-                                    Width="70"
-                                    Height="70"
-                                    CornerRadius="8"
-                                    BorderBrush="{DynamicResource AccentBrush}"
-                                    BorderThickness="1.5"
-                                    Opacity="0"
-                                    RenderTransformOrigin="0.5,0.5">
-                                <Border.RenderTransform>
-                                    <ScaleTransform x:Name="StartupHaloScale" ScaleX="0.9" ScaleY="0.9" />
-                                </Border.RenderTransform>
-                            </Border>
-
+                        <!-- Clean 2x2 Loading Emblem -->
+                        <Grid Width="64" Height="64" HorizontalAlignment="Center" Margin="0,0,0,18">
                             <Border x:Name="StartupEmblemHost"
                                     Width="60"
                                     Height="60"

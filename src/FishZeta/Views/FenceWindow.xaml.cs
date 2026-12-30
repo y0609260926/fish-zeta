@@ -256,8 +256,8 @@ public partial class FenceWindow : Window
             ref _rollUpVelocity,
             _rollUpTargetHeight,
             dt,
-            stiffness: 340.0,
-            dampingRatio: 0.92,
+            stiffness: 420.0,
+            dampingRatio: 1.0,
             positionTolerance: 0.4,
             velocityTolerance: 5.0);
 
@@ -444,15 +444,6 @@ public partial class FenceWindow : Window
         DesktopHostHelper.ApplyBackdrop(this, _vm.EnableBlur, _vm.CornerStyle);
     }
 
-    private static readonly CubicEase TabAndFlipEase = CreateTabAndFlipEase();
-
-    private static CubicEase CreateTabAndFlipEase()
-    {
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        ease.Freeze();
-        return ease;
-    }
-
     private void TabStripHost_SizeChanged(object sender, SizeChangedEventArgs e)
         => ScheduleActiveTabIndicatorUpdate(animate: false);
 
@@ -500,7 +491,8 @@ public partial class FenceWindow : Window
         var wasVisible = ActiveTabIndicator.Visibility == Visibility.Visible;
         ActiveTabIndicator.Visibility = Visibility.Visible;
 
-        if (!animate || !wasVisible || !SystemParameters.ClientAreaAnimation)
+        var crossedRow = Math.Abs(ActiveTabIndicatorTransform.Y - origin.Y) > 2.0;
+        if (!animate || !wasVisible || crossedRow || !SystemParameters.ClientAreaAnimation)
         {
             ActiveTabIndicatorTransform.BeginAnimation(TranslateTransform.XProperty, null);
             ActiveTabIndicatorTransform.BeginAnimation(TranslateTransform.YProperty, null);
@@ -510,22 +502,56 @@ public partial class FenceWindow : Window
             ActiveTabIndicatorTransform.Y = origin.Y;
             ActiveTabIndicator.Width = targetWidth;
             ActiveTabIndicator.Height = targetHeight;
+
+            if (animate && wasVisible && crossedRow)
+                FluentMotion.FadeIn(ActiveTabIndicator, fromOpacity: 0.35, durationMs: FluentMotion.FastDurationMs);
             return;
         }
 
-        var duration = TimeSpan.FromMilliseconds(220);
-        ActiveTabIndicatorTransform.BeginAnimation(
-            TranslateTransform.XProperty,
-            new DoubleAnimation(origin.X, duration) { EasingFunction = TabAndFlipEase });
-        ActiveTabIndicatorTransform.BeginAnimation(
-            TranslateTransform.YProperty,
-            new DoubleAnimation(origin.Y, duration) { EasingFunction = TabAndFlipEase });
-        ActiveTabIndicator.BeginAnimation(
-            WidthProperty,
-            new DoubleAnimation(targetWidth, duration) { EasingFunction = TabAndFlipEase });
-        ActiveTabIndicator.BeginAnimation(
-            HeightProperty,
-            new DoubleAnimation(targetHeight, duration) { EasingFunction = TabAndFlipEase });
+        var fromX = ActiveTabIndicatorTransform.X;
+        var fromWidth = double.IsNaN(ActiveTabIndicator.Width) ? targetWidth : ActiveTabIndicator.Width;
+        var fromHeight = double.IsNaN(ActiveTabIndicator.Height) ? targetHeight : ActiveTabIndicator.Height;
+
+        ActiveTabIndicatorTransform.BeginAnimation(TranslateTransform.XProperty, null);
+        ActiveTabIndicatorTransform.BeginAnimation(TranslateTransform.YProperty, null);
+        ActiveTabIndicator.BeginAnimation(WidthProperty, null);
+        ActiveTabIndicator.BeginAnimation(HeightProperty, null);
+        ActiveTabIndicatorTransform.X = origin.X;
+        ActiveTabIndicatorTransform.Y = origin.Y;
+        ActiveTabIndicator.Width = targetWidth;
+        ActiveTabIndicator.Height = targetHeight;
+
+        var duration = TimeSpan.FromMilliseconds(FluentMotion.StandardDurationMs);
+        if (Math.Abs(fromX - origin.X) > 0.5)
+        {
+            ActiveTabIndicatorTransform.BeginAnimation(
+                TranslateTransform.XProperty,
+                new DoubleAnimation(fromX, origin.X, duration)
+                {
+                    EasingFunction = FluentMotion.StandardEaseOut,
+                    FillBehavior = FillBehavior.Stop
+                });
+        }
+        if (Math.Abs(fromWidth - targetWidth) > 0.5)
+        {
+            ActiveTabIndicator.BeginAnimation(
+                WidthProperty,
+                new DoubleAnimation(fromWidth, targetWidth, duration)
+                {
+                    EasingFunction = FluentMotion.StandardEaseOut,
+                    FillBehavior = FillBehavior.Stop
+                });
+        }
+        if (Math.Abs(fromHeight - targetHeight) > 0.5)
+        {
+            ActiveTabIndicator.BeginAnimation(
+                HeightProperty,
+                new DoubleAnimation(fromHeight, targetHeight, duration)
+                {
+                    EasingFunction = FluentMotion.StandardEaseOut,
+                    FillBehavior = FillBehavior.Stop
+                });
+        }
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -1580,6 +1606,13 @@ public partial class FenceWindow : Window
                 && container.DataContext is FenceItemViewModel item
                 && container.IsVisible)
             {
+                if (container.RenderTransform is TranslateTransform tt && !tt.IsFrozen)
+                {
+                    tt.BeginAnimation(TranslateTransform.XProperty, null);
+                    tt.BeginAnimation(TranslateTransform.YProperty, null);
+                    tt.X = 0.0;
+                    tt.Y = 0.0;
+                }
                 positions[item] = container.TranslatePoint(new System.Windows.Point(0, 0), ItemsList);
             }
         }
@@ -1590,7 +1623,7 @@ public partial class FenceWindow : Window
     {
         ItemsList.UpdateLayout();
 
-        var duration = TimeSpan.FromMilliseconds(220);
+        var duration = TimeSpan.FromMilliseconds(FluentMotion.SpatialDurationMs);
         var gen = ItemsList.ItemContainerGenerator;
         var count = ItemsList.Items.Count;
         for (var i = 0; i < count; i++)
@@ -1615,7 +1648,7 @@ public partial class FenceWindow : Window
                     TranslateTransform.XProperty,
                     new DoubleAnimation(dx, 0.0, duration)
                     {
-                        EasingFunction = TabAndFlipEase,
+                        EasingFunction = FluentMotion.StandardEaseOut,
                         FillBehavior = FillBehavior.Stop
                     });
             }
@@ -1626,7 +1659,7 @@ public partial class FenceWindow : Window
                     TranslateTransform.YProperty,
                     new DoubleAnimation(dy, 0.0, duration)
                     {
-                        EasingFunction = TabAndFlipEase,
+                        EasingFunction = FluentMotion.StandardEaseOut,
                         FillBehavior = FillBehavior.Stop
                     });
             }
@@ -2324,16 +2357,7 @@ public partial class FenceWindow : Window
         UpdateResizeHandles();
 
         if (animate)
-        {
-            var (ox, oy) = _vm.EdgeDockSide switch
-            {
-                EdgeDockSide.Left => (-14.0, 0.0),
-                EdgeDockSide.Right => (14.0, 0.0),
-                EdgeDockSide.Top => (0.0, -14.0),
-                _ => (0.0, 0.0)
-            };
-            FluentMotion.RunEntrance(ContentHostGrid, fromOpacity: 0.4, offsetX: ox, offsetY: oy, durationMs: 160);
-        }
+            FluentMotion.FadeIn(ContentHostGrid, fromOpacity: 0.35, durationMs: FluentMotion.FastDurationMs);
     }
 
     private void UpdateInactiveFade(bool isActive)
@@ -2349,18 +2373,7 @@ public partial class FenceWindow : Window
             ? 1.0
             : Math.Clamp(_vm.InactiveOpacity, 0.1, 0.95);
 
-        if (!SystemParameters.ClientAreaAnimation)
-        {
-            BeginAnimation(OpacityProperty, null);
-            Opacity = target;
-            return;
-        }
-
-        var anim = new DoubleAnimation(target, TimeSpan.FromMilliseconds(180))
-        {
-            EasingFunction = TabAndFlipEase
-        };
-        BeginAnimation(OpacityProperty, anim);
+        FluentMotion.AnimateOpacity(this, target, FluentMotion.SpatialDurationMs);
     }
 
     public void SetPeekOverlayMode(bool enabled)
