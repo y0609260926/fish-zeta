@@ -347,6 +347,108 @@ public sealed class PrecursorWidgetsTests
     }
 
     [Fact]
+    public void SystemPerfWidgetViewModel_SupportsChannelFocusWindowStatsIoActivityAndResponsiveSizing()
+    {
+        var host = new StubWidgetHostContext();
+        var cfg = WidgetInstanceConfig.CreateDefault(PrecursorWidgetKind.SystemPerf, 0, 100, 100, isZh: false);
+        using var engine = new StubPerfEngine();
+        using var vm = new SystemPerfWidgetViewModel(cfg, host, engine);
+
+        Assert.Equal(PerfChartChannel.Overview, vm.SelectedChannel);
+        Assert.True(vm.IsOverviewChannel);
+        Assert.False(vm.IsFocusedChannel);
+        Assert.Equal(string.Empty, vm.FocusedChannelStatText);
+
+        // Apply two real samples so Avg / Peak and dynamic I/O activity compute from real telemetry
+        vm.ApplySnapshot(new SystemPerfSnapshot(
+            Sequence: 1,
+            TimestampUtc: DateTimeOffset.UtcNow,
+            CpuTotalPercent: 20.0,
+            CpuFrequencyMhz: 3800,
+            CpuLogicalCores: 16,
+            MemoryUsedPercent: 40.0,
+            MemoryUsedBytes: 12UL * 1073741824UL,
+            MemoryTotalBytes: 32UL * 1073741824UL,
+            GpuAvailable: true,
+            GpuName: "NVIDIA GeForce RTX 4080",
+            GpuUtilizationPercent: 10.0,
+            GpuVramUsedBytes: 2UL * 1073741824UL,
+            GpuVramTotalBytes: 16UL * 1073741824UL,
+            HasCpuData: true,
+            HasMemoryData: true,
+            HasGpuUtilData: true,
+            HasGpuVramData: true,
+            NetworkRxBytesPerSec: 0,
+            NetworkTxBytesPerSec: 0,
+            DiskReadBytesPerSec: 0,
+            DiskWriteBytesPerSec: 0,
+            HasNetworkData: true,
+            HasDiskData: false));
+
+        Assert.True(vm.ShowIoSection);
+        Assert.False(vm.HasBothIoChannels);
+        Assert.Equal(0.0, vm.NetworkActivityPercent);
+        Assert.Equal(0.0, vm.DiskActivityPercent);
+
+        vm.ApplySnapshot(new SystemPerfSnapshot(
+            Sequence: 2,
+            TimestampUtc: DateTimeOffset.UtcNow,
+            CpuTotalPercent: 60.0,
+            CpuFrequencyMhz: 4500,
+            CpuLogicalCores: 16,
+            MemoryUsedPercent: 60.0,
+            MemoryUsedBytes: 19UL * 1073741824UL,
+            MemoryTotalBytes: 32UL * 1073741824UL,
+            GpuAvailable: true,
+            GpuName: "NVIDIA GeForce RTX 4080",
+            GpuUtilizationPercent: 50.0,
+            GpuVramUsedBytes: 4UL * 1073741824UL,
+            GpuVramTotalBytes: 16UL * 1073741824UL,
+            HasCpuData: true,
+            HasMemoryData: true,
+            HasGpuUtilData: true,
+            HasGpuVramData: true,
+            NetworkRxBytesPerSec: 2_097_152,
+            NetworkTxBytesPerSec: 524_288,
+            DiskReadBytesPerSec: 20_971_520,
+            DiskWriteBytesPerSec: 5_242_880,
+            HasNetworkData: true,
+            HasDiskData: true));
+
+        Assert.True(vm.HasBothIoChannels);
+        Assert.True(vm.NetworkActivityPercent > 0.0);
+        Assert.True(vm.DiskActivityPercent > 0.0);
+
+        // Toggle CPU focus -> Avg 40% · Peak 60%
+        vm.ToggleChannelFocus(PerfChartChannel.Cpu);
+        Assert.True(vm.IsCpuFocused);
+        Assert.True(vm.IsFocusedChannel);
+        Assert.Equal(2, vm.FocusedSeriesHistory.Count);
+        Assert.Equal("Avg 40% · Peak 60%", vm.FocusedChannelStatText);
+
+        // Clicking CPU again returns to Overview
+        vm.ToggleChannelFocus(PerfChartChannel.Cpu);
+        Assert.True(vm.IsOverviewChannel);
+        Assert.Equal(string.Empty, vm.FocusedChannelStatText);
+
+        // Selecting GPU then pressing Escape returns cleanly to Overview
+        vm.SelectChannel(PerfChartChannel.Gpu);
+        Assert.True(vm.IsGpuFocused);
+        Assert.Equal("Avg 30% · Peak 50%", vm.FocusedChannelStatText);
+        Assert.True(vm.HandleEscapeKey());
+        Assert.True(vm.IsOverviewChannel);
+        Assert.False(vm.HandleEscapeKey());
+
+        // Responsive typography & gauge scale grow smoothly when resized larger
+        vm.UpdateBounds(new WidgetRect(100, 100, 300, 190), persist: false);
+        var minStdFont = vm.StandardHeroFontSize;
+        var minStdGauge = vm.StandardGaugeSize;
+        vm.UpdateBounds(new WidgetRect(100, 100, 380, 276), persist: false);
+        Assert.True(vm.StandardHeroFontSize > minStdFont);
+        Assert.True(vm.StandardGaugeSize > minStdGauge);
+    }
+
+    [Fact]
     public void WeatherWidgetViewModel_SupportsResponsivePresetsUnitsAndBackdropModes()
     {
         var host = new StubWidgetHostContext();

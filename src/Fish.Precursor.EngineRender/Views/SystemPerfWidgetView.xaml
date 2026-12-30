@@ -2,6 +2,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:Fish.Precursor.EngineRender.Controls"
+             xmlns:vm="clr-namespace:Fish.Precursor.EngineRender.ViewModels"
+             xmlns:views="clr-namespace:Fish.Precursor.EngineRender.Views"
              FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI">
 
     <UserControl.Resources>
@@ -10,25 +12,75 @@
                 <ResourceDictionary Source="pack://application:,,,/Fish.Precursor.EngineRender;component/Views/WidgetSharedResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- Slim Rounded Fluent Meter Bar -->
-            <Style x:Key="SlimMetricBarStyle" TargetType="ProgressBar">
-                <Setter Property="Minimum" Value="0" />
-                <Setter Property="Maximum" Value="100" />
-                <Setter Property="Height" Value="3.5" />
+            <!-- Borderless interactive metric cluster trigger (quiet at rest, crisp hover & focus cue) -->
+            <Style x:Key="PerfMetricTriggerStyle" TargetType="Button">
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="5,4" />
+                <Setter Property="Margin" Value="-5,-4" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
                 <Setter Property="Template">
                     <Setter.Value>
-                        <ControlTemplate TargetType="ProgressBar">
-                            <Grid x:Name="TemplateRoot">
-                                <Border x:Name="PART_Track"
-                                        CornerRadius="1.75"
-                                        Background="{Binding TrackBrush}" />
-                                <Border x:Name="PART_Indicator"
-                                        HorizontalAlignment="Left"
-                                        CornerRadius="1.75"
-                                        Background="{TemplateBinding Foreground}" />
-                            </Grid>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="5"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{Binding InteractiveHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{Binding InteractivePressedBrush}" />
+                                </Trigger>
+                                <Trigger Property="views:WidgetChoice.IsSelected" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{Binding InteractiveSelectedBrush}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Quiet inline oscilloscope channel pill -->
+            <Style x:Key="PerfChannelPillStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{Binding MutedTextBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="6,1.5" />
+                <Setter Property="FontSize" Value="9.5" />
+                <Setter Property="FontWeight" Value="Medium" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="3"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{Binding InteractiveHoverBrush}" />
+                                    <Setter Property="Foreground" Value="{Binding PrimaryTextBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{Binding InteractivePressedBrush}" />
+                                </Trigger>
+                                <Trigger Property="views:WidgetChoice.IsSelected" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="{Binding InteractiveSelectedBrush}" />
+                                    <Setter Property="Foreground" Value="{Binding PrimaryTextBrush}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
@@ -37,6 +89,10 @@
     </UserControl.Resources>
 
     <Grid>
+        <!-- Whisper-subtle semantic ambient radial wash -->
+        <Rectangle Fill="{Binding AmbientTintBrush}"
+                   IsHitTestVisible="False" />
+
         <!-- Unavailable fallback notice -->
         <Grid Visibility="{Binding IsEngineAvailable, Converter={StaticResource WidgetInvBoolToVis}}"
               Margin="16">
@@ -52,22 +108,22 @@
             </Border>
         </Grid>
 
-        <!-- Active Telemetry Surface (zero scrollbars, adaptive Compact / Standard / Expanded layouts) -->
+        <!-- Active Precision Telemetry Surface (zero scrollbars, responsive Compact / Standard / Expanded tiers) -->
         <Grid Visibility="{Binding IsEngineAvailable, Converter={StaticResource WidgetBoolToVis}}">
 
             <!-- 1. COMPACT LAYOUT (Height < 184 or Width < 296) -->
             <Grid Visibility="{Binding IsCompactLayout, Converter={StaticResource WidgetBoolToVis}}">
 
-                <!-- 1A. Compact 2x2 Card -->
+                <!-- 1A. Compact Card (264x124 default) -->
                 <Grid Visibility="{Binding IsWideCompactLayout, Converter={StaticResource WidgetInvBoolToVis}}"
-                      Margin="12,11,12,11">
+                      Margin="13,10,13,10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
-                        <RowDefinition Height="10" />
+                        <RowDefinition Height="9" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- Primary Row: CPU & GPU -->
+                    <!-- Primary Compute Band: CPU & GPU -->
                     <Grid Grid.Row="0" VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -77,48 +133,66 @@
 
                         <StackPanel Grid.Column="0" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,1">
-                                <Ellipse Width="5" Height="5" Fill="{Binding CpuGaugeBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <Ellipse Width="5" Height="5" Fill="{Binding CpuGaugeBrush}" VerticalAlignment="Center" Margin="0,0,4.5,0" />
                                 <TextBlock Text="{Binding CpuLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" />
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4.5">
                                 <TextBlock Text="{Binding CpuPercentNumber}"
-                                           FontSize="22"
+                                           FontSize="{Binding CompactHeroFontSize}"
                                            FontWeight="SemiBold"
                                            FontFamily="Segoe UI Variable Display, Segoe UI"
                                            Typography.NumeralAlignment="Tabular"
                                            TextOptions.TextFormattingMode="Ideal"
                                            Foreground="{Binding PrimaryTextBrush}"
-                                           LineHeight="24"
+                                           LineHeight="{Binding CompactHeroLineHeight}"
                                            LineStackingStrategy="BlockLineHeight" />
-                                <TextBlock Text="%" FontSize="10.5" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Bottom" Margin="1.5,0,0,2" />
+                                <TextBlock Text="%"
+                                           FontSize="10.5"
+                                           Foreground="{Binding MutedTextBrush}"
+                                           VerticalAlignment="Bottom"
+                                           Margin="1.5,0,0,2" />
                             </StackPanel>
-                            <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Height="3" Value="{Binding CpuPercent}" Foreground="{Binding CpuGaugeBrush}" />
+                            <controls:TelemetryBar Height="3.5"
+                                                   Percentage="{Binding CpuPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding CpuGaugeBrush}"
+                                                   ShowTicks="True"
+                                                   TickBrush="{Binding BarNotchBrush}" />
                         </StackPanel>
 
-                        <Border Grid.Column="1" Width="1" Background="{Binding DividerBrush}" Margin="8,2" />
+                        <Border Grid.Column="1" Width="1" Background="{Binding DividerBrush}" Margin="10,2" />
 
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,1">
-                                <Ellipse Width="5" Height="5" Fill="{Binding GpuGaugeBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <Ellipse Width="5" Height="5" Fill="{Binding GpuGaugeBrush}" VerticalAlignment="Center" Margin="0,0,4.5,0" />
                                 <TextBlock Text="{Binding GpuLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" />
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4.5">
                                 <TextBlock Text="{Binding GpuPercentNumber}"
-                                           FontSize="22"
+                                           FontSize="{Binding CompactHeroFontSize}"
                                            FontWeight="SemiBold"
                                            FontFamily="Segoe UI Variable Display, Segoe UI"
                                            Typography.NumeralAlignment="Tabular"
                                            TextOptions.TextFormattingMode="Ideal"
                                            Foreground="{Binding PrimaryTextBrush}"
-                                           LineHeight="24"
+                                           LineHeight="{Binding CompactHeroLineHeight}"
                                            LineStackingStrategy="BlockLineHeight" />
-                                <TextBlock Text="%" FontSize="10.5" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Bottom" Margin="1.5,0,0,2" />
+                                <TextBlock Text="%"
+                                           FontSize="10.5"
+                                           Foreground="{Binding MutedTextBrush}"
+                                           VerticalAlignment="Bottom"
+                                           Margin="1.5,0,0,2" />
                             </StackPanel>
-                            <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Height="3" Value="{Binding GpuPercent}" Foreground="{Binding GpuGaugeBrush}" />
+                            <controls:TelemetryBar Height="3.5"
+                                                   Percentage="{Binding GpuPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding GpuGaugeBrush}"
+                                                   ShowTicks="True"
+                                                   TickBrush="{Binding BarNotchBrush}" />
                         </StackPanel>
                     </Grid>
 
-                    <!-- Secondary Row: RAM & VRAM -->
+                    <!-- Secondary Memory Band: RAM & VRAM -->
                     <Grid Grid.Row="2">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -132,7 +206,10 @@
                                 <TextBlock Text="{Binding MemoryPercentText}" FontSize="10.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
                                            Foreground="{Binding PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
-                            <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Height="2.5" Value="{Binding MemoryPercent}" Foreground="{Binding MemoryGaugeBrush}" />
+                            <controls:TelemetryBar Height="3"
+                                                   Percentage="{Binding MemoryPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding MemoryGaugeBrush}" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
@@ -141,37 +218,43 @@
                                 <TextBlock Text="{Binding GpuVramPercentText}" FontSize="10.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
                                            Foreground="{Binding PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
-                            <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Height="2.5" Value="{Binding GpuVramPercent}" Foreground="{Binding GpuGaugeBrush}" />
+                            <controls:TelemetryBar Height="3"
+                                                   Percentage="{Binding GpuVramPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding GpuGaugeBrush}" />
                         </StackPanel>
                     </Grid>
                 </Grid>
 
-                <!-- 1B. Wide Compact Horizontal Telemetry Bar -->
+                <!-- 1B. Wide Compact Horizontal Telemetry Strip -->
                 <Grid Visibility="{Binding IsWideCompactLayout, Converter={StaticResource WidgetBoolToVis}}"
-                      Margin="14,12,14,12"
+                      Margin="14,11,14,11"
                       VerticalAlignment="Center">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.08*" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.08*" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="0.92*" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="0.92*" />
                     </Grid.ColumnDefinitions>
 
                     <!-- CPU -->
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                            <Ellipse Width="5" Height="5" Fill="{Binding CpuGaugeBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <Ellipse Width="5" Height="5" Fill="{Binding CpuGaugeBrush}" VerticalAlignment="Center" Margin="0,0,4.5,0" />
                             <TextBlock Text="{Binding CpuLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                            <TextBlock Text="{Binding CpuPercentNumber}" FontSize="22" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI"
-                                       Typography.NumeralAlignment="Tabular" TextOptions.TextFormattingMode="Ideal" Foreground="{Binding PrimaryTextBrush}" LineHeight="24" LineStackingStrategy="BlockLineHeight" />
+                            <TextBlock Text="{Binding CpuPercentNumber}" FontSize="{Binding CompactHeroFontSize}" FontWeight="SemiBold"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI" Typography.NumeralAlignment="Tabular"
+                                       TextOptions.TextFormattingMode="Ideal" Foreground="{Binding PrimaryTextBrush}"
+                                       LineHeight="{Binding CompactHeroLineHeight}" LineStackingStrategy="BlockLineHeight" />
                             <TextBlock Text="%" FontSize="10.5" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Bottom" Margin="1.5,0,0,2" />
                         </StackPanel>
-                        <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Height="3" Value="{Binding CpuPercent}" Foreground="{Binding CpuGaugeBrush}" />
+                        <controls:TelemetryBar Height="3.5" Percentage="{Binding CpuPercent}" TrackBrush="{Binding TrackBrush}"
+                                               FillBrush="{Binding CpuGaugeBrush}" ShowTicks="True" TickBrush="{Binding BarNotchBrush}" />
                     </StackPanel>
 
                     <Border Grid.Column="1" Width="1" Background="{Binding DividerBrush}" Margin="10,4" />
@@ -179,15 +262,18 @@
                     <!-- GPU -->
                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                            <Ellipse Width="5" Height="5" Fill="{Binding GpuGaugeBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <Ellipse Width="5" Height="5" Fill="{Binding GpuGaugeBrush}" VerticalAlignment="Center" Margin="0,0,4.5,0" />
                             <TextBlock Text="{Binding GpuLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                            <TextBlock Text="{Binding GpuPercentNumber}" FontSize="22" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI"
-                                       Typography.NumeralAlignment="Tabular" TextOptions.TextFormattingMode="Ideal" Foreground="{Binding PrimaryTextBrush}" LineHeight="24" LineStackingStrategy="BlockLineHeight" />
+                            <TextBlock Text="{Binding GpuPercentNumber}" FontSize="{Binding CompactHeroFontSize}" FontWeight="SemiBold"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI" Typography.NumeralAlignment="Tabular"
+                                       TextOptions.TextFormattingMode="Ideal" Foreground="{Binding PrimaryTextBrush}"
+                                       LineHeight="{Binding CompactHeroLineHeight}" LineStackingStrategy="BlockLineHeight" />
                             <TextBlock Text="%" FontSize="10.5" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Bottom" Margin="1.5,0,0,2" />
                         </StackPanel>
-                        <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Height="3" Value="{Binding GpuPercent}" Foreground="{Binding GpuGaugeBrush}" />
+                        <controls:TelemetryBar Height="3.5" Percentage="{Binding GpuPercent}" TrackBrush="{Binding TrackBrush}"
+                                               FillBrush="{Binding GpuGaugeBrush}" ShowTicks="True" TickBrush="{Binding BarNotchBrush}" />
                     </StackPanel>
 
                     <Border Grid.Column="3" Width="1" Background="{Binding DividerBrush}" Margin="10,4" />
@@ -195,15 +281,18 @@
                     <!-- RAM -->
                     <StackPanel Grid.Column="4" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                            <Ellipse Width="5" Height="5" Fill="{Binding MemoryGaugeBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <Ellipse Width="5" Height="5" Fill="{Binding MemoryGaugeBrush}" VerticalAlignment="Center" Margin="0,0,4.5,0" />
                             <TextBlock Text="{Binding MemoryLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                            <TextBlock Text="{Binding MemoryPercentNumber}" FontSize="22" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI"
-                                       Typography.NumeralAlignment="Tabular" TextOptions.TextFormattingMode="Ideal" Foreground="{Binding PrimaryTextBrush}" LineHeight="24" LineStackingStrategy="BlockLineHeight" />
-                            <TextBlock Text="%" FontSize="10.5" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Bottom" Margin="1.5,0,0,2" />
+                            <TextBlock Text="{Binding MemoryPercentNumber}" FontSize="19" FontWeight="SemiBold"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI" Typography.NumeralAlignment="Tabular"
+                                       TextOptions.TextFormattingMode="Ideal" Foreground="{Binding PrimaryTextBrush}"
+                                       LineHeight="22" LineStackingStrategy="BlockLineHeight" />
+                            <TextBlock Text="%" FontSize="10" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Bottom" Margin="1.5,0,0,2" />
                         </StackPanel>
-                        <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Height="3" Value="{Binding MemoryPercent}" Foreground="{Binding MemoryGaugeBrush}" />
+                        <controls:TelemetryBar Height="3" Percentage="{Binding MemoryPercent}" TrackBrush="{Binding TrackBrush}"
+                                               FillBrush="{Binding MemoryGaugeBrush}" />
                     </StackPanel>
 
                     <Border Grid.Column="5" Width="1" Background="{Binding DividerBrush}" Margin="10,4" />
@@ -211,22 +300,25 @@
                     <!-- VRAM -->
                     <StackPanel Grid.Column="6" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                            <Ellipse Width="5" Height="5" Fill="{Binding GpuGaugeBrush}" Opacity="0.65" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <Ellipse Width="5" Height="5" Fill="{Binding GpuGaugeBrush}" Opacity="0.65" VerticalAlignment="Center" Margin="0,0,4.5,0" />
                             <TextBlock Text="{Binding VramLabel}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                            <TextBlock Text="{Binding GpuVramPercentNumber}" FontSize="22" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI"
-                                       Typography.NumeralAlignment="Tabular" TextOptions.TextFormattingMode="Ideal" Foreground="{Binding PrimaryTextBrush}" LineHeight="24" LineStackingStrategy="BlockLineHeight" />
-                            <TextBlock Text="%" FontSize="10.5" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Bottom" Margin="1.5,0,0,2" />
+                            <TextBlock Text="{Binding GpuVramPercentNumber}" FontSize="19" FontWeight="SemiBold"
+                                       FontFamily="Segoe UI Variable Display, Segoe UI" Typography.NumeralAlignment="Tabular"
+                                       TextOptions.TextFormattingMode="Ideal" Foreground="{Binding PrimaryTextBrush}"
+                                       LineHeight="22" LineStackingStrategy="BlockLineHeight" />
+                            <TextBlock Text="%" FontSize="10" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Bottom" Margin="1.5,0,0,2" />
                         </StackPanel>
-                        <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Height="3" Value="{Binding GpuVramPercent}" Foreground="{Binding GpuGaugeBrush}" />
+                        <controls:TelemetryBar Height="3" Percentage="{Binding GpuVramPercent}" TrackBrush="{Binding TrackBrush}"
+                                               FillBrush="{Binding GpuGaugeBrush}" />
                     </StackPanel>
                 </Grid>
             </Grid>
 
-            <!-- 2. STANDARD LAYOUT (Default 360x252, zero scrollbars) -->
+            <!-- 2. STANDARD LAYOUT (Default 360x252, precision gauges + interactive channel scope, zero scrollbars) -->
             <Grid Visibility="{Binding IsStandardLayout, Converter={StaticResource WidgetBoolToVis}}"
-                  Margin="16,12,16,12">
+                  Margin="15,11,15,11">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -234,214 +326,366 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Row 0: Focal Primary Compute Row (CPU & GPU) -->
+                <!-- Row 0: Focal Compute Instrument Cluster (CPU + GPU Precision Gauges, click to focus) -->
                 <Grid Grid.Row="0" Margin="0,0,0,10">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.06*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- CPU Primary Readout -->
-                    <StackPanel Grid.Column="0">
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                            <Ellipse Width="5.5" Height="5.5" Fill="{Binding CpuGaugeBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
-                            <TextBlock Text="{Binding CpuLabel}"
-                                       FontSize="11"
-                                       FontWeight="SemiBold"
-                                       Foreground="{Binding SecondaryTextBrush}"
-                                       VerticalAlignment="Center" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                            <TextBlock Text="{Binding CpuPercentNumber}"
-                                       FontSize="28"
-                                       FontWeight="SemiBold"
-                                       FontFamily="Segoe UI Variable Display, Segoe UI"
-                                       Typography.NumeralAlignment="Tabular"
-                                       TextOptions.TextFormattingMode="Ideal"
-                                       Foreground="{Binding PrimaryTextBrush}"
-                                       LineHeight="30"
-                                       LineStackingStrategy="BlockLineHeight" />
-                            <TextBlock Text="%"
-                                       FontSize="12"
-                                       Foreground="{Binding MutedTextBrush}"
-                                       VerticalAlignment="Bottom"
-                                       Margin="2,0,0,2.5" />
-                        </StackPanel>
-                        <ProgressBar Style="{StaticResource SlimMetricBarStyle}"
-                                     Value="{Binding CpuPercent}"
-                                     Foreground="{Binding CpuGaugeBrush}"
-                                     Margin="0,0,0,4" />
-                        <TextBlock Text="{Binding CpuDetailText}"
-                                   FontSize="10"
-                                   Typography.NumeralAlignment="Tabular"
-                                   Foreground="{Binding MutedTextBrush}"
-                                   TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding CpuDetailText}" />
-                    </StackPanel>
+                    <!-- CPU Precision Dial + Readout -->
+                    <Button Grid.Column="0"
+                            Style="{StaticResource PerfMetricTriggerStyle}"
+                            ToolTip="{Binding FocusMetricTooltip}"
+                            views:WidgetChoice.IsSelected="{Binding IsCpuFocused}"
+                            Command="{Binding ToggleChannelFocusCommand}"
+                            CommandParameter="{x:Static vm:PerfChartChannel.Cpu}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="1" Width="1" Background="{Binding DividerBrush}" Margin="14,4" />
+                            <Grid Grid.Column="0"
+                                  Width="{Binding StandardGaugeSize}"
+                                  Height="{Binding StandardGaugeSize}"
+                                  Margin="0,0,9,0"
+                                  VerticalAlignment="Center">
+                                <controls:CircularGauge Percentage="{Binding CpuPercent}"
+                                                        StrokeThickness="3.8"
+                                                        ShowTicks="True"
+                                                        ShowHeadGlow="True"
+                                                        TickBrush="{Binding GaugeTickBrush}"
+                                                        TrackBrush="{Binding TrackBrush}"
+                                                        IndicatorBrush="{Binding CpuGaugeBrush}" />
+                                <TextBlock Text="{Binding CpuLabel}"
+                                           FontSize="9.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{Binding SecondaryTextBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Grid>
 
-                    <!-- GPU Primary Readout (right margin keeps hover action capsule clear of GPU label) -->
-                    <StackPanel Grid.Column="2">
-                        <StackPanel Orientation="Horizontal" Margin="0,0,96,2">
-                            <Ellipse Width="5.5" Height="5.5" Fill="{Binding GpuGaugeBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
-                            <TextBlock Text="{Binding GpuLabel}"
-                                       FontSize="11"
-                                       FontWeight="SemiBold"
-                                       Foreground="{Binding SecondaryTextBrush}"
-                                       VerticalAlignment="Center" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-                            <TextBlock Text="{Binding GpuPercentNumber}"
-                                       FontSize="28"
-                                       FontWeight="SemiBold"
-                                       FontFamily="Segoe UI Variable Display, Segoe UI"
-                                       Typography.NumeralAlignment="Tabular"
-                                       TextOptions.TextFormattingMode="Ideal"
-                                       Foreground="{Binding PrimaryTextBrush}"
-                                       LineHeight="30"
-                                       LineStackingStrategy="BlockLineHeight" />
-                            <TextBlock Text="%"
-                                       FontSize="12"
-                                       Foreground="{Binding MutedTextBrush}"
-                                       VerticalAlignment="Bottom"
-                                       Margin="2,0,0,2.5" />
-                        </StackPanel>
-                        <ProgressBar Style="{StaticResource SlimMetricBarStyle}"
-                                     Value="{Binding GpuPercent}"
-                                     Foreground="{Binding GpuGaugeBrush}"
-                                     Margin="0,0,0,4" />
-                        <TextBlock Text="{Binding GpuDisplayName}"
-                                   FontSize="10"
-                                   Foreground="{Binding MutedTextBrush}"
-                                   TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding GpuName}" />
-                    </StackPanel>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding CpuPercentNumber}"
+                                               FontSize="{Binding StandardHeroFontSize}"
+                                               FontWeight="SemiBold"
+                                               FontFamily="Segoe UI Variable Display, Segoe UI"
+                                               Typography.NumeralAlignment="Tabular"
+                                               TextOptions.TextFormattingMode="Ideal"
+                                               Foreground="{Binding PrimaryTextBrush}"
+                                               LineHeight="{Binding StandardHeroLineHeight}"
+                                               LineStackingStrategy="BlockLineHeight" />
+                                    <TextBlock Text="%"
+                                               FontSize="11.5"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               VerticalAlignment="Bottom"
+                                               Margin="1.5,0,0,2.5" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding CpuDetailText}"
+                                           FontSize="9.5"
+                                           Typography.NumeralAlignment="Tabular"
+                                           Foreground="{Binding MutedTextBrush}"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="0,2,0,0"
+                                           ToolTip="{Binding CpuDetailText}" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+
+                    <Border Grid.Column="1" Width="1" Background="{Binding DividerBrush}" Margin="10,4" />
+
+                    <!-- GPU Precision Dial + Readout -->
+                    <Button Grid.Column="2"
+                            Style="{StaticResource PerfMetricTriggerStyle}"
+                            ToolTip="{Binding FocusMetricTooltip}"
+                            views:WidgetChoice.IsSelected="{Binding IsGpuFocused}"
+                            Command="{Binding ToggleChannelFocusCommand}"
+                            CommandParameter="{x:Static vm:PerfChartChannel.Gpu}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0"
+                                  Width="{Binding StandardGaugeSize}"
+                                  Height="{Binding StandardGaugeSize}"
+                                  Margin="0,0,9,0"
+                                  VerticalAlignment="Center">
+                                <controls:CircularGauge Percentage="{Binding GpuPercent}"
+                                                        StrokeThickness="3.8"
+                                                        ShowTicks="True"
+                                                        ShowHeadGlow="True"
+                                                        TickBrush="{Binding GaugeTickBrush}"
+                                                        TrackBrush="{Binding TrackBrush}"
+                                                        IndicatorBrush="{Binding GpuGaugeBrush}" />
+                                <TextBlock Text="{Binding GpuLabel}"
+                                           FontSize="9.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{Binding SecondaryTextBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding GpuPercentNumber}"
+                                               FontSize="{Binding StandardHeroFontSize}"
+                                               FontWeight="SemiBold"
+                                               FontFamily="Segoe UI Variable Display, Segoe UI"
+                                               Typography.NumeralAlignment="Tabular"
+                                               TextOptions.TextFormattingMode="Ideal"
+                                               Foreground="{Binding PrimaryTextBrush}"
+                                               LineHeight="{Binding StandardHeroLineHeight}"
+                                               LineStackingStrategy="BlockLineHeight" />
+                                    <TextBlock Text="%"
+                                               FontSize="11.5"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               VerticalAlignment="Bottom"
+                                               Margin="1.5,0,0,2.5" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding GpuDisplayName}"
+                                           FontSize="9.5"
+                                           Foreground="{Binding MutedTextBrush}"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="0,2,0,0"
+                                           ToolTip="{Binding GpuName}" />
+                            </StackPanel>
+                        </Grid>
+                    </Button>
                 </Grid>
 
-                <!-- Row 1: Secondary Memory Strip (RAM + VRAM) -->
-                <Grid Grid.Row="1" Margin="0,0,0,8">
+                <!-- Row 1: Secondary Memory Telemetry Band (RAM + VRAM with precision notched bars) -->
+                <Grid Grid.Row="1" Margin="0,0,0,9">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.06*" />
                         <ColumnDefinition Width="16" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0">
-                        <Grid Margin="0,0,0,3">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse Width="5" Height="5" Fill="{Binding MemoryGaugeBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
-                                <TextBlock Text="{Binding MemoryLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding MemoryPercentText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
-                                       Foreground="{Binding PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                        </Grid>
-                        <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Value="{Binding MemoryPercent}" Foreground="{Binding MemoryGaugeBrush}" Margin="0,0,0,3" />
-                        <TextBlock Text="{Binding MemoryDetailText}" FontSize="9.5" Typography.NumeralAlignment="Tabular"
-                                   Foreground="{Binding MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding MemoryDetailText}" />
-                    </StackPanel>
+                    <!-- RAM (click to focus Memory trace) -->
+                    <Button Grid.Column="0"
+                            Style="{StaticResource PerfMetricTriggerStyle}"
+                            Padding="4,2.5"
+                            Margin="-4,-2.5"
+                            ToolTip="{Binding FocusMetricTooltip}"
+                            views:WidgetChoice.IsSelected="{Binding IsMemoryFocused}"
+                            Command="{Binding ToggleChannelFocusCommand}"
+                            CommandParameter="{x:Static vm:PerfChartChannel.Memory}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,3.5">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="5" Height="5" Fill="{Binding MemoryGaugeBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                    <TextBlock Text="{Binding MemoryLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding MemoryPercentText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                           Foreground="{Binding PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                            <controls:TelemetryBar Height="4"
+                                                   Percentage="{Binding MemoryPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding MemoryGaugeBrush}"
+                                                   ShowTicks="True"
+                                                   TickBrush="{Binding BarNotchBrush}"
+                                                   Margin="0,0,0,3" />
+                            <TextBlock Text="{Binding MemoryDetailText}" FontSize="9.5" Typography.NumeralAlignment="Tabular"
+                                       Foreground="{Binding MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding MemoryDetailText}" />
+                        </StackPanel>
+                    </Button>
 
-                    <StackPanel Grid.Column="2">
-                        <Grid Margin="0,0,0,3">
-                            <TextBlock Text="{Binding VramLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding GpuVramPercentText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
-                                       Foreground="{Binding PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                        </Grid>
-                        <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Value="{Binding GpuVramPercent}" Foreground="{Binding GpuGaugeBrush}" Margin="0,0,0,3" />
-                        <TextBlock Text="{Binding GpuVramDetailText}" FontSize="9.5" Typography.NumeralAlignment="Tabular"
-                                   Foreground="{Binding MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding GpuVramDetailText}" />
-                    </StackPanel>
+                    <!-- VRAM (click focuses GPU) -->
+                    <Button Grid.Column="2"
+                            Style="{StaticResource PerfMetricTriggerStyle}"
+                            Padding="4,2.5"
+                            Margin="-4,-2.5"
+                            Command="{Binding ToggleChannelFocusCommand}"
+                            CommandParameter="{x:Static vm:PerfChartChannel.Gpu}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,3.5">
+                                <TextBlock Text="{Binding VramLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding GpuVramPercentText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"
+                                           Foreground="{Binding PrimaryTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                            <controls:TelemetryBar Height="4"
+                                                   Percentage="{Binding GpuVramPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding GpuGaugeBrush}"
+                                                   ShowTicks="True"
+                                                   TickBrush="{Binding BarNotchBrush}"
+                                                   Margin="0,0,0,3" />
+                            <TextBlock Text="{Binding GpuVramDetailText}" FontSize="9.5" Typography.NumeralAlignment="Tabular"
+                                       Foreground="{Binding MutedTextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding GpuVramDetailText}" />
+                        </StackPanel>
+                    </Button>
                 </Grid>
 
-                <!-- Row 2: Compact Live I/O Strip (Network + Disk, shown only when enabled and real data exists) -->
-                <Grid Grid.Row="2"
-                      Visibility="{Binding ShowIoSection, Converter={StaticResource WidgetBoolToVis}}"
-                      Margin="0,0,0,9">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <!-- Row 2: Flat Hairline-Bounded Live I/O Strip (Network + Disk with real dynamic activity meters) -->
+                <Border Grid.Row="2"
+                        BorderBrush="{Binding DividerBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="0,6,0,0"
+                        Margin="0,0,0,8"
+                        Visibility="{Binding ShowIoSection, Converter={StaticResource WidgetBoolToVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
 
-                    <!-- Network Rx/Tx -->
-                    <StackPanel Grid.Column="0"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center"
-                                Visibility="{Binding HasNetworkData, Converter={StaticResource WidgetBoolToVis}}">
-                        <TextBlock Text="{Binding NetworkLabel}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding MutedTextBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
-                        <TextBlock Text="↓" FontSize="9.5" FontWeight="Bold" Foreground="{Binding NetworkAccentBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding NetworkRxText}" FontSize="9.5" Typography.NumeralAlignment="Tabular" Foreground="{Binding SecondaryTextBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                        <TextBlock Text="↑" FontSize="9.5" FontWeight="Bold" Foreground="{Binding MutedTextBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding NetworkTxText}" FontSize="9.5" Typography.NumeralAlignment="Tabular" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Center" />
-                    </StackPanel>
+                        <!-- Network Rx / Tx -->
+                        <StackPanel Grid.Column="0"
+                                    Visibility="{Binding HasNetworkData, Converter={StaticResource WidgetBoolToVis}}">
+                            <Grid Margin="0,0,0,3">
+                                <TextBlock Text="{Binding NetworkLabel}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock Text="↓" FontSize="9.5" FontWeight="Bold" Foreground="{Binding NetworkAccentBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding NetworkRxText}" FontSize="9.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{Binding SecondaryTextBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="↑" FontSize="9.5" FontWeight="Bold" Foreground="{Binding MutedTextBrush}" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding NetworkTxText}" FontSize="9.5" Typography.NumeralAlignment="Tabular" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                            <controls:TelemetryBar Height="2"
+                                                   Percentage="{Binding NetworkActivityPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding NetworkAccentBrush}" />
+                        </StackPanel>
 
-                    <Border Grid.Column="1" Width="1" Height="10" Background="{Binding DividerBrush}" Margin="6,0"
-                            Visibility="{Binding HasDiskData, Converter={StaticResource WidgetBoolToVis}}" />
+                        <Border Grid.Column="1" Width="1" Background="{Binding DividerBrush}" Margin="10,1"
+                                Visibility="{Binding HasBothIoChannels, Converter={StaticResource WidgetBoolToVis}}" />
 
-                    <!-- Disk R/W -->
-                    <StackPanel Grid.Column="2"
-                                Orientation="Horizontal"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Center"
-                                Visibility="{Binding HasDiskData, Converter={StaticResource WidgetBoolToVis}}">
-                        <TextBlock Text="{Binding DiskLabel}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding MutedTextBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding DiskReadPrefix}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding DiskAccentBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding DiskReadText}" FontSize="9.5" Typography.NumeralAlignment="Tabular" Foreground="{Binding SecondaryTextBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding DiskWritePrefix}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding MutedTextBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding DiskWriteText}" FontSize="9.5" Typography.NumeralAlignment="Tabular" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Grid>
+                        <!-- Disk R / W -->
+                        <StackPanel Grid.Column="2"
+                                    Visibility="{Binding HasDiskData, Converter={StaticResource WidgetBoolToVis}}">
+                            <Grid Margin="0,0,0,3">
+                                <TextBlock Text="{Binding DiskLabel}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DiskReadPrefix}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding DiskAccentBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DiskReadText}" FontSize="9.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{Binding SecondaryTextBrush}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DiskWritePrefix}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding MutedTextBrush}" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DiskWriteText}" FontSize="9.5" Typography.NumeralAlignment="Tabular" Foreground="{Binding MutedTextBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                            <controls:TelemetryBar Height="2"
+                                                   Percentage="{Binding DiskActivityPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding DiskAccentBrush}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
-                <!-- Row 3: Borderless Recessed Multi-Series Trend Well (fills remaining height cleanly) -->
+                <!-- Row 3: Recessed Interactive Telemetry Waveform Well (the single flat surface container) -->
                 <Border Grid.Row="3"
                         Background="{Binding CardTileBrush}"
                         CornerRadius="6"
-                        Padding="10,7,10,6"
-                        MinHeight="62">
+                        Padding="9,5.5,9,5"
+                        MinHeight="46">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
+                        <!-- Channel Selector + Contextual Live Stats / Legend -->
                         <Grid Grid.Row="0" Margin="0,0,0,3">
-                            <TextBlock Text="{Binding HistoryCaption}"
-                                       FontSize="10"
-                                       FontWeight="Medium"
-                                       Foreground="{Binding MutedTextBrush}"
-                                       VerticalAlignment="Center" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Border Width="8" Height="2" CornerRadius="1" Background="{Binding CpuSeriesBrush}" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                <TextBlock Text="CPU" FontSize="9.5" FontWeight="Medium" Foreground="{Binding SecondaryTextBrush}" Margin="0,0,9,0" VerticalAlignment="Center" />
-                                <Border Width="8" Height="2" CornerRadius="1" Background="{Binding GpuSeriesBrush}" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                <TextBlock Text="GPU" FontSize="9.5" FontWeight="Medium" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
-                                <StackPanel Orientation="Horizontal"
-                                            Margin="9,0,0,0"
-                                            Visibility="{Binding ShowMemoryTrend, Converter={StaticResource WidgetBoolToVis}}">
-                                    <Border Width="8" Height="2" CornerRadius="1" Background="{Binding MemorySeriesBrush}" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding MemoryLabel}" FontSize="9.5" FontWeight="Medium" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
-                                </StackPanel>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Segmented Channel Pills -->
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource PerfChannelPillStyle}"
+                                        Content="{Binding OverviewTabLabel}"
+                                        Margin="0,0,1,0"
+                                        views:WidgetChoice.IsSelected="{Binding IsOverviewChannel}"
+                                        Command="{Binding SelectChannelCommand}"
+                                        CommandParameter="{x:Static vm:PerfChartChannel.Overview}" />
+                                <Button Style="{StaticResource PerfChannelPillStyle}"
+                                        Margin="0,0,1,0"
+                                        views:WidgetChoice.IsSelected="{Binding IsCpuFocused}"
+                                        Command="{Binding SelectChannelCommand}"
+                                        CommandParameter="{x:Static vm:PerfChartChannel.Cpu}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Width="4.5" Height="4.5" Fill="{Binding CpuSeriesBrush}" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                                        <TextBlock Text="CPU" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource PerfChannelPillStyle}"
+                                        Margin="0,0,1,0"
+                                        views:WidgetChoice.IsSelected="{Binding IsGpuFocused}"
+                                        Command="{Binding SelectChannelCommand}"
+                                        CommandParameter="{x:Static vm:PerfChartChannel.Gpu}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Width="4.5" Height="4.5" Fill="{Binding GpuSeriesBrush}" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                                        <TextBlock Text="GPU" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource PerfChannelPillStyle}"
+                                        views:WidgetChoice.IsSelected="{Binding IsMemoryFocused}"
+                                        Command="{Binding SelectChannelCommand}"
+                                        CommandParameter="{x:Static vm:PerfChartChannel.Memory}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Width="4.5" Height="4.5" Fill="{Binding MemorySeriesBrush}" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                                        <TextBlock Text="{Binding MemoryLabel}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
+
+                            <!-- Right: Focused Avg/Peak telemetry (shown when single channel focused) -->
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding FocusedChannelStatText}"
+                                       FontSize="9.5"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{Binding SecondaryTextBrush}"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="6,0,0,0"
+                                       Visibility="{Binding FocusedChannelStatText, Converter={StaticResource WidgetNonEmptyToVis}}" />
                         </Grid>
 
+                        <!-- Waveform Canvas -->
                         <Grid Grid.Row="1" ClipToBounds="True">
-                            <controls:SparklineChart Values="{Binding CpuHistory}"
+                            <!-- Overview Multi-Series Mode -->
+                            <Grid Visibility="{Binding IsOverviewChannel, Converter={StaticResource WidgetBoolToVis}}">
+                                <controls:SparklineChart Values="{Binding CpuHistory}"
+                                                         ShowGridLines="True"
+                                                         GridLineCount="3"
+                                                         ShowAreaFill="True"
+                                                         AreaOpacity="0.14"
+                                                         StrokeThickness="1.6"
+                                                         GridLineBrush="{Binding DividerBrush}"
+                                                         StrokeBrush="{Binding CpuSeriesBrush}" />
+                                <controls:SparklineChart Values="{Binding GpuHistory}"
+                                                         ShowAreaFill="False"
+                                                         StrokeThickness="1.35"
+                                                         StrokeBrush="{Binding GpuSeriesBrush}" />
+                                <controls:SparklineChart Values="{Binding MemoryHistory}"
+                                                         Visibility="{Binding ShowMemoryTrend, Converter={StaticResource WidgetBoolToVis}}"
+                                                         ShowAreaFill="False"
+                                                         ShowEndpointDot="False"
+                                                         IsDashed="True"
+                                                         StrokeThickness="1.15"
+                                                         StrokeBrush="{Binding MemorySeriesBrush}" />
+                            </Grid>
+
+                            <!-- Focused Single-Channel Spotlight Mode (Peak line + rich wash + scale ticks) -->
+                            <controls:SparklineChart Visibility="{Binding IsFocusedChannel, Converter={StaticResource WidgetBoolToVis}}"
+                                                     Values="{Binding FocusedSeriesHistory}"
+                                                     StrokeBrush="{Binding FocusedSeriesBrush}"
                                                      ShowGridLines="True"
+                                                     GridLineCount="3"
+                                                     ShowAxisLabels="True"
+                                                     AxisLabelBrush="{Binding MutedTextBrush}"
+                                                     ShowPeakLine="True"
                                                      ShowAreaFill="True"
-                                                     StrokeThickness="1.6"
-                                                     GridLineBrush="{Binding DividerBrush}"
-                                                     StrokeBrush="{Binding CpuSeriesBrush}" />
-                            <controls:SparklineChart Values="{Binding GpuHistory}"
-                                                     ShowAreaFill="False"
-                                                     StrokeThickness="1.35"
-                                                     StrokeBrush="{Binding GpuSeriesBrush}" />
-                            <controls:SparklineChart Values="{Binding MemoryHistory}"
-                                                     Visibility="{Binding ShowMemoryTrend, Converter={StaticResource WidgetBoolToVis}}"
-                                                     ShowAreaFill="False"
-                                                     ShowEndpointDot="False"
-                                                     StrokeThickness="1.2"
-                                                     StrokeBrush="{Binding MemorySeriesBrush}" />
+                                                     AreaOpacity="0.24"
+                                                     StrokeThickness="1.85"
+                                                     GridLineBrush="{Binding DividerBrush}" />
                         </Grid>
                     </Grid>
                 </Border>
@@ -449,7 +693,7 @@
 
             <!-- 3. EXPANDED LAYOUT (Height >= 288 and Width >= 352, zero scrollbars) -->
             <Grid Visibility="{Binding IsExpandedLayout, Converter={StaticResource WidgetBoolToVis}}"
-                  Margin="18,15,18,15">
+                  Margin="18,14,18,14">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -457,244 +701,374 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Row 0: Focal Primary Compute Gauges (CPU + GPU with open 270° CircularGauge) -->
-                <Grid Grid.Row="0" Margin="0,0,0,16">
+                <!-- Row 0: Commanding Dual Compute Precision Dials (CPU + GPU) -->
+                <Grid Grid.Row="0" Margin="0,0,0,15">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.06*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- CPU Gauge + Readout -->
-                    <Grid Grid.Column="0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <!-- CPU Precision Dial + Readout -->
+                    <Button Grid.Column="0"
+                            Style="{StaticResource PerfMetricTriggerStyle}"
+                            ToolTip="{Binding FocusMetricTooltip}"
+                            views:WidgetChoice.IsSelected="{Binding IsCpuFocused}"
+                            Command="{Binding ToggleChannelFocusCommand}"
+                            CommandParameter="{x:Static vm:PerfChartChannel.Cpu}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
 
-                        <Grid Grid.Column="0" Width="54" Height="54" Margin="0,0,12,0" VerticalAlignment="Center">
-                            <controls:CircularGauge Percentage="{Binding CpuPercent}"
-                                                    StrokeThickness="4.5"
-                                                    TrackBrush="{Binding TrackBrush}"
-                                                    IndicatorBrush="{Binding CpuGaugeBrush}" />
-                            <TextBlock Text="{Binding CpuLabel}"
-                                       FontSize="10.5"
-                                       FontWeight="SemiBold"
-                                       Foreground="{Binding SecondaryTextBrush}"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding CpuPercentNumber}"
-                                           FontSize="30"
+                            <Grid Grid.Column="0"
+                                  Width="{Binding ExpandedGaugeSize}"
+                                  Height="{Binding ExpandedGaugeSize}"
+                                  Margin="0,0,12,0"
+                                  VerticalAlignment="Center">
+                                <controls:CircularGauge Percentage="{Binding CpuPercent}"
+                                                        StrokeThickness="4.6"
+                                                        ShowTicks="True"
+                                                        ShowHeadGlow="True"
+                                                        TickBrush="{Binding GaugeTickBrush}"
+                                                        TrackBrush="{Binding TrackBrush}"
+                                                        IndicatorBrush="{Binding CpuGaugeBrush}" />
+                                <TextBlock Text="{Binding CpuLabel}"
+                                           FontSize="10.5"
                                            FontWeight="SemiBold"
-                                           FontFamily="Segoe UI Variable Display, Segoe UI"
+                                           Foreground="{Binding SecondaryTextBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding CpuPercentNumber}"
+                                               FontSize="{Binding ExpandedHeroFontSize}"
+                                               FontWeight="SemiBold"
+                                               FontFamily="Segoe UI Variable Display, Segoe UI"
+                                               Typography.NumeralAlignment="Tabular"
+                                               TextOptions.TextFormattingMode="Ideal"
+                                               Foreground="{Binding PrimaryTextBrush}"
+                                               LineHeight="{Binding ExpandedHeroLineHeight}"
+                                               LineStackingStrategy="BlockLineHeight" />
+                                    <TextBlock Text="%"
+                                               FontSize="12.5"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               VerticalAlignment="Bottom"
+                                               Margin="2,0,0,3" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding CpuDetailText}"
+                                           FontSize="10.5"
                                            Typography.NumeralAlignment="Tabular"
-                                           TextOptions.TextFormattingMode="Ideal"
-                                           Foreground="{Binding PrimaryTextBrush}"
-                                           LineHeight="32"
-                                           LineStackingStrategy="BlockLineHeight" />
-                                <TextBlock Text="%"
-                                           FontSize="12.5"
                                            Foreground="{Binding MutedTextBrush}"
-                                           VerticalAlignment="Bottom"
-                                           Margin="2,0,0,3" />
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="0,3,0,0"
+                                           ToolTip="{Binding CpuDetailText}" />
                             </StackPanel>
-                            <TextBlock Text="{Binding CpuDetailText}"
-                                       FontSize="10.5"
-                                       Typography.NumeralAlignment="Tabular"
-                                       Foreground="{Binding MutedTextBrush}"
-                                       TextTrimming="CharacterEllipsis"
-                                       Margin="0,3,0,0"
-                                       ToolTip="{Binding CpuDetailText}" />
-                        </StackPanel>
-                    </Grid>
+                        </Grid>
+                    </Button>
 
                     <Border Grid.Column="1" Width="1" Background="{Binding DividerBrush}" Margin="14,6" />
 
-                    <!-- GPU Gauge + Readout -->
-                    <Grid Grid.Column="2">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <!-- GPU Precision Dial + Readout -->
+                    <Button Grid.Column="2"
+                            Style="{StaticResource PerfMetricTriggerStyle}"
+                            ToolTip="{Binding FocusMetricTooltip}"
+                            views:WidgetChoice.IsSelected="{Binding IsGpuFocused}"
+                            Command="{Binding ToggleChannelFocusCommand}"
+                            CommandParameter="{x:Static vm:PerfChartChannel.Gpu}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
 
-                        <Grid Grid.Column="0" Width="54" Height="54" Margin="0,0,12,0" VerticalAlignment="Center">
-                            <controls:CircularGauge Percentage="{Binding GpuPercent}"
-                                                    StrokeThickness="4.5"
-                                                    TrackBrush="{Binding TrackBrush}"
-                                                    IndicatorBrush="{Binding GpuGaugeBrush}" />
-                            <TextBlock Text="{Binding GpuLabel}"
-                                       FontSize="10.5"
-                                       FontWeight="SemiBold"
-                                       Foreground="{Binding SecondaryTextBrush}"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" />
-                        </Grid>
-
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{Binding GpuPercentNumber}"
-                                           FontSize="30"
+                            <Grid Grid.Column="0"
+                                  Width="{Binding ExpandedGaugeSize}"
+                                  Height="{Binding ExpandedGaugeSize}"
+                                  Margin="0,0,12,0"
+                                  VerticalAlignment="Center">
+                                <controls:CircularGauge Percentage="{Binding GpuPercent}"
+                                                        StrokeThickness="4.6"
+                                                        ShowTicks="True"
+                                                        ShowHeadGlow="True"
+                                                        TickBrush="{Binding GaugeTickBrush}"
+                                                        TrackBrush="{Binding TrackBrush}"
+                                                        IndicatorBrush="{Binding GpuGaugeBrush}" />
+                                <TextBlock Text="{Binding GpuLabel}"
+                                           FontSize="10.5"
                                            FontWeight="SemiBold"
-                                           FontFamily="Segoe UI Variable Display, Segoe UI"
-                                           Typography.NumeralAlignment="Tabular"
-                                           TextOptions.TextFormattingMode="Ideal"
-                                           Foreground="{Binding PrimaryTextBrush}"
-                                           LineHeight="32"
-                                           LineStackingStrategy="BlockLineHeight" />
-                                <TextBlock Text="%"
-                                           FontSize="12.5"
+                                           Foreground="{Binding SecondaryTextBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding GpuPercentNumber}"
+                                               FontSize="{Binding ExpandedHeroFontSize}"
+                                               FontWeight="SemiBold"
+                                               FontFamily="Segoe UI Variable Display, Segoe UI"
+                                               Typography.NumeralAlignment="Tabular"
+                                               TextOptions.TextFormattingMode="Ideal"
+                                               Foreground="{Binding PrimaryTextBrush}"
+                                               LineHeight="{Binding ExpandedHeroLineHeight}"
+                                               LineStackingStrategy="BlockLineHeight" />
+                                    <TextBlock Text="%"
+                                               FontSize="12.5"
+                                               Foreground="{Binding MutedTextBrush}"
+                                               VerticalAlignment="Bottom"
+                                               Margin="2,0,0,3" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding GpuDisplayName}"
+                                           FontSize="10.5"
                                            Foreground="{Binding MutedTextBrush}"
-                                           VerticalAlignment="Bottom"
-                                           Margin="2,0,0,3" />
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="0,3,0,0"
+                                           ToolTip="{Binding GpuName}" />
                             </StackPanel>
-                            <TextBlock Text="{Binding GpuDisplayName}"
-                                       FontSize="10.5"
-                                       Foreground="{Binding MutedTextBrush}"
-                                       TextTrimming="CharacterEllipsis"
-                                       Margin="0,3,0,0"
-                                       ToolTip="{Binding GpuName}" />
-                        </StackPanel>
-                    </Grid>
+                        </Grid>
+                    </Button>
                 </Grid>
 
-                <!-- Row 1: Secondary Memory Row (RAM + VRAM) -->
-                <Grid Grid.Row="1" Margin="0,0,0,14">
+                <!-- Row 1: Secondary Memory Telemetry Row (RAM + VRAM with precision notched bars) -->
+                <Grid Grid.Row="1" Margin="0,0,0,13">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="1.06*" />
                         <ColumnDefinition Width="18" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <StackPanel Grid.Column="0">
-                        <Grid Margin="0,0,0,4">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Ellipse Width="5.5" Height="5.5" Fill="{Binding MemoryGaugeBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
-                                <TextBlock Text="{Binding MemoryLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding MemoryDetailText}" FontSize="10" Typography.NumeralAlignment="Tabular" Foreground="{Binding MutedTextBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding MemoryPercentText}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{Binding PrimaryTextBrush}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
-                        <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Height="4" Value="{Binding MemoryPercent}" Foreground="{Binding MemoryGaugeBrush}" />
-                    </StackPanel>
+                    <Button Grid.Column="0"
+                            Style="{StaticResource PerfMetricTriggerStyle}"
+                            Padding="5,3.5"
+                            Margin="-5,-3.5"
+                            ToolTip="{Binding FocusMetricTooltip}"
+                            views:WidgetChoice.IsSelected="{Binding IsMemoryFocused}"
+                            Command="{Binding ToggleChannelFocusCommand}"
+                            CommandParameter="{x:Static vm:PerfChartChannel.Memory}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,4.5">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse Width="5.5" Height="5.5" Fill="{Binding MemoryGaugeBrush}" VerticalAlignment="Center" Margin="0,0,5.5,0" />
+                                    <TextBlock Text="{Binding MemoryLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding MemoryDetailText}" FontSize="10" Typography.NumeralAlignment="Tabular" Foreground="{Binding MutedTextBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding MemoryPercentText}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{Binding PrimaryTextBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                            <controls:TelemetryBar Height="4.5"
+                                                   Percentage="{Binding MemoryPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding MemoryGaugeBrush}"
+                                                   ShowTicks="True"
+                                                   TickBrush="{Binding BarNotchBrush}" />
+                        </StackPanel>
+                    </Button>
 
-                    <StackPanel Grid.Column="2">
-                        <Grid Margin="0,0,0,4">
-                            <TextBlock Text="{Binding VramLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding GpuVramDetailText}" FontSize="10" Typography.NumeralAlignment="Tabular" Foreground="{Binding MutedTextBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding GpuVramPercentText}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{Binding PrimaryTextBrush}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
-                        <ProgressBar Style="{StaticResource SlimMetricBarStyle}" Height="4" Value="{Binding GpuVramPercent}" Foreground="{Binding GpuGaugeBrush}" />
-                    </StackPanel>
+                    <Button Grid.Column="2"
+                            Style="{StaticResource PerfMetricTriggerStyle}"
+                            Padding="5,3.5"
+                            Margin="-5,-3.5"
+                            Command="{Binding ToggleChannelFocusCommand}"
+                            CommandParameter="{x:Static vm:PerfChartChannel.Gpu}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,4.5">
+                                <TextBlock Text="{Binding VramLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding GpuVramDetailText}" FontSize="10" Typography.NumeralAlignment="Tabular" Foreground="{Binding MutedTextBrush}" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding GpuVramPercentText}" FontSize="11.5" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{Binding PrimaryTextBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                            <controls:TelemetryBar Height="4.5"
+                                                   Percentage="{Binding GpuVramPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding GpuGaugeBrush}"
+                                                   ShowTicks="True"
+                                                   TickBrush="{Binding BarNotchBrush}" />
+                        </StackPanel>
+                    </Button>
                 </Grid>
 
-                <!-- Row 2: Live Network & Disk I/O Wells (borderless flat surfaces, no nested borders) -->
-                <Grid Grid.Row="2"
-                      Visibility="{Binding ShowIoSection, Converter={StaticResource WidgetBoolToVis}}"
-                      Margin="0,0,0,14">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <!-- Row 2: Borderless Hairline-Separated Live I/O Strip (Zero nested boxes) -->
+                <Border Grid.Row="2"
+                        BorderBrush="{Binding DividerBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="0,8,0,0"
+                        Margin="0,0,0,12"
+                        Visibility="{Binding ShowIoSection, Converter={StaticResource WidgetBoolToVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
 
-                    <Border Grid.Column="0"
-                            Background="{Binding CardTileBrush}"
-                            CornerRadius="6"
-                            Padding="10,7"
-                            Visibility="{Binding HasNetworkData, Converter={StaticResource WidgetBoolToVis}}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="{Binding NetworkLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <TextBlock Text="↓" FontSize="10.5" FontWeight="Bold" Foreground="{Binding NetworkAccentBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding NetworkRxText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{Binding PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                <TextBlock Text="↑" FontSize="10.5" FontWeight="Bold" Foreground="{Binding MutedTextBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding NetworkTxText}" FontSize="10.5" Typography.NumeralAlignment="Tabular" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
-                    </Border>
+                        <!-- Network -->
+                        <StackPanel Grid.Column="0"
+                                    Visibility="{Binding HasNetworkData, Converter={StaticResource WidgetBoolToVis}}">
+                            <Grid Margin="0,0,0,4">
+                                <TextBlock Text="{Binding NetworkLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock Text="↓" FontSize="10.5" FontWeight="Bold" Foreground="{Binding NetworkAccentBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding NetworkRxText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{Binding PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="↑" FontSize="10.5" FontWeight="Bold" Foreground="{Binding MutedTextBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding NetworkTxText}" FontSize="10.5" Typography.NumeralAlignment="Tabular" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                            <controls:TelemetryBar Height="2.5"
+                                                   Percentage="{Binding NetworkActivityPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding NetworkAccentBrush}" />
+                        </StackPanel>
 
-                    <Border Grid.Column="2"
-                            Background="{Binding CardTileBrush}"
-                            CornerRadius="6"
-                            Padding="10,7"
-                            Visibility="{Binding HasDiskData, Converter={StaticResource WidgetBoolToVis}}">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="{Binding DiskLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding DiskReadPrefix}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding DiskAccentBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding DiskReadText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{Binding PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding DiskWritePrefix}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding MutedTextBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding DiskWriteText}" FontSize="10.5" Typography.NumeralAlignment="Tabular" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                </Grid>
+                        <Border Grid.Column="1" Width="1" Background="{Binding DividerBrush}" Margin="14,1"
+                                Visibility="{Binding HasBothIoChannels, Converter={StaticResource WidgetBoolToVis}}" />
 
-                <!-- Row 3: Tall Multi-Series Telemetry Chart Well -->
+                        <!-- Disk -->
+                        <StackPanel Grid.Column="2"
+                                    Visibility="{Binding HasDiskData, Converter={StaticResource WidgetBoolToVis}}">
+                            <Grid Margin="0,0,0,4">
+                                <TextBlock Text="{Binding DiskLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DiskReadPrefix}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding DiskAccentBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DiskReadText}" FontSize="11" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="{Binding PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DiskWritePrefix}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding MutedTextBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DiskWriteText}" FontSize="10.5" Typography.NumeralAlignment="Tabular" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                            <controls:TelemetryBar Height="2.5"
+                                                   Percentage="{Binding DiskActivityPercent}"
+                                                   TrackBrush="{Binding TrackBrush}"
+                                                   FillBrush="{Binding DiskAccentBrush}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Row 3: Tall Precision Interactive Telemetry Oscilloscope Well -->
                 <Border Grid.Row="3"
                         Background="{Binding CardTileBrush}"
                         CornerRadius="6"
                         Padding="12,8,12,7"
-                        MinHeight="82">
+                        MinHeight="88">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <Grid Grid.Row="0" Margin="0,0,0,4">
-                            <TextBlock Text="{Binding HistoryCaption}"
-                                       FontSize="10.5"
-                                       FontWeight="Medium"
-                                       Foreground="{Binding MutedTextBrush}"
-                                       VerticalAlignment="Center" />
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Border Width="9" Height="2" CornerRadius="1" Background="{Binding CpuSeriesBrush}" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                <TextBlock Text="CPU" FontSize="10" FontWeight="Medium" Foreground="{Binding SecondaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                <Border Width="9" Height="2" CornerRadius="1" Background="{Binding GpuSeriesBrush}" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                <TextBlock Text="GPU" FontSize="10" FontWeight="Medium" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
-                                <StackPanel Orientation="Horizontal"
-                                            Margin="10,0,0,0"
-                                            Visibility="{Binding ShowMemoryTrend, Converter={StaticResource WidgetBoolToVis}}">
-                                    <Border Width="9" Height="2" CornerRadius="1" Background="{Binding MemorySeriesBrush}" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding MemoryLabel}" FontSize="10" FontWeight="Medium" Foreground="{Binding SecondaryTextBrush}" VerticalAlignment="Center" />
-                                </StackPanel>
+                        <Grid Grid.Row="0" Margin="0,0,0,5">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Channel Switcher -->
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource PerfChannelPillStyle}"
+                                        Padding="7.5,2"
+                                        FontSize="10"
+                                        Content="{Binding OverviewTabLabel}"
+                                        Margin="0,0,2,0"
+                                        views:WidgetChoice.IsSelected="{Binding IsOverviewChannel}"
+                                        Command="{Binding SelectChannelCommand}"
+                                        CommandParameter="{x:Static vm:PerfChartChannel.Overview}" />
+                                <Button Style="{StaticResource PerfChannelPillStyle}"
+                                        Padding="7.5,2"
+                                        FontSize="10"
+                                        Margin="0,0,2,0"
+                                        views:WidgetChoice.IsSelected="{Binding IsCpuFocused}"
+                                        Command="{Binding SelectChannelCommand}"
+                                        CommandParameter="{x:Static vm:PerfChartChannel.Cpu}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Width="5" Height="5" Fill="{Binding CpuSeriesBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                        <TextBlock Text="CPU" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource PerfChannelPillStyle}"
+                                        Padding="7.5,2"
+                                        FontSize="10"
+                                        Margin="0,0,2,0"
+                                        views:WidgetChoice.IsSelected="{Binding IsGpuFocused}"
+                                        Command="{Binding SelectChannelCommand}"
+                                        CommandParameter="{x:Static vm:PerfChartChannel.Gpu}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Width="5" Height="5" Fill="{Binding GpuSeriesBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                        <TextBlock Text="GPU" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource PerfChannelPillStyle}"
+                                        Padding="7.5,2"
+                                        FontSize="10"
+                                        views:WidgetChoice.IsSelected="{Binding IsMemoryFocused}"
+                                        Command="{Binding SelectChannelCommand}"
+                                        CommandParameter="{x:Static vm:PerfChartChannel.Memory}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Ellipse Width="5" Height="5" Fill="{Binding MemorySeriesBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                        <TextBlock Text="{Binding MemoryLabel}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
+
+                            <!-- Right: Focused window telemetry summary (Avg · Peak) -->
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding FocusedChannelStatText}"
+                                       FontSize="10"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Foreground="{Binding SecondaryTextBrush}"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="8,0,0,0"
+                                       Visibility="{Binding FocusedChannelStatText, Converter={StaticResource WidgetNonEmptyToVis}}" />
                         </Grid>
 
                         <Grid Grid.Row="1" ClipToBounds="True">
-                            <controls:SparklineChart Values="{Binding CpuHistory}"
+                            <!-- Overview Multi-Series Oscilloscope -->
+                            <Grid Visibility="{Binding IsOverviewChannel, Converter={StaticResource WidgetBoolToVis}}">
+                                <controls:SparklineChart Values="{Binding CpuHistory}"
+                                                         ShowGridLines="True"
+                                                         GridLineCount="3"
+                                                         ShowAxisLabels="True"
+                                                         AxisLabelBrush="{Binding MutedTextBrush}"
+                                                         ShowAreaFill="True"
+                                                         AreaOpacity="0.15"
+                                                         StrokeThickness="1.75"
+                                                         GridLineBrush="{Binding DividerBrush}"
+                                                         StrokeBrush="{Binding CpuSeriesBrush}" />
+                                <controls:SparklineChart Values="{Binding GpuHistory}"
+                                                         ShowAxisLabels="True"
+                                                         AxisLabelBrush="{Binding MutedTextBrush}"
+                                                         ShowAreaFill="False"
+                                                         StrokeThickness="1.45"
+                                                         StrokeBrush="{Binding GpuSeriesBrush}" />
+                                <controls:SparklineChart Values="{Binding MemoryHistory}"
+                                                         Visibility="{Binding ShowMemoryTrend, Converter={StaticResource WidgetBoolToVis}}"
+                                                         ShowAxisLabels="True"
+                                                         AxisLabelBrush="{Binding MutedTextBrush}"
+                                                         ShowAreaFill="False"
+                                                         ShowEndpointDot="False"
+                                                         IsDashed="True"
+                                                         StrokeThickness="1.2"
+                                                         StrokeBrush="{Binding MemorySeriesBrush}" />
+                            </Grid>
+
+                            <!-- Single-Channel Spotlight Oscilloscope -->
+                            <controls:SparklineChart Visibility="{Binding IsFocusedChannel, Converter={StaticResource WidgetBoolToVis}}"
+                                                     Values="{Binding FocusedSeriesHistory}"
+                                                     StrokeBrush="{Binding FocusedSeriesBrush}"
                                                      ShowGridLines="True"
+                                                     GridLineCount="3"
+                                                     ShowAxisLabels="True"
+                                                     AxisLabelBrush="{Binding MutedTextBrush}"
+                                                     ShowPeakLine="True"
                                                      ShowAreaFill="True"
-                                                     StrokeThickness="1.7"
-                                                     GridLineBrush="{Binding DividerBrush}"
-                                                     StrokeBrush="{Binding CpuSeriesBrush}" />
-                            <controls:SparklineChart Values="{Binding GpuHistory}"
-                                                     ShowAreaFill="False"
-                                                     StrokeThickness="1.4"
-                                                     StrokeBrush="{Binding GpuSeriesBrush}" />
-                            <controls:SparklineChart Values="{Binding MemoryHistory}"
-                                                     Visibility="{Binding ShowMemoryTrend, Converter={StaticResource WidgetBoolToVis}}"
-                                                     ShowAreaFill="False"
-                                                     ShowEndpointDot="False"
-                                                     StrokeThickness="1.25"
-                                                     StrokeBrush="{Binding MemorySeriesBrush}" />
+                                                     AreaOpacity="0.25"
+                                                     StrokeThickness="1.95"
+                                                     GridLineBrush="{Binding DividerBrush}" />
                         </Grid>
                     </Grid>
                 </Border>

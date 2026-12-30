@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -9,14 +10,24 @@ using Fish.Precursor.Kernel.Models;
 
 namespace Fish.Precursor.EngineRender.ViewModels;
 
+public enum PerfChartChannel
+{
+    Overview = 0,
+    Cpu = 1,
+    Gpu = 2,
+    Memory = 3
+}
+
 public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
 {
-    private const int HistoryCapacity = 36;
+    private const int HistoryCapacity = 40;
+    private const double MinNetworkScaleBytesPerSec = 1024.0 * 1024.0;      // 1 MB/s floor
+    private const double MinDiskScaleBytesPerSec = 10.0 * 1024.0 * 1024.0;  // 10 MB/s floor
 
     // Restrained Win11 Fluent semantic palette (Dark)
     private static readonly SolidColorBrush CpuDarkBrush = Freeze(Color.FromRgb(76, 194, 255));
-    private static readonly SolidColorBrush RamDarkBrush = Freeze(Color.FromRgb(90, 214, 157));
-    private static readonly SolidColorBrush GpuDarkBrush = Freeze(Color.FromRgb(167, 139, 250));
+    private static readonly SolidColorBrush RamDarkBrush = Freeze(Color.FromRgb(74, 214, 154));
+    private static readonly SolidColorBrush GpuDarkBrush = Freeze(Color.FromRgb(168, 139, 250));
     private static readonly SolidColorBrush NetDarkBrush = Freeze(Color.FromRgb(56, 189, 248));
     private static readonly SolidColorBrush DiskDarkBrush = Freeze(Color.FromRgb(251, 191, 36));
     private static readonly SolidColorBrush WarnDarkBrush = Freeze(Color.FromRgb(245, 183, 0));
@@ -43,6 +54,8 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
     private readonly List<double> _cpuHistoryBuffer = new(HistoryCapacity);
     private readonly List<double> _gpuHistoryBuffer = new(HistoryCapacity);
     private readonly List<double> _memoryHistoryBuffer = new(HistoryCapacity);
+    private double _networkPeakBps = MinNetworkScaleBytesPerSec;
+    private double _diskPeakBps = MinDiskScaleBytesPerSec;
     private bool _isActive = true;
     private bool _disposed;
     private bool _settingsInitialized;
@@ -112,6 +125,7 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowIoSection))]
+    [NotifyPropertyChangedFor(nameof(HasBothIoChannels))]
     public partial bool HasNetworkData { get; set; }
 
     [ObservableProperty]
@@ -121,7 +135,11 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
     public partial string NetworkTxText { get; set; } = "0 B/s";
 
     [ObservableProperty]
+    public partial double NetworkActivityPercent { get; set; }
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowIoSection))]
+    [NotifyPropertyChangedFor(nameof(HasBothIoChannels))]
     public partial bool HasDiskData { get; set; }
 
     [ObservableProperty]
@@ -129,6 +147,9 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
 
     [ObservableProperty]
     public partial string DiskWriteText { get; set; } = "0 B/s";
+
+    [ObservableProperty]
+    public partial double DiskActivityPercent { get; set; }
 
     [ObservableProperty]
     public partial int SamplingIntervalMs { get; set; } = 1000;
@@ -139,6 +160,27 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowIoSection))]
     public partial bool ShowIoMetrics { get; set; } = true;
+
+    // Interactive focus channel state (Overview vs single-series deep inspection)
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOverviewChannel))]
+    [NotifyPropertyChangedFor(nameof(IsFocusedChannel))]
+    [NotifyPropertyChangedFor(nameof(IsCpuFocused))]
+    [NotifyPropertyChangedFor(nameof(IsGpuFocused))]
+    [NotifyPropertyChangedFor(nameof(IsMemoryFocused))]
+    public partial PerfChartChannel SelectedChannel { get; set; } = PerfChartChannel.Overview;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<double> FocusedSeriesHistory { get; set; } = [];
+
+    [ObservableProperty]
+    public partial Brush FocusedSeriesBrush { get; set; } = CpuDarkBrush;
+
+    [ObservableProperty]
+    public partial string FocusedChannelStatText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FocusedChannelMetaText { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial Brush CpuGaugeBrush { get; set; } = CpuDarkBrush;
@@ -165,6 +207,24 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
     public partial Brush DiskAccentBrush { get; set; } = DiskDarkBrush;
 
     [ObservableProperty]
+    public partial Brush GaugeTickBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush BarNotchBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush InteractiveHoverBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush InteractivePressedBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush InteractiveSelectedBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush AmbientTintBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
     public partial IReadOnlyList<double> CpuHistory { get; set; } = [];
 
     [ObservableProperty]
@@ -173,7 +233,38 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
     [ObservableProperty]
     public partial IReadOnlyList<double> MemoryHistory { get; set; } = [];
 
+    // Smooth responsive typography & gauge sizing across arbitrary resize dimensions
+    [ObservableProperty]
+    public partial double CompactHeroFontSize { get; set; } = 22.0;
+
+    [ObservableProperty]
+    public partial double CompactHeroLineHeight { get; set; } = 24.0;
+
+    [ObservableProperty]
+    public partial double StandardHeroFontSize { get; set; } = 28.0;
+
+    [ObservableProperty]
+    public partial double StandardHeroLineHeight { get; set; } = 30.0;
+
+    [ObservableProperty]
+    public partial double StandardGaugeSize { get; set; } = 44.0;
+
+    [ObservableProperty]
+    public partial double ExpandedHeroFontSize { get; set; } = 32.0;
+
+    [ObservableProperty]
+    public partial double ExpandedHeroLineHeight { get; set; } = 34.0;
+
+    [ObservableProperty]
+    public partial double ExpandedGaugeSize { get; set; } = 58.0;
+
     public bool ShowIoSection => ShowIoMetrics && (HasNetworkData || HasDiskData);
+    public bool HasBothIoChannels => HasNetworkData && HasDiskData;
+    public bool IsOverviewChannel => SelectedChannel == PerfChartChannel.Overview;
+    public bool IsFocusedChannel => SelectedChannel != PerfChartChannel.Overview;
+    public bool IsCpuFocused => SelectedChannel == PerfChartChannel.Cpu;
+    public bool IsGpuFocused => SelectedChannel == PerfChartChannel.Gpu;
+    public bool IsMemoryFocused => SelectedChannel == PerfChartChannel.Memory;
 
     public string CpuLabel => "CPU";
     public string MemoryLabel => IsChineseUi ? "内存" : "RAM";
@@ -183,7 +274,9 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
     public string DiskLabel => IsChineseUi ? "磁盘" : "DISK";
     public string DiskReadPrefix => IsChineseUi ? "读" : "R";
     public string DiskWritePrefix => IsChineseUi ? "写" : "W";
+    public string OverviewTabLabel => IsChineseUi ? "总览" : "All";
     public string HistoryCaption => IsChineseUi ? "实时趋势" : "Live Trend";
+    public string FocusMetricTooltip => IsChineseUi ? "点击聚焦此项波形" : "Click to focus waveform";
 
     // Widget-specific settings labels
     public string SamplingIntervalLabel => IsChineseUi ? "采样频率" : "Sampling";
@@ -202,6 +295,9 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
         ShowMemoryTrend = config.ShowMemoryTrend;
         ShowIoMetrics = config.ShowIoMetrics;
         _settingsInitialized = true;
+
+        RebuildThemeBrushes();
+        UpdateFocusedSeriesState();
 
         IsEngineAvailable = _engine.IsAvailable;
         if (!IsEngineAvailable)
@@ -227,7 +323,7 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
     protected override (double Width, double Height) GetPresetSize(WidgetSizePreset preset) => preset switch
     {
         WidgetSizePreset.Compact => (264, 124),
-        WidgetSizePreset.Expanded => (432, 326),
+        WidgetSizePreset.Expanded => (432, 328),
         _ => (360, 252)
     };
 
@@ -250,6 +346,23 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
     protected override bool ComputeIsWideCompact(double width, double height, WidgetLayoutTier tier)
         => tier == WidgetLayoutTier.Compact && width >= 316 && height < 184;
 
+    protected override void OnLogicalSizeChanged(double logicalWidth, double logicalHeight, WidgetLayoutTier tier)
+    {
+        var compactFactor = Math.Clamp((Math.Min(logicalWidth / 264.0, logicalHeight / 124.0) - 0.85) / 0.45, 0.0, 1.0);
+        CompactHeroFontSize = Math.Round(20.0 + compactFactor * 4.5, 1);
+        CompactHeroLineHeight = CompactHeroFontSize + 2.0;
+
+        var stdFactor = Math.Clamp(Math.Min((logicalWidth - 296.0) / 96.0, (logicalHeight - 184.0) / 100.0), 0.0, 1.0);
+        StandardHeroFontSize = Math.Round(24.0 + stdFactor * 6.0, 1);
+        StandardHeroLineHeight = StandardHeroFontSize + 2.0;
+        StandardGaugeSize = Math.Round(38.0 + stdFactor * 10.0, 1);
+
+        var expFactor = Math.Clamp(Math.Min((logicalWidth - 352.0) / 120.0, (logicalHeight - 288.0) / 100.0), 0.0, 1.0);
+        ExpandedHeroFontSize = Math.Round(28.0 + expFactor * 7.0, 1);
+        ExpandedHeroLineHeight = ExpandedHeroFontSize + 2.0;
+        ExpandedGaugeSize = Math.Round(52.0 + expFactor * 10.0, 1);
+    }
+
     partial void OnShowMemoryTrendChanged(bool value)
     {
         if (!_settingsInitialized)
@@ -264,6 +377,42 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
             return;
         Config.ShowIoMetrics = value;
         Host.NotifyConfigChanged();
+    }
+
+    partial void OnSelectedChannelChanged(PerfChartChannel value)
+    {
+        UpdateFocusedSeriesState();
+        RebuildAmbientTintBrush();
+    }
+
+    [RelayCommand]
+    public void SelectChannel(PerfChartChannel channel)
+    {
+        if (!Enum.IsDefined(channel))
+            return;
+        SelectedChannel = channel;
+    }
+
+    [RelayCommand]
+    public void ToggleChannelFocus(PerfChartChannel channel)
+    {
+        if (!Enum.IsDefined(channel))
+            return;
+        SelectedChannel = SelectedChannel == channel ? PerfChartChannel.Overview : channel;
+    }
+
+    public override bool HandleEscapeKey()
+    {
+        if (base.HandleEscapeKey())
+            return true;
+
+        if (SelectedChannel != PerfChartChannel.Overview)
+        {
+            SelectedChannel = PerfChartChannel.Overview;
+            return true;
+        }
+
+        return false;
     }
 
     [RelayCommand]
@@ -289,7 +438,54 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
         MemorySeriesBrush = IsLightTheme ? RamLightBrush : RamDarkBrush;
         NetworkAccentBrush = IsLightTheme ? NetLightBrush : NetDarkBrush;
         DiskAccentBrush = IsLightTheme ? DiskLightBrush : DiskDarkBrush;
+
+        GaugeTickBrush = IsLightTheme
+            ? CreateFrozenBrush(Color.FromArgb(44, 15, 23, 42))
+            : CreateFrozenBrush(Color.FromArgb(48, 255, 255, 255));
+        BarNotchBrush = IsLightTheme
+            ? CreateFrozenBrush(Color.FromArgb(38, 245, 246, 249))
+            : CreateFrozenBrush(Color.FromArgb(60, 16, 18, 24));
+        InteractiveHoverBrush = IsLightTheme
+            ? CreateFrozenBrush(Color.FromArgb(14, 15, 23, 42))
+            : CreateFrozenBrush(Color.FromArgb(16, 255, 255, 255));
+        InteractivePressedBrush = IsLightTheme
+            ? CreateFrozenBrush(Color.FromArgb(24, 15, 23, 42))
+            : CreateFrozenBrush(Color.FromArgb(28, 255, 255, 255));
+        InteractiveSelectedBrush = IsLightTheme
+            ? CreateFrozenBrush(Color.FromArgb(20, 15, 23, 42))
+            : CreateFrozenBrush(Color.FromArgb(24, 255, 255, 255));
+
         UpdateSemanticMetricBrushes();
+        UpdateFocusedSeriesState();
+        RebuildAmbientTintBrush();
+    }
+
+    private void RebuildAmbientTintBrush()
+    {
+        var baseBrush = SelectedChannel switch
+        {
+            PerfChartChannel.Cpu => CpuSeriesBrush,
+            PerfChartChannel.Gpu => GpuSeriesBrush,
+            PerfChartChannel.Memory => MemorySeriesBrush,
+            _ => CpuSeriesBrush
+        };
+
+        var c = baseBrush is SolidColorBrush scb ? scb.Color : Color.FromRgb(76, 194, 255);
+        byte alpha = SelectedChannel == PerfChartChannel.Overview
+            ? (IsLightTheme ? (byte)11 : (byte)16)
+            : (IsLightTheme ? (byte)18 : (byte)28);
+
+        var grad = new RadialGradientBrush
+        {
+            Center = new Point(0.16, 0.06),
+            GradientOrigin = new Point(0.16, 0.06),
+            RadiusX = 0.72,
+            RadiusY = 0.56
+        };
+        grad.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, c.R, c.G, c.B), 0.0));
+        grad.GradientStops.Add(new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 1.0));
+        grad.Freeze();
+        AmbientTintBrush = grad;
     }
 
     private void UpdateSemanticMetricBrushes()
@@ -297,6 +493,61 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
         CpuGaugeBrush = ResolveLoadBrush(CpuPercent, IsLightTheme ? CpuLightBrush : CpuDarkBrush, warnAt: 75, highAt: 90);
         MemoryGaugeBrush = ResolveLoadBrush(MemoryPercent, IsLightTheme ? RamLightBrush : RamDarkBrush, warnAt: 80, highAt: 92);
         GpuGaugeBrush = ResolveLoadBrush(GpuPercent, IsLightTheme ? GpuLightBrush : GpuDarkBrush, warnAt: 80, highAt: 92);
+    }
+
+    private void UpdateFocusedSeriesState()
+    {
+        switch (SelectedChannel)
+        {
+            case PerfChartChannel.Cpu:
+                FocusedSeriesHistory = CpuHistory;
+                FocusedSeriesBrush = CpuSeriesBrush;
+                FocusedChannelStatText = FormatWindowStats(_cpuHistoryBuffer);
+                FocusedChannelMetaText = CpuDetailText;
+                break;
+
+            case PerfChartChannel.Gpu:
+                FocusedSeriesHistory = GpuHistory;
+                FocusedSeriesBrush = GpuSeriesBrush;
+                FocusedChannelStatText = FormatWindowStats(_gpuHistoryBuffer);
+                FocusedChannelMetaText = GpuDisplayName;
+                break;
+
+            case PerfChartChannel.Memory:
+                FocusedSeriesHistory = MemoryHistory;
+                FocusedSeriesBrush = MemorySeriesBrush;
+                FocusedChannelStatText = FormatWindowStats(_memoryHistoryBuffer);
+                FocusedChannelMetaText = MemoryDetailText;
+                break;
+
+            default:
+                FocusedSeriesHistory = [];
+                FocusedSeriesBrush = CpuSeriesBrush;
+                FocusedChannelStatText = string.Empty;
+                FocusedChannelMetaText = string.Empty;
+                break;
+        }
+    }
+
+    private string FormatWindowStats(List<double> buffer)
+    {
+        if (buffer.Count == 0)
+            return string.Empty;
+
+        var sum = 0.0;
+        var peak = 0.0;
+        for (var i = 0; i < buffer.Count; i++)
+        {
+            var v = buffer[i];
+            sum += v;
+            if (v > peak)
+                peak = v;
+        }
+
+        var avg = sum / buffer.Count;
+        return IsChineseUi
+            ? string.Create(CultureInfo.InvariantCulture, $"均值 {Math.Round(avg):0}% · 峰值 {Math.Round(peak):0}%")
+            : string.Create(CultureInfo.InvariantCulture, $"Avg {Math.Round(avg):0}% · Peak {Math.Round(peak):0}%");
     }
 
     public override void SetActive(bool active)
@@ -413,6 +664,14 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
         {
             NetworkRxText = FormatByteRate(snap.NetworkRxBytesPerSec);
             NetworkTxText = FormatByteRate(snap.NetworkTxBytesPerSec);
+            NetworkActivityPercent = ComputeThroughputActivity(
+                snap.NetworkRxBytesPerSec + (double)snap.NetworkTxBytesPerSec,
+                ref _networkPeakBps,
+                MinNetworkScaleBytesPerSec);
+        }
+        else
+        {
+            NetworkActivityPercent = 0.0;
         }
 
         HasDiskData = snap.HasDiskData;
@@ -420,9 +679,30 @@ public sealed partial class SystemPerfWidgetViewModel : WidgetViewModelBase
         {
             DiskReadText = FormatByteRate(snap.DiskReadBytesPerSec);
             DiskWriteText = FormatByteRate(snap.DiskWriteBytesPerSec);
+            DiskActivityPercent = ComputeThroughputActivity(
+                snap.DiskReadBytesPerSec + (double)snap.DiskWriteBytesPerSec,
+                ref _diskPeakBps,
+                MinDiskScaleBytesPerSec);
+        }
+        else
+        {
+            DiskActivityPercent = 0.0;
         }
 
         UpdateSemanticMetricBrushes();
+        UpdateFocusedSeriesState();
+    }
+
+    private static double ComputeThroughputActivity(double totalBytesPerSec, ref double rollingPeakBps, double floorBps)
+    {
+        if (totalBytesPerSec <= 1.0)
+        {
+            rollingPeakBps = Math.Max(floorBps, rollingPeakBps * 0.94);
+            return 0.0;
+        }
+
+        rollingPeakBps = Math.Max(floorBps, Math.Max(totalBytesPerSec, rollingPeakBps * 0.96));
+        return Math.Clamp((totalBytesPerSec / rollingPeakBps) * 100.0, 2.0, 100.0);
     }
 
     internal static string FormatByteRate(ulong bytesPerSec)
