@@ -56,7 +56,7 @@
                       Direction="270"
                       BlurRadius="3"
                       Color="#000000"
-                      Opacity="0.24"
+                      Opacity="0.26"
                       RenderingBias="Performance"
                       po:Freeze="True" />
 
@@ -382,9 +382,9 @@
         </Setter>
     </Style>
 
-    <!-- Precision Soft-Square Toggle Switch (BoundToggleButton) -->
+    <!-- Minimal Pill Toggle Switch (BoundToggleButton) -->
     <Style x:Key="FluentPillSwitchStyle" TargetType="{x:Type views:BoundToggleButton}">
-        <Setter Property="Width" Value="38" />
+        <Setter Property="Width" Value="36" />
         <Setter Property="Height" Value="20" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FluentFocusVisualStyle}" />
@@ -395,57 +395,32 @@
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type views:BoundToggleButton}">
                     <Border x:Name="Track"
-                            Width="38"
+                            Width="36"
                             Height="20"
-                            CornerRadius="5"
+                            CornerRadius="10"
                             Background="{DynamicResource SwitchTrackOffBgBrush}"
-                            BorderBrush="{DynamicResource SwitchTrackOffBorderBrush}"
-                            BorderThickness="1"
+                            Padding="3"
                             SnapsToDevicePixels="True">
+                        <!-- Travel corridor: 30 x 14 -->
                         <Grid>
-                            <!-- Subtle recessed channel depth along top edge -->
-                            <Border CornerRadius="4"
-                                    BorderBrush="{DynamicResource SwitchTrackInnerShadowBrush}"
-                                    BorderThickness="0,1,0,0"
-                                    IsHitTestVisible="False" />
-
-                            <!-- Travel corridor: 32 x 14 (2px inset inside 36 x 18 inner track) -->
-                            <Grid Margin="2">
-                                <Grid x:Name="KnobHost"
-                                      Width="16"
-                                      Height="14"
-                                      HorizontalAlignment="Left"
-                                      VerticalAlignment="Center">
-                                    <Grid.RenderTransform>
-                                        <TranslateTransform x:Name="PART_KnobTranslate" X="0" />
-                                    </Grid.RenderTransform>
-                                    <Grid x:Name="KnobStretchBox">
-                                        <!-- Separate shadow plate preserves razor-sharp vector rendering on the foreground cap -->
-                                        <Border CornerRadius="3"
-                                                Background="{DynamicResource SwitchThumbOffBgBrush}"
-                                                Effect="{StaticResource SwitchThumbShadow}"
-                                                IsHitTestVisible="False" />
-                                        <Border x:Name="Knob"
-                                                CornerRadius="3"
-                                                Background="{DynamicResource SwitchThumbOffBgBrush}"
-                                                BorderBrush="{DynamicResource SwitchThumbBorderBrush}"
-                                                BorderThickness="1">
-                                            <Grid>
-                                                <Border CornerRadius="2"
-                                                        BorderBrush="{DynamicResource SwitchThumbHighlightBrush}"
-                                                        BorderThickness="0,1,0,0"
-                                                        IsHitTestVisible="False" />
-                                                <Border x:Name="KnobGrip"
-                                                        Width="2"
-                                                        Height="6"
-                                                        CornerRadius="1"
-                                                        Background="{DynamicResource SwitchThumbGripOffBrush}"
-                                                        HorizontalAlignment="Center"
-                                                        VerticalAlignment="Center"
-                                                        IsHitTestVisible="False" />
-                                            </Grid>
-                                        </Border>
-                                    </Grid>
+                            <Grid x:Name="KnobHost"
+                                  Width="14"
+                                  Height="14"
+                                  HorizontalAlignment="Left"
+                                  VerticalAlignment="Center">
+                                <Grid.RenderTransform>
+                                    <TranslateTransform x:Name="PART_KnobTranslate" X="0" />
+                                </Grid.RenderTransform>
+                                <Grid x:Name="KnobStretchBox">
+                                    <!-- Inset 0.5px shadow plate prevents edge halo at fractional DPI -->
+                                    <Border Margin="0.5"
+                                            CornerRadius="6.5"
+                                            Background="#FFFFFF"
+                                            Effect="{StaticResource SwitchThumbShadow}"
+                                            IsHitTestVisible="False" />
+                                    <Border x:Name="Knob"
+                                            CornerRadius="7"
+                                            Background="{DynamicResource SwitchThumbOffBgBrush}" />
                                 </Grid>
                             </Grid>
                         </Grid>
@@ -453,14 +428,11 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource SwitchTrackOffHoverBgBrush}" />
-                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource SwitchTrackOffHoverBorderBrush}" />
-                            <Setter TargetName="Knob" Property="Background" Value="{DynamicResource SwitchThumbOffHoverBgBrush}" />
+                            <Setter TargetName="Knob" Property="Background" Value="{DynamicResource SwitchThumbOnBgBrush}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
-                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                             <Setter TargetName="Knob" Property="Background" Value="{DynamicResource SwitchThumbOnBgBrush}" />
-                            <Setter TargetName="KnobGrip" Property="Background" Value="{DynamicResource SwitchThumbGripOnBrush}" />
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
@@ -468,7 +440,6 @@
                                 <Condition Property="IsMouseOver" Value="True" />
                             </MultiTrigger.Conditions>
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentHoverBrush}" />
-                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
                         </MultiTrigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
@@ -483,7 +454,6 @@
                                 <Condition Property="IsChecked" Value="True" />
                             </MultiTrigger.Conditions>
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentPressedBrush}" />
-                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentPressedBrush}" />
                             <Setter TargetName="KnobStretchBox" Property="Margin" Value="-3,0,0,0" />
                         </MultiTrigger>
                         <Trigger Property="IsEnabled" Value="False">
@@ -495,7 +465,7 @@
         </Setter>
     </Style>
 
-    <!-- Precision Soft-Square Toggle Switch (CheckBox) -->
+    <!-- Minimal Pill Toggle Switch (CheckBox) -->
     <Style x:Key="FluentCheckBoxSwitchStyle" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="FontSize" Value="12.5" />
@@ -519,58 +489,33 @@
                                           Margin="0,0,12,0" />
                         <Border x:Name="Track"
                                 Grid.Column="1"
-                                Width="38"
+                                Width="36"
                                 Height="20"
-                                CornerRadius="5"
+                                CornerRadius="10"
                                 Background="{DynamicResource SwitchTrackOffBgBrush}"
-                                BorderBrush="{DynamicResource SwitchTrackOffBorderBrush}"
-                                BorderThickness="1"
+                                Padding="3"
                                 VerticalAlignment="Center"
                                 SnapsToDevicePixels="True">
+                            <!-- Travel corridor: 30 x 14 -->
                             <Grid>
-                                <!-- Subtle recessed channel depth along top edge -->
-                                <Border CornerRadius="4"
-                                        BorderBrush="{DynamicResource SwitchTrackInnerShadowBrush}"
-                                        BorderThickness="0,1,0,0"
-                                        IsHitTestVisible="False" />
-
-                                <!-- Travel corridor: 32 x 14 (2px inset inside 36 x 18 inner track) -->
-                                <Grid Margin="2">
-                                    <Grid x:Name="KnobHost"
-                                          Width="16"
-                                          Height="14"
-                                          HorizontalAlignment="Left"
-                                          VerticalAlignment="Center">
-                                        <Grid.RenderTransform>
-                                            <TranslateTransform x:Name="PART_KnobTranslate" X="0" />
-                                        </Grid.RenderTransform>
-                                        <Grid x:Name="KnobStretchBox">
-                                            <!-- Separate shadow plate preserves razor-sharp vector rendering on the foreground cap -->
-                                            <Border CornerRadius="3"
-                                                    Background="{DynamicResource SwitchThumbOffBgBrush}"
-                                                    Effect="{StaticResource SwitchThumbShadow}"
-                                                    IsHitTestVisible="False" />
-                                            <Border x:Name="Knob"
-                                                    CornerRadius="3"
-                                                    Background="{DynamicResource SwitchThumbOffBgBrush}"
-                                                    BorderBrush="{DynamicResource SwitchThumbBorderBrush}"
-                                                    BorderThickness="1">
-                                                <Grid>
-                                                    <Border CornerRadius="2"
-                                                            BorderBrush="{DynamicResource SwitchThumbHighlightBrush}"
-                                                            BorderThickness="0,1,0,0"
-                                                            IsHitTestVisible="False" />
-                                                    <Border x:Name="KnobGrip"
-                                                            Width="2"
-                                                            Height="6"
-                                                            CornerRadius="1"
-                                                            Background="{DynamicResource SwitchThumbGripOffBrush}"
-                                                            HorizontalAlignment="Center"
-                                                            VerticalAlignment="Center"
-                                                            IsHitTestVisible="False" />
-                                                </Grid>
-                                            </Border>
-                                        </Grid>
+                                <Grid x:Name="KnobHost"
+                                      Width="14"
+                                      Height="14"
+                                      HorizontalAlignment="Left"
+                                      VerticalAlignment="Center">
+                                    <Grid.RenderTransform>
+                                        <TranslateTransform x:Name="PART_KnobTranslate" X="0" />
+                                    </Grid.RenderTransform>
+                                    <Grid x:Name="KnobStretchBox">
+                                        <!-- Inset 0.5px shadow plate prevents edge halo at fractional DPI -->
+                                        <Border Margin="0.5"
+                                                CornerRadius="6.5"
+                                                Background="#FFFFFF"
+                                                Effect="{StaticResource SwitchThumbShadow}"
+                                                IsHitTestVisible="False" />
+                                        <Border x:Name="Knob"
+                                                CornerRadius="7"
+                                                Background="{DynamicResource SwitchThumbOffBgBrush}" />
                                     </Grid>
                                 </Grid>
                             </Grid>
@@ -579,14 +524,11 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource SwitchTrackOffHoverBgBrush}" />
-                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource SwitchTrackOffHoverBorderBrush}" />
-                            <Setter TargetName="Knob" Property="Background" Value="{DynamicResource SwitchThumbOffHoverBgBrush}" />
+                            <Setter TargetName="Knob" Property="Background" Value="{DynamicResource SwitchThumbOnBgBrush}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
-                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                             <Setter TargetName="Knob" Property="Background" Value="{DynamicResource SwitchThumbOnBgBrush}" />
-                            <Setter TargetName="KnobGrip" Property="Background" Value="{DynamicResource SwitchThumbGripOnBrush}" />
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
@@ -594,7 +536,6 @@
                                 <Condition Property="IsMouseOver" Value="True" />
                             </MultiTrigger.Conditions>
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentHoverBrush}" />
-                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
                         </MultiTrigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
@@ -609,7 +550,6 @@
                                 <Condition Property="IsChecked" Value="True" />
                             </MultiTrigger.Conditions>
                             <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentPressedBrush}" />
-                            <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentPressedBrush}" />
                             <Setter TargetName="KnobStretchBox" Property="Margin" Value="-3,0,0,0" />
                         </MultiTrigger>
                         <Trigger Property="IsEnabled" Value="False">

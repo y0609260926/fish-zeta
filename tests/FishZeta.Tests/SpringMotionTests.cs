@@ -222,16 +222,8 @@ public sealed class SpringMotionTests
         [
             "SwitchTrackOffBgBrush",
             "SwitchTrackOffHoverBgBrush",
-            "SwitchTrackOffBorderBrush",
-            "SwitchTrackOffHoverBorderBrush",
-            "SwitchTrackInnerShadowBrush",
             "SwitchThumbOffBgBrush",
-            "SwitchThumbOffHoverBgBrush",
-            "SwitchThumbOnBgBrush",
-            "SwitchThumbBorderBrush",
-            "SwitchThumbHighlightBrush",
-            "SwitchThumbGripOffBrush",
-            "SwitchThumbGripOnBrush"
+            "SwitchThumbOnBgBrush"
         ];
 
         RunOnStaThread(() =>
@@ -290,7 +282,6 @@ public sealed class SpringMotionTests
         var knobTranslate = Assert.IsType<System.Windows.Media.TranslateTransform>(tb.Template.FindName("PART_KnobTranslate", tb));
         Assert.NotNull(tb.Template.FindName("KnobStretchBox", tb));
         Assert.NotNull(tb.Template.FindName("Knob", tb));
-        Assert.NotNull(tb.Template.FindName("KnobGrip", tb));
 
         tb.IsChecked = false;
         syncAction(tb);

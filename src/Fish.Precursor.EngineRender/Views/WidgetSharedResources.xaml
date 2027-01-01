@@ -104,9 +104,9 @@
         </Setter>
     </Style>
 
-    <!-- Compact Precision Soft-Square Toggle Switch -->
+    <!-- Compact Minimal Pill Toggle Switch -->
     <Style x:Key="WidgetPillSwitchStyle" TargetType="ToggleButton">
-        <Setter Property="Width" Value="34" />
+        <Setter Property="Width" Value="32" />
         <Setter Property="Height" Value="18" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Focusable" Value="False" />
@@ -117,50 +117,31 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Border x:Name="Track"
-                            Width="34"
+                            Width="32"
                             Height="18"
-                            CornerRadius="4.5"
+                            CornerRadius="9"
                             Background="{Binding SwitchTrackOffBrush}"
-                            BorderBrush="{Binding OverlayDividerBrush}"
-                            BorderThickness="1"
+                            Padding="3"
                             SnapsToDevicePixels="True">
+                        <!-- Travel corridor: 26 x 12 -->
                         <Grid>
-                            <!-- Subtle recessed channel depth along top edge -->
-                            <Border CornerRadius="3.5"
-                                    BorderBrush="{Binding SwitchTrackInnerShadowBrush}"
-                                    BorderThickness="0,1,0,0"
-                                    IsHitTestVisible="False" />
-
-                            <!-- Travel corridor: 28 x 12 (2px inset inside 32 x 16 inner track) -->
-                            <Grid Margin="2">
-                                <Grid x:Name="KnobHost"
-                                      Width="14"
-                                      Height="12"
-                                      HorizontalAlignment="Left"
-                                      VerticalAlignment="Center">
-                                    <Grid.RenderTransform>
-                                        <TranslateTransform x:Name="PART_KnobTranslate" X="0" />
-                                    </Grid.RenderTransform>
-                                    <Grid x:Name="KnobStretchBox">
-                                        <Border CornerRadius="2.5"
-                                                Background="{Binding SwitchThumbOffBrush}"
-                                                Effect="{StaticResource WidgetSwitchThumbShadow}"
-                                                IsHitTestVisible="False" />
-                                        <Border x:Name="Knob"
-                                                CornerRadius="2.5"
-                                                Background="{Binding SwitchThumbOffBrush}"
-                                                BorderBrush="{Binding SwitchThumbBorderBrush}"
-                                                BorderThickness="1">
-                                            <Border x:Name="KnobGrip"
-                                                    Width="2"
-                                                    Height="4"
-                                                    CornerRadius="1"
-                                                    Background="{Binding SwitchThumbGripOffBrush}"
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"
-                                                    IsHitTestVisible="False" />
-                                        </Border>
-                                    </Grid>
+                            <Grid x:Name="KnobHost"
+                                  Width="12"
+                                  Height="12"
+                                  HorizontalAlignment="Left"
+                                  VerticalAlignment="Center">
+                                <Grid.RenderTransform>
+                                    <TranslateTransform x:Name="PART_KnobTranslate" X="0" />
+                                </Grid.RenderTransform>
+                                <Grid x:Name="KnobStretchBox">
+                                    <Border Margin="0.5"
+                                            CornerRadius="5.5"
+                                            Background="#FFFFFF"
+                                            Effect="{StaticResource WidgetSwitchThumbShadow}"
+                                            IsHitTestVisible="False" />
+                                    <Border x:Name="Knob"
+                                            CornerRadius="6"
+                                            Background="{Binding SwitchThumbOffBrush}" />
                                 </Grid>
                             </Grid>
                         </Grid>
@@ -172,9 +153,7 @@
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{Binding AccentBrush}" />
-                            <Setter TargetName="Track" Property="BorderBrush" Value="{Binding AccentBrush}" />
                             <Setter TargetName="Knob" Property="Background" Value="{Binding SwitchThumbOnBrush}" />
-                            <Setter TargetName="KnobGrip" Property="Background" Value="{Binding SwitchThumbGripOnBrush}" />
                         </Trigger>
                         <MultiTrigger>
                             <MultiTrigger.Conditions>

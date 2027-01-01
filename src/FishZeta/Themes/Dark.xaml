@@ -45,18 +45,11 @@
     <SolidColorBrush x:Key="InputBottomBorderBrush" Color="#9EFFFFFF" po:Freeze="True" />
     <SolidColorBrush x:Key="InputHoverBorderBrush" Color="#3EFFFFFF" po:Freeze="True" />
 
-    <!-- Precision Soft-Square Toggle Switch -->
-    <SolidColorBrush x:Key="SwitchTrackOffBgBrush" Color="#24FFFFFF" po:Freeze="True" />
-    <SolidColorBrush x:Key="SwitchTrackOffHoverBgBrush" Color="#32FFFFFF" po:Freeze="True" />
-    <SolidColorBrush x:Key="SwitchTrackOffBorderBrush" Color="#28FFFFFF" po:Freeze="True" />
-    <SolidColorBrush x:Key="SwitchTrackOffHoverBorderBrush" Color="#42FFFFFF" po:Freeze="True" />
-    <SolidColorBrush x:Key="SwitchTrackInnerShadowBrush" Color="#2E000000" po:Freeze="True" />
-    <SolidColorBrush x:Key="SwitchThumbOffBgBrush" Color="#D6DCE4" po:Freeze="True" />
-    <SolidColorBrush x:Key="SwitchThumbOffHoverBgBrush" Color="#EEF2F6" po:Freeze="True" />
+    <!-- Minimal Pill Toggle Switch -->
+    <SolidColorBrush x:Key="SwitchTrackOffBgBrush" Color="#26FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchTrackOffHoverBgBrush" Color="#34FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchThumbOffBgBrush" Color="#F2F2F5" po:Freeze="True" />
     <SolidColorBrush x:Key="SwitchThumbOnBgBrush" Color="#FFFFFF" po:Freeze="True" />
-    <SolidColorBrush x:Key="SwitchThumbBorderBrush" Color="#20000000" po:Freeze="True" />
-    <SolidColorBrush x:Key="SwitchThumbHighlightBrush" Color="#70FFFFFF" po:Freeze="True" />
-    <SolidColorBrush x:Key="SwitchThumbGripOffBrush" Color="#52000000" po:Freeze="True" />
 
     <!-- Typography -->
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFF" po:Freeze="True" />
@@ -73,7 +66,6 @@
     <SolidColorBrush x:Key="AccentSubtleFillBrush" Color="#3260CDFF" po:Freeze="True" />
     <SolidColorBrush x:Key="AccentSubtleHoverFillBrush" Color="#4860CDFF" po:Freeze="True" />
     <SolidColorBrush x:Key="AccentSubtleBorderBrush" Color="#9060CDFF" po:Freeze="True" />
-    <SolidColorBrush x:Key="SwitchThumbGripOnBrush" Color="#38B2F0" po:Freeze="True" />
 
     <!-- Semantic Status Brushes (WinUI 3 Dark) -->
     <SolidColorBrush x:Key="StatusSuccessOnAccentBrush" Color="#000000" po:Freeze="True" />
