@@ -1,0 +1,70 @@
+name: Publish Promoter Manifest
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'promoter/promoter-manifest.json'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish-promoter-manifest
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Validate and upload promoter-manifest.json to latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+
+          $manifestPath = "promoter/promoter-manifest.json"
+          if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+            throw "Promoter manifest not found: $manifestPath"
+          }
+
+          $raw = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8
+          $obj = $raw | ConvertFrom-Json
+          if ($null -eq $obj) {
+            throw "Promoter manifest is empty: $manifestPath"
+          }
+
+          $schemaProp = $obj.PSObject.Properties | Where-Object { $_.Name -ieq 'schemaVersion' } | Select-Object -First 1
+          $schemaVal = if ($null -ne $schemaProp) { [int]$schemaProp.Value } else { 0 }
+          if ($schemaVal -le 0 -or $schemaVal -gt 10) {
+            throw "Invalid schemaVersion ($schemaVal) in $manifestPath. Expected 1..10."
+          }
+
+          $latestJson = (gh api "repos/$($env:REPO)/releases/latest" 2>&1 | Out-String)
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($latestJson)) {
+            throw "Failed to resolve latest GitHub Release for $($env:REPO): $($latestJson.Trim())"
+          }
+
+          $latestTag = [string]($latestJson | ConvertFrom-Json).tag_name
+          if ([string]::IsNullOrWhiteSpace($latestTag)) {
+            throw "Latest GitHub Release tag_name is empty."
+          }
+
+          Write-Host "Uploading $manifestPath to latest release $latestTag..."
+          gh release upload $latestTag $manifestPath --repo $env:REPO --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "Uploaded promoter-manifest.json to $latestTag."

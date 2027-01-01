@@ -387,6 +387,92 @@ jobs:
             }
           }
 
+      - name: Stage promoter-manifest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          CURRENT_TAG: ${{ steps.meta.outputs.tag }}
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $false
+
+          function Assert-ValidPromoterManifest([string]$Path) {
+            $raw = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+            $obj = $raw | ConvertFrom-Json
+            if ($null -eq $obj) {
+              throw "promoter-manifest.json is empty: $Path"
+            }
+            $schemaProp = $obj.PSObject.Properties | Where-Object { $_.Name -ieq 'schemaVersion' } | Select-Object -First 1
+            $schemaVal = if ($null -ne $schemaProp) { [int]$schemaProp.Value } else { 0 }
+            if ($schemaVal -le 0 -or $schemaVal -gt 10) {
+              throw "Invalid promoter-manifest.json schemaVersion ($schemaVal) in $Path. Expected 1..10."
+            }
+          }
+
+          $releaseDir = "artifacts/release"
+          $stagedManifest = Join-Path $releaseDir "promoter-manifest.json"
+          $repoManifest = "promoter/promoter-manifest.json"
+
+          if (Test-Path -LiteralPath $repoManifest -PathType Leaf) {
+            Assert-ValidPromoterManifest $repoManifest
+            Copy-Item -LiteralPath $repoManifest -Destination $stagedManifest -Force
+            Write-Host "Staged promoter-manifest.json from repository ($repoManifest)."
+          } else {
+            $latestJson = (gh api "repos/$($env:REPO)/releases/latest" 2>&1 | Out-String)
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($latestJson)) {
+              Write-Host "No previous latest release available; skipping promoter-manifest.json carry-forward."
+            } else {
+              $latestRel = $latestJson | ConvertFrom-Json
+              $latestTag = [string]$latestRel.tag_name
+              if ($latestTag -ceq $env:CURRENT_TAG) {
+                Write-Host "Current tag ($latestTag) is already the latest release; preserving any existing promoter-manifest.json asset."
+              } else {
+                $promoterAsset = $null
+                $assetsProp = $latestRel.PSObject.Properties['assets']
+                if ($null -ne $assetsProp -and $null -ne $assetsProp.Value) {
+                  foreach ($asset in $assetsProp.Value) {
+                    if ([string]$asset.name -ceq "promoter-manifest.json") {
+                      $promoterAsset = $asset
+                      break
+                    }
+                  }
+                }
+
+                if ($null -eq $promoterAsset) {
+                  Write-Host "Latest release ($latestTag) does not contain promoter-manifest.json; skipping."
+                } else {
+                  $httpClient = [System.Net.Http.HttpClient]::new()
+                  $httpClient.Timeout = [TimeSpan]::FromSeconds(30)
+                  $request = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get, [string]$promoterAsset.url)
+                  $request.Headers.Accept.Add([System.Net.Http.Headers.MediaTypeWithQualityHeaderValue]::new("application/octet-stream"))
+                  $request.Headers.UserAgent.ParseAdd("FishZeta-Release-CI")
+                  $request.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new("Bearer", $env:GH_TOKEN)
+                  $response = $null
+                  try {
+                    $response = $httpClient.SendAsync($request).GetAwaiter().GetResult()
+                    if (-not $response.IsSuccessStatusCode) {
+                      throw "HTTP $([int]$response.StatusCode) $($response.ReasonPhrase) downloading promoter-manifest.json from $latestTag"
+                    }
+                    $bytes = $response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+                    if ($bytes.Length -le 0) {
+                      throw "Downloaded empty promoter-manifest.json from $latestTag"
+                    }
+                    [System.IO.File]::WriteAllBytes($stagedManifest, $bytes)
+                    Assert-ValidPromoterManifest $stagedManifest
+                    Write-Host "Carried forward promoter-manifest.json from latest release ($latestTag)."
+                  } finally {
+                    if ($null -ne $response) { $response.Dispose() }
+                    $request.Dispose()
+                    $httpClient.Dispose()
+                  }
+                }
+              }
+            }
+          }
+          $global:LASTEXITCODE = 0
+
       - name: Publish GitHub Release atomically
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -430,6 +516,10 @@ jobs:
             "$releaseDir/files-manifest.json",
             "$releaseDir/SHA256SUMS.txt"
           ) + $patchPaths
+          $promoterManifestAsset = "$releaseDir/promoter-manifest.json"
+          if (Test-Path -LiteralPath $promoterManifestAsset -PathType Leaf) {
+            $primaryAssets += $promoterManifestAsset
+          }
           $manifestAsset = "$releaseDir/update-manifest.json"
           $notesFile = "$releaseDir/release-notes.md"
           $title = "FishZeta $($env:TAG) ($($env:BUILD_VER))"

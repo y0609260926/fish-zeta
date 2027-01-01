@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "revision": "2027.01.01-1",
+  "publishedAtUtc": "2027-01-01T13:08:00Z",
+  "ttlMinutes": 60,
+  "festivals": [
+    {
+      "id": "new-year-2027",
+      "enabled": true,
+      "priority": 100,
+      "code": "new-year",
+      "name": "2027 元旦快乐",
+      "nameI18n": {
+        "zh-Hans": "2027 元旦快乐",
+        "zh-Hant": "2027 元旦快樂",
+        "en": "Happy New Year 2027"
+      },
+      "greeting": "新年新气象，愿你的桌面始终井然有序。",
+      "greetingI18n": {
+        "zh-Hans": "新年新气象，愿你的桌面始终井然有序。",
+        "zh-Hant": "新年新氣象，願你的桌面始終井然有序。",
+        "en": "Wishing you a fresh start and an organized desktop in 2027."
+      },
+      "badgeText": "2027",
+      "badgeTextI18n": {
+        "en": "2027"
+      },
+      "accentHex": "#D93829",
+      "dismissible": true,
+      "startsAtUtc": "2026-12-31T16:00:00Z",
+      "endsAtUtc": "2027-01-03T23:59:59Z"
+    }
+  ],
+  "menus": [],
+  "tips": [],
+  "warnings": [],
+  "assets": []
+}
