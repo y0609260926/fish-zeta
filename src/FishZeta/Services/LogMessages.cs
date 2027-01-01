@@ -244,4 +244,13 @@ internal static partial class LogMessages
 
     [LoggerMessage(EventId = 1086, Level = LogLevel.Information, Message = "One-time legacy hidden attribute migration cleaned {RestoredCount} entries.")]
     public static partial void LogLegacyHiddenAttributesMigrated(ILogger logger, int restoredCount);
+
+    [LoggerMessage(EventId = 1087, Level = LogLevel.Information, Message = "Promoter sync completed (Status={Status}, Revision={Revision}, Festivals={Festivals}, Menus={Menus}, Tips={Tips}, Warnings={Warnings}).")]
+    public static partial void LogPromoterSyncCompleted(ILogger logger, string status, string revision, int festivals, int menus, int tips, int warnings);
+
+    [LoggerMessage(EventId = 1088, Level = LogLevel.Warning, Message = "Promoter sync failed: {Reason}")]
+    public static partial void LogPromoterSyncFailed(ILogger logger, string reason);
+
+    [LoggerMessage(EventId = 1089, Level = LogLevel.Warning, Message = "Blocked unsafe or unknown promoter action (Kind={Kind}, Target={Target}).")]
+    public static partial void LogPromoterActionBlocked(ILogger logger, string kind, string? target);
 }

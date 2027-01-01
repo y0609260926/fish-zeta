@@ -9,6 +9,9 @@ using CommunityToolkit.Mvvm.Messaging;
 using Fish.Precursor.EngineRender;
 using Fish.Precursor.EngineRender.Contracts;
 using Fish.Precursor.Kernel.Models;
+using Fish.Precursor.Promoter.Contracts;
+using Fish.Precursor.Promoter.Models;
+using Fish.Precursor.Promoter.Services;
 using FishZeta.Interop;
 using FishZeta.Messages;
 using FishZeta.Models;
@@ -66,6 +69,7 @@ public sealed class FenceManager :
     private readonly IMessenger _messenger;
     private readonly LayoutUndoService _undoService;
     private readonly IUpdateService? _updateService;
+    private readonly IPromoterService? _promoterService;
     private readonly WidgetHostManager? _widgetHostManager;
     private FishZetaWidgetHostContext? _widgetHostContext;
     private readonly CancellationTokenSource _updateCheckCts = new();
@@ -117,6 +121,8 @@ public sealed class FenceManager :
     public string? PeekRedoLabel => _undoService.PeekRedoLabel;
     public bool HasAvailableUpdate => _updateService?.HasAvailableUpdate == true;
     public string? AvailableUpdateVersion => _updateService?.CurrentState.LatestManifest?.DisplayVersionWithBuild;
+    public IPromoterService? PromoterService => _promoterService;
+    public PromoterSnapshot PromoterSnapshot => _promoterService?.CurrentSnapshot ?? PromoterSnapshot.Empty;
 
     public bool IsStartupRevealPending => _isStartupRevealPending;
 
@@ -141,7 +147,8 @@ public sealed class FenceManager :
         FileLoggerProvider? fileLoggerProvider = null,
         ILogger<FenceManager>? logger = null,
         NativeDesktopShellHookClient? shellHookClient = null,
-        WidgetHostManager? widgetHostManager = null)
+        WidgetHostManager? widgetHostManager = null,
+        IPromoterService? promoterService = null)
     {
         _configService = configService;
         _backupService = backupService;
@@ -158,10 +165,13 @@ public sealed class FenceManager :
         _messenger = messenger;
         _undoService = undoService ?? new LayoutUndoService();
         _updateService = updateService;
+        _promoterService = promoterService;
         _widgetHostManager = widgetHostManager;
         _fileLoggerProvider = fileLoggerProvider;
         if (_updateService is not null)
             _updateService.StateChanged += OnUpdateStateChanged;
+        if (_promoterService is not null)
+            _promoterService.ContentUpdated += OnPromoterContentUpdated;
         _logDirectory = fileLoggerProvider?.LogDirectory
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FishZeta", "logs");
         _logger = logger ?? NullLogger<FenceManager>.Instance;
@@ -395,6 +405,24 @@ public sealed class FenceManager :
                 case "open_logs":
                     OpenLogDirectory();
                     break;
+                case "promoter_warning":
+                    if (!string.IsNullOrWhiteSpace(message.ActionArg))
+                    {
+                        var warn = _promoterService?.CurrentManifest?.Warnings
+                            .FirstOrDefault(w => string.Equals(w.Id, message.ActionArg, StringComparison.OrdinalIgnoreCase));
+                        if (warn?.Action is not null)
+                            ExecutePromoterAction(warn.Action);
+                    }
+                    break;
+                case "promoter_tip":
+                    if (!string.IsNullOrWhiteSpace(message.ActionArg))
+                    {
+                        var tip = _promoterService?.CurrentManifest?.Tips
+                            .FirstOrDefault(t => string.Equals(t.Id, message.ActionArg, StringComparison.OrdinalIgnoreCase));
+                        if (tip?.Action is not null)
+                            ExecutePromoterAction(tip.Action);
+                    }
+                    break;
             }
         });
     }
@@ -500,6 +528,12 @@ public sealed class FenceManager :
                 .SafeFireAndForget(_logger, "CleanupOldUpdateArtifacts");
             RunDelayedStartupUpdateCheckAsync(_updateCheckCts.Token)
                 .SafeFireAndForget(_logger, "StartupUpdateCheck");
+        }
+
+        if (_promoterService is not null && Config.EnableRemotePromotions)
+        {
+            RunDelayedStartupPromoterSyncAsync(_updateCheckCts.Token)
+                .SafeFireAndForget(_logger, "StartupPromoterSync");
         }
     }
 
@@ -692,6 +726,413 @@ public sealed class FenceManager :
                 }
             });
         }
+    }
+
+    public PromoterClientContext CreatePromoterContext()
+    {
+        var versionInfo = _updateService?.CurrentVersionInfo ?? AppVersionInfo.FromAssembly();
+        return new PromoterClientContext(
+            AppVersion: versionInfo.DisplayVersion,
+            BuildVersion: versionInfo.BuildVersion,
+            Locale: CultureInfo.CurrentUICulture.Name);
+    }
+
+    public async Task<PromoterSyncResult> RefreshPromoterContentAsync(
+        bool forceRefresh = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (_promoterService is null)
+            return new PromoterSyncResult(PromoterSyncStatus.Disabled);
+
+        if (!Config.EnableRemotePromotions && !forceRefresh)
+            return new PromoterSyncResult(PromoterSyncStatus.Disabled);
+
+        var context = CreatePromoterContext();
+        var result = await _promoterService
+            .RefreshAsync(context, Config.CustomPromoterFeedUrl, forceRefresh, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (_disposed || cancellationToken.IsCancellationRequested)
+            return result;
+
+        if (result.Status is PromoterSyncStatus.Updated or PromoterSyncStatus.NotModified)
+        {
+            var snap = _promoterService.CurrentSnapshot;
+            LogMessages.LogPromoterSyncCompleted(
+                _logger,
+                result.Status.ToString(),
+                snap.Revision,
+                snap.Festivals.Count,
+                snap.Menus.Count,
+                snap.Tips.Count,
+                snap.Warnings.Count);
+
+            try
+            {
+                _promoterService.CleanupUnusedAssets();
+            }
+            catch
+            {
+            }
+
+            _ = _dispatcher.BeginInvoke(() =>
+            {
+                if (_disposed)
+                    return;
+
+                Config.LastPromoterSyncUtc = DateTimeOffset.UtcNow;
+                ScheduleSave();
+                DeliverProactivePromoterNotifications();
+                StateUpdated?.Invoke();
+            });
+        }
+        else if (result.Status == PromoterSyncStatus.Error && !string.IsNullOrWhiteSpace(result.ErrorMessage))
+        {
+            LogMessages.LogPromoterSyncFailed(_logger, result.ErrorMessage);
+        }
+
+        return result;
+    }
+
+    public Task<PromoterAssetResult> EnsurePromoterAssetAsync(
+        string assetId,
+        IProgress<PromoterDownloadProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (_promoterService is null)
+            return Task.FromResult(new PromoterAssetResult(false, assetId, ErrorMessage: "Promoter service is unavailable."));
+
+        return _promoterService.EnsureAssetAsync(assetId, progress, cancellationToken);
+    }
+
+    public string? TryGetCachedPromoterAssetPath(string assetId)
+        => _promoterService?.TryGetCachedAssetPath(assetId);
+
+    public void DismissPromoterItem(string itemId)
+    {
+        if (_promoterService is null || string.IsNullOrWhiteSpace(itemId))
+            return;
+
+        _promoterService.Dismiss(itemId);
+        StateUpdated?.Invoke();
+    }
+
+    public void AcknowledgePromoterWarning(string warningId)
+    {
+        if (_promoterService is null || string.IsNullOrWhiteSpace(warningId))
+            return;
+
+        _promoterService.AcknowledgeWarning(warningId);
+        StateUpdated?.Invoke();
+    }
+
+    public void ExecutePromoterAction(PromoterAction? action)
+    {
+        if (action is null || action.Kind == PromoterActionKind.None)
+            return;
+
+        switch (action.Kind)
+        {
+            case PromoterActionKind.OpenUrl:
+                if (PromoterUriValidator.IsAllowedUri(action.Target, allowLoopbackHttp: true, out var targetUri) && targetUri is not null)
+                {
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(targetUri.AbsoluteUri) { UseShellExecute = true });
+                    }
+                    catch (Exception ex)
+                    {
+                        LogMessages.LogPromoterSyncFailed(_logger, ex.Message);
+                    }
+                }
+                else
+                {
+                    LogMessages.LogPromoterActionBlocked(_logger, action.Kind.ToString(), action.Target);
+                }
+                break;
+
+            case PromoterActionKind.Command:
+                ExecuteWhitelistedPromoterCommand(action.Target);
+                break;
+
+            case PromoterActionKind.OpenAsset:
+                if (!string.IsNullOrWhiteSpace(action.Target) && _promoterService is not null)
+                {
+                    OpenPromoterAssetAsync(action.Target).SafeFireAndForget(_logger, "OpenPromoterAsset");
+                }
+                break;
+        }
+    }
+
+    private void ExecuteWhitelistedPromoterCommand(string? commandName)
+    {
+        if (string.IsNullOrWhiteSpace(commandName))
+            return;
+
+        switch (commandName.Trim().ToLowerInvariant())
+        {
+            case "open_about":
+                OpenAbout();
+                break;
+            case "check_updates":
+                OpenAbout(triggerUpdateCheck: true);
+                break;
+            case "open_settings":
+                OpenRulesAndSettings();
+                break;
+            case "open_backups":
+                OpenBackupManager();
+                break;
+            case "open_quick_search":
+                OpenQuickSearch();
+                break;
+            case "organize_desktop":
+                OrganizeDesktopNow();
+                break;
+            case "open_logs":
+                OpenLogDirectory();
+                break;
+            case "create_virtual_fence":
+                CreateVirtualFence();
+                break;
+            case "create_portal_fence":
+                CreateFolderPortalFence();
+                break;
+            case "create_smart_fence":
+                CreateSmartQueryFence();
+                break;
+            case "create_perf_widget":
+                CreateWidget(PrecursorWidgetKind.SystemPerf);
+                break;
+            case "create_weather_widget":
+                CreateWidget(PrecursorWidgetKind.Weather);
+                break;
+            case "refresh_promoter":
+                RefreshPromoterContentAsync(forceRefresh: true, _updateCheckCts.Token)
+                    .SafeFireAndForget(_logger, "RefreshPromoterContent");
+                break;
+            default:
+                LogMessages.LogPromoterActionBlocked(_logger, nameof(PromoterActionKind.Command), commandName);
+                break;
+        }
+    }
+
+    private async Task OpenPromoterAssetAsync(string assetId)
+    {
+        if (_promoterService is null)
+            return;
+
+        var result = await _promoterService.EnsureAssetAsync(assetId, cancellationToken: _updateCheckCts.Token).ConfigureAwait(false);
+        if (!result.Success || string.IsNullOrWhiteSpace(result.LocalPath) || !File.Exists(result.LocalPath))
+            return;
+
+        _ = _dispatcher.BeginInvoke(() =>
+        {
+            if (!_disposed)
+                OpenExplorerTarget(result.LocalPath);
+        });
+    }
+
+    private void OnPromoterContentUpdated(PromoterSnapshot snapshot)
+    {
+        if (_disposed)
+            return;
+
+        StateUpdated?.Invoke();
+    }
+
+    private async Task RunDelayedStartupPromoterSyncAsync(CancellationToken cancellationToken)
+    {
+        if (_promoterService is null)
+            return;
+
+        try
+        {
+            await _promoterService.LoadCachedAsync(CreatePromoterContext(), cancellationToken).ConfigureAwait(false);
+            if (!_disposed)
+            {
+                _ = _dispatcher.BeginInvoke(() =>
+                {
+                    if (!_disposed)
+                        StateUpdated?.Invoke();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            LogMessages.LogPromoterSyncFailed(_logger, ex.Message);
+        }
+
+        await Task.Delay(TimeSpan.FromSeconds(6), cancellationToken).ConfigureAwait(false);
+        if (_disposed || cancellationToken.IsCancellationRequested)
+            return;
+
+        await RefreshPromoterContentAsync(forceRefresh: false, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void DeliverProactivePromoterNotifications()
+    {
+        if (_disposed || _promoterService is null || !Config.EnableRemotePromotions)
+            return;
+
+        var context = CreatePromoterContext();
+        var locale = context.Locale;
+
+        var dialogWarnings = _promoterService.GetActiveWarnings(presentation: PromoterPresentation.Dialog, context: context);
+        var dialogTips = _promoterService.GetActiveTips(presentation: PromoterPresentation.Dialog, context: context);
+
+        if (dialogWarnings.Count > 0)
+        {
+            ShowPromoterWarningDialog(dialogWarnings[0], locale);
+        }
+        else if (dialogTips.Count > 0)
+        {
+            ShowPromoterTipDialog(dialogTips[0], locale);
+        }
+
+        var toastCount = 0;
+        foreach (var warning in _promoterService.GetActiveWarnings(presentation: PromoterPresentation.Toast, context: context))
+        {
+            if (toastCount >= 2)
+                break;
+
+            var title = PromoterLocalizer.Resolve(warning.Title, warning.TitleI18n, locale);
+            var body = PromoterLocalizer.Resolve(warning.Message, warning.MessageI18n, locale);
+            if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(body))
+                continue;
+
+            _promoterService.MarkShown(warning.Id);
+            var hasAction = warning.Action is { Kind: not PromoterActionKind.None };
+            var actionLabel = hasAction
+                ? PromoterLocalizer.Resolve(warning.Action!.Label, warning.Action.LabelI18n, locale)
+                : null;
+            if (hasAction && string.IsNullOrWhiteSpace(actionLabel))
+                actionLabel = Strings.Promoter_LearnMoreAction;
+
+            _messenger.Send(new TrayNotificationMessage(
+                string.IsNullOrWhiteSpace(title) ? Strings.Promoter_WarningDialogTitle : title,
+                body,
+                IsWarning: warning.Severity == PromoterWarningSeverity.Warning,
+                ActionId: hasAction ? "promoter_warning" : null,
+                ActionLabel: actionLabel,
+                ActionArg: hasAction ? warning.Id : null,
+                IsError: warning.Severity == PromoterWarningSeverity.Critical));
+            toastCount++;
+        }
+
+        foreach (var tip in _promoterService.GetActiveTips(presentation: PromoterPresentation.Toast, context: context))
+        {
+            if (toastCount >= 2)
+                break;
+
+            var title = PromoterLocalizer.Resolve(tip.Title, tip.TitleI18n, locale);
+            var body = PromoterLocalizer.Resolve(tip.Message, tip.MessageI18n, locale);
+            if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(body))
+                continue;
+
+            _promoterService.MarkShown(tip.Id);
+            var hasAction = tip.Action is { Kind: not PromoterActionKind.None };
+            var actionLabel = hasAction
+                ? PromoterLocalizer.Resolve(tip.Action!.Label, tip.Action.LabelI18n, locale)
+                : null;
+            if (hasAction && string.IsNullOrWhiteSpace(actionLabel))
+                actionLabel = Strings.Promoter_LearnMoreAction;
+
+            _messenger.Send(new TrayNotificationMessage(
+                string.IsNullOrWhiteSpace(title) ? Strings.Promoter_TipDialogTitle : title,
+                body,
+                ActionId: hasAction ? "promoter_tip" : null,
+                ActionLabel: actionLabel,
+                ActionArg: hasAction ? tip.Id : null));
+            toastCount++;
+        }
+    }
+
+    private void ShowPromoterWarningDialog(PromoterWarning warning, string? locale)
+    {
+        if (_promoterService is null)
+            return;
+
+        _promoterService.MarkShown(warning.Id);
+        var title = PromoterLocalizer.Resolve(warning.Title, warning.TitleI18n, locale);
+        var message = PromoterLocalizer.Resolve(warning.Message, warning.MessageI18n, locale);
+        var icon = warning.Severity switch
+        {
+            PromoterWarningSeverity.Critical => MessageBoxImage.Error,
+            PromoterWarningSeverity.Warning => MessageBoxImage.Warning,
+            _ => MessageBoxImage.Information
+        };
+
+        var actions = new List<FluentDialogAction>();
+        var hasAction = warning.Action is { Kind: not PromoterActionKind.None };
+        if (hasAction)
+        {
+            var actionLabel = PromoterLocalizer.Resolve(warning.Action!.Label, warning.Action.LabelI18n, locale);
+            if (string.IsNullOrWhiteSpace(actionLabel))
+                actionLabel = Strings.Promoter_LearnMoreAction;
+            actions.Add(new FluentDialogAction("action", actionLabel, IsPrimary: true, IsDefault: true));
+        }
+
+        var ackLabel = warning.RequireAcknowledge ? Strings.Promoter_AcknowledgeAction : Strings.Common_Ok;
+        actions.Add(new FluentDialogAction("ack", ackLabel, IsPrimary: !hasAction, IsDefault: !hasAction, IsCancel: warning.Dismissible));
+
+        var selected = FluentMessageBox.ShowActions(
+            message,
+            string.IsNullOrWhiteSpace(title) ? Strings.Promoter_WarningDialogTitle : title,
+            icon,
+            actions);
+
+        if (selected == "action")
+        {
+            ExecutePromoterAction(warning.Action);
+            if (warning.RequireAcknowledge)
+                AcknowledgePromoterWarning(warning.Id);
+        }
+        else if (selected == "ack")
+        {
+            if (warning.RequireAcknowledge)
+                AcknowledgePromoterWarning(warning.Id);
+            else if (warning.Dismissible)
+                DismissPromoterItem(warning.Id);
+        }
+    }
+
+    private void ShowPromoterTipDialog(PromoterTip tip, string? locale)
+    {
+        if (_promoterService is null)
+            return;
+
+        _promoterService.MarkShown(tip.Id);
+        var title = PromoterLocalizer.Resolve(tip.Title, tip.TitleI18n, locale);
+        var message = PromoterLocalizer.Resolve(tip.Message, tip.MessageI18n, locale);
+
+        var actions = new List<FluentDialogAction>();
+        var hasAction = tip.Action is { Kind: not PromoterActionKind.None };
+        if (hasAction)
+        {
+            var actionLabel = PromoterLocalizer.Resolve(tip.Action!.Label, tip.Action.LabelI18n, locale);
+            if (string.IsNullOrWhiteSpace(actionLabel))
+                actionLabel = Strings.Promoter_LearnMoreAction;
+            actions.Add(new FluentDialogAction("action", actionLabel, IsPrimary: true, IsDefault: true));
+        }
+
+        actions.Add(new FluentDialogAction("ok", Strings.Common_Ok, IsPrimary: !hasAction, IsDefault: !hasAction, IsCancel: true));
+
+        var selected = FluentMessageBox.ShowActions(
+            message,
+            string.IsNullOrWhiteSpace(title) ? Strings.Promoter_TipDialogTitle : title,
+            MessageBoxImage.Information,
+            actions);
+
+        if (selected == "action")
+            ExecutePromoterAction(tip.Action);
+
+        if (tip.Dismissible)
+            DismissPromoterItem(tip.Id);
     }
 
     private void OnNativeDesktopDoubleClicked(int screenX, int screenY)
@@ -2423,6 +2864,8 @@ public sealed class FenceManager :
             ThemeService.Current.ThemeChanged -= OnThemeChanged;
         if (_updateService is not null)
             _updateService.StateChanged -= OnUpdateStateChanged;
+        if (_promoterService is not null)
+            _promoterService.ContentUpdated -= OnPromoterContentUpdated;
         _updateCheckCts.Cancel();
         _updateCheckCts.Dispose();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;

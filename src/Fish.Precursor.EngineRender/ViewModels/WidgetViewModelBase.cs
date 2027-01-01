@@ -186,6 +186,30 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
     public partial Brush OverlayTrackBrush { get; set; } = Brushes.Transparent;
 
     [ObservableProperty]
+    public partial Brush SwitchTrackOffBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush SwitchTrackHoverBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush SwitchTrackInnerShadowBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush SwitchThumbOffBrush { get; set; } = Brushes.White;
+
+    [ObservableProperty]
+    public partial Brush SwitchThumbOnBrush { get; set; } = Brushes.White;
+
+    [ObservableProperty]
+    public partial Brush SwitchThumbBorderBrush { get; set; } = Brushes.Transparent;
+
+    [ObservableProperty]
+    public partial Brush SwitchThumbGripOffBrush { get; set; } = Brushes.Gray;
+
+    [ObservableProperty]
+    public partial Brush SwitchThumbGripOnBrush { get; set; } = Brushes.DeepSkyBlue;
+
+    [ObservableProperty]
     public partial Brush ControlFillBrush { get; set; } = Brushes.Transparent;
 
     [ObservableProperty]
@@ -683,6 +707,10 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
         AccentSubtleFillBrush = CreateFrozenBrush(Color.FromArgb(useLightInk ? (byte)46 : (byte)32, accentColor.R, accentColor.G, accentColor.B));
         AccentSubtleBorderBrush = CreateFrozenBrush(Color.FromArgb(useLightInk ? (byte)150 : (byte)130, accentColor.R, accentColor.G, accentColor.B));
         AccentOnColorBrush = CreateFrozenBrush(GetRelativeLuminance(accentColor) > 0.45 ? Color.FromRgb(16, 18, 22) : Colors.White);
+        var switchGripOn = GetRelativeLuminance(accentColor) > 0.55
+            ? Blend(accentColor, Colors.Black, 0.25)
+            : accentColor;
+        SwitchThumbGripOnBrush = CreateFrozenBrush(switchGripOn);
 
         if (!useLightInk)
         {
@@ -692,6 +720,13 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
             OverlayMutedTextBrush = CreateFrozenBrush(Color.FromArgb(136, 48, 56, 70));
             OverlayDividerBrush = CreateFrozenBrush(Color.FromArgb(22, 0, 0, 0));
             OverlayTrackBrush = CreateFrozenBrush(Color.FromArgb(28, 15, 23, 42));
+            SwitchTrackOffBrush = CreateFrozenBrush(Color.FromArgb(34, 0, 0, 0));
+            SwitchTrackHoverBrush = CreateFrozenBrush(Color.FromArgb(46, 0, 0, 0));
+            SwitchTrackInnerShadowBrush = CreateFrozenBrush(Color.FromArgb(22, 0, 0, 0));
+            SwitchThumbOffBrush = CreateFrozenBrush(Colors.White);
+            SwitchThumbOnBrush = CreateFrozenBrush(Colors.White);
+            SwitchThumbBorderBrush = CreateFrozenBrush(Color.FromArgb(26, 0, 0, 0));
+            SwitchThumbGripOffBrush = CreateFrozenBrush(Color.FromArgb(56, 0, 0, 0));
             ControlFillBrush = CreateFrozenBrush(Color.FromArgb(14, 15, 23, 42));
             ControlHoverBrush = CreateFrozenBrush(Color.FromArgb(24, 15, 23, 42));
             ControlPressedBrush = CreateFrozenBrush(Color.FromArgb(34, 15, 23, 42));
@@ -710,6 +745,13 @@ public abstract partial class WidgetViewModelBase : ObservableObject, IDisposabl
             OverlayMutedTextBrush = CreateFrozenBrush(Color.FromArgb(144, 198, 208, 222));
             OverlayDividerBrush = CreateFrozenBrush(Color.FromArgb(24, 255, 255, 255));
             OverlayTrackBrush = CreateFrozenBrush(Color.FromArgb(32, 255, 255, 255));
+            SwitchTrackOffBrush = CreateFrozenBrush(Color.FromArgb(36, 255, 255, 255));
+            SwitchTrackHoverBrush = CreateFrozenBrush(Color.FromArgb(50, 255, 255, 255));
+            SwitchTrackInnerShadowBrush = CreateFrozenBrush(Color.FromArgb(46, 0, 0, 0));
+            SwitchThumbOffBrush = CreateFrozenBrush(Color.FromRgb(214, 220, 228));
+            SwitchThumbOnBrush = CreateFrozenBrush(Colors.White);
+            SwitchThumbBorderBrush = CreateFrozenBrush(Color.FromArgb(32, 0, 0, 0));
+            SwitchThumbGripOffBrush = CreateFrozenBrush(Color.FromArgb(82, 0, 0, 0));
             ControlFillBrush = CreateFrozenBrush(Color.FromArgb(20, 255, 255, 255));
             ControlHoverBrush = CreateFrozenBrush(Color.FromArgb(32, 255, 255, 255));
             ControlPressedBrush = CreateFrozenBrush(Color.FromArgb(46, 255, 255, 255));

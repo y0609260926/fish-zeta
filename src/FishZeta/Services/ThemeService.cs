@@ -186,6 +186,9 @@ public sealed class ThemeService : IDisposable
         var onAccent = GetRelativeLuminance(primary) > 0.42
             ? MediaColor.FromRgb(0, 0, 0)
             : MediaColor.FromRgb(255, 255, 255);
+        var switchGripOn = GetRelativeLuminance(primary) > 0.55
+            ? AdjustLuminance(primary, -0.25)
+            : primary;
 
         resources["AccentBrush"] = BrushHelper.CreateFrozenBrush(primary);
         resources["AccentHoverBrush"] = BrushHelper.CreateFrozenBrush(hover);
@@ -195,6 +198,7 @@ public sealed class ThemeService : IDisposable
         resources["AccentSubtleFillBrush"] = BrushHelper.CreateFrozenBrush(MediaColor.FromArgb(isLight ? (byte)36 : (byte)46, primary.R, primary.G, primary.B));
         resources["AccentSubtleHoverFillBrush"] = BrushHelper.CreateFrozenBrush(MediaColor.FromArgb(isLight ? (byte)52 : (byte)66, primary.R, primary.G, primary.B));
         resources["AccentSubtleBorderBrush"] = BrushHelper.CreateFrozenBrush(MediaColor.FromArgb(isLight ? (byte)110 : (byte)135, primary.R, primary.G, primary.B));
+        resources["SwitchThumbGripOnBrush"] = BrushHelper.CreateFrozenBrush(switchGripOn);
     }
 
     private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)

@@ -381,7 +381,7 @@ jobs:
           }
 
           $filesManifestObj = Get-Content -LiteralPath "artifacts/release/files-manifest.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-          foreach ($expectedDll in @("FishZeta.Concertante.dll", "Fish.Precursor.Engine.dll", "Fish.Precursor.Kernel.dll", "Fish.Precursor.EngineRender.dll")) {
+          foreach ($expectedDll in @("FishZeta.Concertante.dll", "Fish.Precursor.Engine.dll", "Fish.Precursor.Kernel.dll", "Fish.Precursor.EngineRender.dll", "Fish.Precursor.Promoter.dll")) {
             if ($null -eq $filesManifestObj.files -or $null -eq $filesManifestObj.files.PSObject.Properties[$expectedDll]) {
               throw "Expected module '$expectedDll' is missing from artifacts/release/files-manifest.json."
             }

@@ -1648,4 +1648,19 @@ Elevation will be requested and the app will restart.</value>
   <data name="QuickSearch_BrokenBadge" xml:space="preserve">
     <value>Broken</value>
   </data>
+  <data name="Promoter_DismissTooltip" xml:space="preserve">
+    <value>Dismiss</value>
+  </data>
+  <data name="Promoter_AcknowledgeAction" xml:space="preserve">
+    <value>Got it</value>
+  </data>
+  <data name="Promoter_LearnMoreAction" xml:space="preserve">
+    <value>Learn more</value>
+  </data>
+  <data name="Promoter_WarningDialogTitle" xml:space="preserve">
+    <value>Important Notice</value>
+  </data>
+  <data name="Promoter_TipDialogTitle" xml:space="preserve">
+    <value>Tip</value>
+  </data>
 </root>

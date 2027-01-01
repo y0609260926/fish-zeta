@@ -1,7 +1,12 @@
+using System.IO;
 using System.Reflection;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Fish.Precursor.Kernel.Models;
+using Fish.Precursor.Promoter.Models;
+using Fish.Precursor.Promoter.Services;
 using FishZeta.Models;
 using FishZeta.Resources;
 using FishZeta.Services;
@@ -9,6 +14,68 @@ using FishZeta.Services;
 namespace FishZeta.ViewModels;
 
 public sealed record DesktopPageSlot(int Index, string DisplayName, bool IsActive);
+
+public sealed record PromoterWarningCardModel(
+    string Id,
+    PromoterWarningSeverity Severity,
+    string Title,
+    string Message,
+    string? ActionLabel,
+    PromoterAction? Action,
+    bool IsDismissible,
+    bool RequireAcknowledge)
+{
+    public bool HasTitle => !string.IsNullOrWhiteSpace(Title);
+    public bool HasAction => Action is { Kind: not PromoterActionKind.None };
+    public bool ShowDismissButton => IsDismissible && !RequireAcknowledge;
+    public bool IsCritical => Severity == PromoterWarningSeverity.Critical;
+    public bool IsWarningLevel => Severity == PromoterWarningSeverity.Warning;
+    public bool IsNoticeLevel => Severity == PromoterWarningSeverity.Notice;
+}
+
+public sealed record PromoterFestivalCardModel(
+    string Id,
+    string Name,
+    string Greeting,
+    string? BadgeText,
+    System.Windows.Media.Brush? AccentBrush,
+    System.Windows.Media.Brush? AccentTintBrush,
+    ImageSource? IconImage,
+    string? ActionLabel,
+    PromoterAction? Action,
+    bool IsDismissible)
+{
+    public bool HasGreeting => !string.IsNullOrWhiteSpace(Greeting);
+    public bool HasBadge => !string.IsNullOrWhiteSpace(BadgeText);
+    public bool HasCustomAccent => AccentBrush is not null;
+    public bool HasIconImage => IconImage is not null;
+    public bool HasAction => Action is { Kind: not PromoterActionKind.None };
+}
+
+public sealed record PromoterTipCardModel(
+    string Id,
+    string Title,
+    string Message,
+    string? ActionLabel,
+    PromoterAction? Action,
+    bool IsDismissible)
+{
+    public bool HasTitle => !string.IsNullOrWhiteSpace(Title);
+    public bool HasAction => Action is { Kind: not PromoterActionKind.None };
+}
+
+public sealed record PromoterMenuItemViewModel(
+    string Id,
+    string Title,
+    string? Subtitle,
+    string? BadgeText,
+    string IconGlyph,
+    ImageSource? IconImage,
+    PromoterAction? Action)
+{
+    public bool HasBadge => !string.IsNullOrWhiteSpace(BadgeText);
+    public bool HasIconImage => IconImage is not null;
+}
 
 public sealed partial class TrayFlyoutViewModel : ObservableObject
 {
@@ -103,6 +170,31 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     [ObservableProperty]
     public partial string UpdateTooltip { get; set; } = Strings.Tray_CheckUpdates;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveWarning))]
+    public partial PromoterWarningCardModel? ActiveWarning { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveFestival))]
+    public partial PromoterFestivalCardModel? ActiveFestival { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveTip))]
+    public partial PromoterTipCardModel? ActiveTip { get; set; }
+
+    public BatchObservableCollection<PromoterMenuItemViewModel> PromoterMenus { get; } = [];
+    public BatchObservableCollection<PromoterMenuItemViewModel> PromoterToolMenus { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasPromoterMenus { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasPromoterToolMenus { get; set; }
+
+    public bool HasActiveWarning => ActiveWarning is not null;
+    public bool HasActiveFestival => ActiveFestival is not null;
+    public bool HasActiveTip => ActiveTip is not null;
+
     public string VisibilityTileLabel => AreFencesVisible ? Strings.Tray_TileShowFences : Strings.Tray_TileFencesHidden;
     public string RollUpTileLabel => AreAllFencesRolledUp ? Strings.Tray_TileAllRolledUp : Strings.Tray_TileRollUpAll;
     public string LockTileLabel => IsLocked ? Strings.Tray_TilePositionLocked : Strings.Tray_TileLockPosition;
@@ -166,8 +258,153 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
             AreFencesVisible ? Strings.Tray_StatusVisible : Strings.Tray_StatusHidden,
             IsLocked ? Strings.Tray_StatusLockedSuffix : string.Empty);
 
+        RefreshPromoterState();
+
         if (collapseTools)
             IsToolsExpanded = false;
+    }
+
+    private void RefreshPromoterState()
+    {
+        var promoter = _manager.PromoterService;
+        if (promoter is null || !_manager.Config.EnableRemotePromotions)
+        {
+            ActiveWarning = null;
+            ActiveFestival = null;
+            ActiveTip = null;
+            PromoterMenus.ReplaceAll([]);
+            PromoterToolMenus.ReplaceAll([]);
+            HasPromoterMenus = false;
+            HasPromoterToolMenus = false;
+            return;
+        }
+
+        var context = _manager.CreatePromoterContext();
+        var locale = context.Locale;
+
+        var inlineWarning = promoter.GetActiveWarnings(context: context)
+            .FirstOrDefault(w => w.Presentation is PromoterPresentation.Banner or PromoterPresentation.Inline);
+        ActiveWarning = inlineWarning is null
+            ? null
+            : new PromoterWarningCardModel(
+                Id: inlineWarning.Id,
+                Severity: inlineWarning.Severity,
+                Title: PromoterLocalizer.Resolve(inlineWarning.Title, inlineWarning.TitleI18n, locale),
+                Message: PromoterLocalizer.Resolve(inlineWarning.Message, inlineWarning.MessageI18n, locale),
+                ActionLabel: ResolveActionLabel(inlineWarning.Action, locale),
+                Action: inlineWarning.Action,
+                IsDismissible: inlineWarning.Dismissible,
+                RequireAcknowledge: inlineWarning.RequireAcknowledge);
+
+        var festival = promoter.GetPrimaryFestival(context: context);
+        if (festival is null)
+        {
+            ActiveFestival = null;
+        }
+        else
+        {
+            System.Windows.Media.Brush? accentBrush = null;
+            System.Windows.Media.Brush? tintBrush = null;
+            if (BrushHelper.TryParseColor(festival.AccentHex, out var accentColor))
+            {
+                accentBrush = BrushHelper.CreateFrozenBrush(accentColor);
+                tintBrush = BrushHelper.CreateFrozenBrush(
+                    System.Windows.Media.Color.FromArgb(0x22, accentColor.R, accentColor.G, accentColor.B));
+            }
+
+            var iconPath = !string.IsNullOrWhiteSpace(festival.IconAssetId)
+                ? promoter.TryGetCachedAssetPath(festival.IconAssetId)
+                : null;
+
+            ActiveFestival = new PromoterFestivalCardModel(
+                Id: festival.Id,
+                Name: PromoterLocalizer.Resolve(festival.Name, festival.NameI18n, locale),
+                Greeting: PromoterLocalizer.Resolve(festival.Greeting, festival.GreetingI18n, locale),
+                BadgeText: PromoterLocalizer.Resolve(festival.BadgeText, festival.BadgeTextI18n, locale),
+                AccentBrush: accentBrush,
+                AccentTintBrush: tintBrush,
+                IconImage: TryLoadFrozenImage(iconPath),
+                ActionLabel: ResolveActionLabel(festival.Action, locale),
+                Action: festival.Action,
+                IsDismissible: festival.Dismissible);
+        }
+
+        var inlineTip = promoter.GetActiveTips(context: context)
+            .FirstOrDefault(t => t.Presentation is PromoterPresentation.Inline or PromoterPresentation.Banner);
+        ActiveTip = inlineTip is null
+            ? null
+            : new PromoterTipCardModel(
+                Id: inlineTip.Id,
+                Title: PromoterLocalizer.Resolve(inlineTip.Title, inlineTip.TitleI18n, locale),
+                Message: PromoterLocalizer.Resolve(inlineTip.Message, inlineTip.MessageI18n, locale),
+                ActionLabel: ResolveActionLabel(inlineTip.Action, locale),
+                Action: inlineTip.Action,
+                IsDismissible: inlineTip.Dismissible);
+
+        var mainMenus = promoter.GetMenuItems(PromoterMenuPlacement.TrayFlyout, context)
+            .Select(m => CreateMenuItemViewModel(m, promoter, locale))
+            .ToList();
+        PromoterMenus.ReplaceAll(mainMenus);
+        HasPromoterMenus = mainMenus.Count > 0;
+
+        var toolMenus = promoter.GetMenuItems(PromoterMenuPlacement.TrayTools, context)
+            .Select(m => CreateMenuItemViewModel(m, promoter, locale))
+            .ToList();
+        PromoterToolMenus.ReplaceAll(toolMenus);
+        HasPromoterToolMenus = toolMenus.Count > 0;
+    }
+
+    private static PromoterMenuItemViewModel CreateMenuItemViewModel(
+        PromoterMenuItem item,
+        Fish.Precursor.Promoter.Contracts.IPromoterService promoter,
+        string? locale)
+    {
+        var iconPath = !string.IsNullOrWhiteSpace(item.IconAssetId)
+            ? promoter.TryGetCachedAssetPath(item.IconAssetId)
+            : null;
+        var subtitle = PromoterLocalizer.Resolve(item.Subtitle, item.SubtitleI18n, locale);
+        var badge = PromoterLocalizer.Resolve(item.BadgeText, item.BadgeTextI18n, locale);
+        var glyph = string.IsNullOrWhiteSpace(item.IconGlyph) ? "\uE8A7" : item.IconGlyph.Trim();
+
+        return new PromoterMenuItemViewModel(
+            Id: item.Id,
+            Title: PromoterLocalizer.Resolve(item.Title, item.TitleI18n, locale),
+            Subtitle: string.IsNullOrWhiteSpace(subtitle) ? null : subtitle,
+            BadgeText: string.IsNullOrWhiteSpace(badge) ? null : badge,
+            IconGlyph: glyph,
+            IconImage: TryLoadFrozenImage(iconPath),
+            Action: item.Action);
+    }
+
+    private static string? ResolveActionLabel(PromoterAction? action, string? locale)
+    {
+        if (action is null || action.Kind == PromoterActionKind.None)
+            return null;
+
+        var label = PromoterLocalizer.Resolve(action.Label, action.LabelI18n, locale);
+        return string.IsNullOrWhiteSpace(label) ? Strings.Promoter_LearnMoreAction : label;
+    }
+
+    private static ImageSource? TryLoadFrozenImage(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return null;
+
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.DecodePixelWidth = 32;
+            bmp.UriSource = new Uri(path, UriKind.Absolute);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private void RebuildPageSlots(int pageCount, int activePageIndex)
@@ -345,6 +582,35 @@ public sealed partial class TrayFlyoutViewModel : ObservableObject
     private void ToggleVerboseLogging()
     {
         _manager.ToggleVerboseLogging();
+        RefreshState();
+    }
+
+    [RelayCommand]
+    private void ExecutePromoterAction(PromoterAction? action)
+    {
+        if (action is null || action.Kind == PromoterActionKind.None)
+            return;
+
+        CloseAndRun(() => _manager.ExecutePromoterAction(action));
+    }
+
+    [RelayCommand]
+    private void DismissPromoterItem(string? itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId))
+            return;
+
+        _manager.DismissPromoterItem(itemId);
+        RefreshState();
+    }
+
+    [RelayCommand]
+    private void AcknowledgePromoterWarning(string? warningId)
+    {
+        if (string.IsNullOrWhiteSpace(warningId))
+            return;
+
+        _manager.AcknowledgePromoterWarning(warningId);
         RefreshState();
     }
 }

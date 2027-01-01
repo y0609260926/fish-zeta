@@ -17,8 +17,8 @@
     <RootNamespace>FishZeta</RootNamespace>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <UICulture>zh-Hans</UICulture>
-    <Version>2.0.1</Version>
-    <AppBuildVersion>26A207</AppBuildVersion>
+    <Version>2.0.2</Version>
+    <AppBuildVersion>26A208</AppBuildVersion>
     <InformationalVersion>$(Version)+$(AppBuildVersion)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -51,6 +51,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Fish.Precursor.Kernel\Fish.Precursor.Kernel.csproj" />
     <ProjectReference Include="..\Fish.Precursor.EngineRender\Fish.Precursor.EngineRender.csproj" />
+    <ProjectReference Include="..\Fish.Precursor.Promoter\Fish.Precursor.Promoter.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -242,9 +242,9 @@ if (-not (Test-Path -LiteralPath $publishedConcertanteDll)) {
     throw "Expected native desktop filter DLL missing from publish output: FishZeta.Concertante.dll"
 }
 
-foreach ($requiredPrecursorDll in @("Fish.Precursor.Engine.dll", "Fish.Precursor.Kernel.dll", "Fish.Precursor.EngineRender.dll")) {
+foreach ($requiredPrecursorDll in @("Fish.Precursor.Engine.dll", "Fish.Precursor.Kernel.dll", "Fish.Precursor.EngineRender.dll", "Fish.Precursor.Promoter.dll")) {
     if (-not (Test-Path -LiteralPath (Join-Path $publishDir $requiredPrecursorDll))) {
-        throw "Expected Precursor widget module missing from publish output: $requiredPrecursorDll"
+        throw "Expected Precursor module missing from publish output: $requiredPrecursorDll"
     }
 }
 

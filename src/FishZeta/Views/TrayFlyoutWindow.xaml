@@ -483,6 +483,269 @@
                         </Grid>
                     </Button>
 
+                    <!-- Remote-Delivered Warning Banner (collapsed when none active) -->
+                    <Border Visibility="{Binding HasActiveWarning, Converter={StaticResource BoolToVis}}"
+                            CornerRadius="6"
+                            Padding="10,8"
+                            Margin="0,10,0,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource StatusWarningBgBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ActiveWarning.IsCritical}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource StatusDangerBgBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ActiveWarning.IsNoticeLevel}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource AccentSubtleFillBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0"
+                                       FontFamily="{StaticResource FluentIconFont}"
+                                       FontSize="13"
+                                       Margin="0,1,8,0"
+                                       VerticalAlignment="Top">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="&#xE7BA;" />
+                                        <Setter Property="Foreground" Value="{DynamicResource StatusWarningFgBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveWarning.IsCritical}" Value="True">
+                                                <Setter Property="Text" Value="&#xEA39;" />
+                                                <Setter Property="Foreground" Value="{DynamicResource StatusDangerFgBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ActiveWarning.IsNoticeLevel}" Value="True">
+                                                <Setter Property="Text" Value="&#xE946;" />
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding ActiveWarning.Title}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Visibility="{Binding ActiveWarning.HasTitle, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock Text="{Binding ActiveWarning.Message}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,2,0,0" />
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
+                                            Padding="8,3"
+                                            Background="{DynamicResource ControlFillDefaultBrush}"
+                                            Foreground="{DynamicResource TextPrimaryBrush}"
+                                            Visibility="{Binding ActiveWarning.HasAction, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding ExecutePromoterActionCommand}"
+                                            CommandParameter="{Binding ActiveWarning.Action}">
+                                        <TextBlock Text="{Binding ActiveWarning.ActionLabel}" FontSize="11" FontWeight="Medium" />
+                                    </Button>
+                                    <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
+                                            Padding="8,3"
+                                            Margin="4,0,0,0"
+                                            Background="{DynamicResource ControlFillDefaultBrush}"
+                                            Foreground="{DynamicResource TextPrimaryBrush}"
+                                            Visibility="{Binding ActiveWarning.RequireAcknowledge, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding AcknowledgePromoterWarningCommand}"
+                                            CommandParameter="{Binding ActiveWarning.Id}">
+                                        <TextBlock Text="{x:Static res:Strings.Promoter_AcknowledgeAction}" FontSize="11" FontWeight="Medium" />
+                                    </Button>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <Button Grid.Column="2"
+                                    Style="{StaticResource FlyoutIconGhostStyle}"
+                                    Width="20" Height="20"
+                                    VerticalAlignment="Top"
+                                    Margin="4,-2,-2,0"
+                                    Visibility="{Binding ActiveWarning.ShowDismissButton, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="{x:Static res:Strings.Promoter_DismissTooltip}"
+                                    Command="{Binding DismissPromoterItemCommand}"
+                                    CommandParameter="{Binding ActiveWarning.Id}">
+                                <Path Data="{StaticResource IconCloseSolid}"
+                                      Width="7.5" Height="7.5" Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <!-- Remote-Delivered Festival Strip (collapsed when none active) -->
+                    <Border Visibility="{Binding HasActiveFestival, Converter={StaticResource BoolToVis}}"
+                            CornerRadius="6"
+                            Padding="10,8"
+                            Margin="0,10,0,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource AccentSubtleFillBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ActiveFestival.HasCustomAccent}" Value="True">
+                                        <Setter Property="Background" Value="{Binding ActiveFestival.AccentTintBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Cached Festival Asset Icon or Fallback Sparkle Glyph -->
+                            <Grid Grid.Column="0" Width="20" Height="20" Margin="0,0,9,0" VerticalAlignment="Center">
+                                <Image Source="{Binding ActiveFestival.IconImage}"
+                                       Width="20" Height="20"
+                                       Stretch="Uniform"
+                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                       Visibility="{Binding ActiveFestival.HasIconImage, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                           Text="&#xE734;"
+                                           FontSize="13.5"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveFestival.HasIconImage}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding ActiveFestival.HasCustomAccent}" Value="True">
+                                                    <Setter Property="Foreground" Value="{Binding ActiveFestival.AccentBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding ActiveFestival.Name}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                    <Border Visibility="{Binding ActiveFestival.HasBadge, Converter={StaticResource BoolToVis}}"
+                                            Background="{DynamicResource ControlFillDefaultBrush}"
+                                            CornerRadius="3"
+                                            Padding="4,1"
+                                            Margin="6,0,0,0"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding ActiveFestival.BadgeText}"
+                                                   FontSize="9.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="{Binding ActiveFestival.Greeting}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,1.5,0,0"
+                                           Visibility="{Binding ActiveFestival.HasGreeting, Converter={StaticResource BoolToVis}}" />
+                                <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        Padding="6,2.5"
+                                        Margin="-6,3,0,-2"
+                                        Foreground="{DynamicResource AccentTextBrush}"
+                                        Visibility="{Binding ActiveFestival.HasAction, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding ExecutePromoterActionCommand}"
+                                        CommandParameter="{Binding ActiveFestival.Action}">
+                                    <TextBlock Text="{Binding ActiveFestival.ActionLabel}" FontSize="11" FontWeight="SemiBold" />
+                                </Button>
+                            </StackPanel>
+
+                            <Button Grid.Column="2"
+                                    Style="{StaticResource FlyoutIconGhostStyle}"
+                                    Width="20" Height="20"
+                                    VerticalAlignment="Top"
+                                    Margin="4,-2,-2,0"
+                                    Visibility="{Binding ActiveFestival.IsDismissible, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="{x:Static res:Strings.Promoter_DismissTooltip}"
+                                    Command="{Binding DismissPromoterItemCommand}"
+                                    CommandParameter="{Binding ActiveFestival.Id}">
+                                <Path Data="{StaticResource IconCloseSolid}"
+                                      Width="7.5" Height="7.5" Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <!-- Remote-Delivered Inline Tip (collapsed when none active) -->
+                    <Border Visibility="{Binding HasActiveTip, Converter={StaticResource BoolToVis}}"
+                            Style="{StaticResource FlyoutFlatGroupStyle}"
+                            Padding="10,8"
+                            Margin="0,10,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0"
+                                       FontFamily="{StaticResource FluentIconFont}"
+                                       Text="&#xEA80;"
+                                       FontSize="12.5"
+                                       Foreground="{DynamicResource AccentTextBrush}"
+                                       Margin="0,1,8,0"
+                                       VerticalAlignment="Top" />
+
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{Binding ActiveTip.Title}"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Visibility="{Binding ActiveTip.HasTitle, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock Text="{Binding ActiveTip.Message}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,1,0,0" />
+                                <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
+                                        HorizontalAlignment="Left"
+                                        Padding="6,2.5"
+                                        Margin="-6,3,0,-2"
+                                        Foreground="{DynamicResource AccentTextBrush}"
+                                        Visibility="{Binding ActiveTip.HasAction, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding ExecutePromoterActionCommand}"
+                                        CommandParameter="{Binding ActiveTip.Action}">
+                                    <TextBlock Text="{Binding ActiveTip.ActionLabel}" FontSize="11" FontWeight="SemiBold" />
+                                </Button>
+                            </StackPanel>
+
+                            <Button Grid.Column="2"
+                                    Style="{StaticResource FlyoutIconGhostStyle}"
+                                    Width="20" Height="20"
+                                    VerticalAlignment="Top"
+                                    Margin="4,-2,-2,0"
+                                    Visibility="{Binding ActiveTip.IsDismissible, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="{x:Static res:Strings.Promoter_DismissTooltip}"
+                                    Command="{Binding DismissPromoterItemCommand}"
+                                    CommandParameter="{Binding ActiveTip.Id}">
+                                <Path Data="{StaticResource IconCloseSolid}"
+                                      Width="7.5" Height="7.5" Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </Button>
+                        </Grid>
+                    </Border>
+
                     <!-- Zone 1: Asymmetric Primary Controls (Hero Show/Hide + Organize | Compact 3-up Utility Row) -->
                     <StackPanel Margin="0,14,0,0">
                         <Grid>
@@ -829,6 +1092,72 @@
                         </Grid>
 
                         <StackPanel Margin="0,8,0,0">
+                            <!-- Remote-Delivered Dynamic Menu Items (TrayFlyout placement) -->
+                            <ItemsControl ItemsSource="{Binding PromoterMenus}"
+                                          Visibility="{Binding HasPromoterMenus, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource FlyoutFlatRowButtonStyle}"
+                                                ToolTip="{Binding Subtitle}"
+                                                Command="{Binding DataContext.ExecutePromoterActionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding Action}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="22" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid Grid.Column="0" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                    <Image Source="{Binding IconImage}"
+                                                           Width="14" Height="14"
+                                                           Stretch="Uniform"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"
+                                                           Visibility="{Binding HasIconImage, Converter={StaticResource BoolToVis}}" />
+                                                    <TextBlock FontFamily="{StaticResource FluentIconFont}"
+                                                               Text="{Binding IconGlyph}"
+                                                               FontSize="12"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasIconImage}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding Title}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" />
+                                                <Border Grid.Column="2"
+                                                        Visibility="{Binding HasBadge, Converter={StaticResource BoolToVis}}"
+                                                        Background="{DynamicResource AccentSubtleFillBrush}"
+                                                        CornerRadius="3"
+                                                        Padding="5,1"
+                                                        Margin="6,0,6,0"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding BadgeText}"
+                                                               FontSize="9.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AccentTextBrush}" />
+                                                </Border>
+                                                <Path Grid.Column="3"
+                                                      Data="{StaticResource IconCaretRightSolid}"
+                                                      Width="7.5" Height="7.5" Stretch="Uniform"
+                                                      Fill="{DynamicResource TextMutedBrush}"
+                                                      VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
                             <Button Style="{StaticResource FlyoutFlatRowButtonStyle}"
                                     Command="{Binding OpenBackupManagerCommand}">
                                 <Grid>
@@ -963,6 +1292,50 @@
                                             <TextBlock Text="{x:Static res:Strings.Tray_ToolRestartAsAdmin}" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Button>
+
+                                    <!-- Remote-Delivered Dynamic Tool Menu Items (TrayTools placement) -->
+                                    <ItemsControl ItemsSource="{Binding PromoterToolMenus}"
+                                                  Visibility="{Binding HasPromoterToolMenus, Converter={StaticResource BoolToVis}}"
+                                                  Margin="0,4,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource FlyoutCompactRowButtonStyle}"
+                                                        ToolTip="{Binding Subtitle}"
+                                                        Command="{Binding DataContext.ExecutePromoterActionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding Action}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="20" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0"
+                                                                   FontFamily="{StaticResource FluentIconFont}"
+                                                                   Text="{Binding IconGlyph}"
+                                                                   FontSize="11.5"
+                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                   VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1"
+                                                                   Text="{Binding Title}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center" />
+                                                        <Border Grid.Column="2"
+                                                                Visibility="{Binding HasBadge, Converter={StaticResource BoolToVis}}"
+                                                                Background="{DynamicResource AccentSubtleFillBrush}"
+                                                                CornerRadius="3"
+                                                                Padding="4,1"
+                                                                Margin="6,0,0,0"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding BadgeText}"
+                                                                       FontSize="9"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource AccentTextBrush}" />
+                                                        </Border>
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

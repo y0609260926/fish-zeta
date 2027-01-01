@@ -6,6 +6,9 @@ using Fish.Precursor.Kernel.Engine;
 using Fish.Precursor.Kernel.Location;
 using Fish.Precursor.Kernel.Network;
 using Fish.Precursor.Kernel.Weather;
+using Fish.Precursor.Promoter.Contracts;
+using Fish.Precursor.Promoter.Models;
+using Fish.Precursor.Promoter.Services;
 using FishZeta.Interop;
 using FishZeta.Messages;
 using FishZeta.Models;
@@ -258,6 +261,24 @@ public partial class App : System.Windows.Application
         services.AddSingleton<ShellChangeNotifyService>();
         services.AddSingleton<DiagnosticsExportService>();
         services.AddSingleton<IUpdateService, UpdateService>();
+        services.AddSingleton<IPromoterService>(sp =>
+        {
+            var versionInfo = AppVersionInfo.FromAssembly();
+            var options = new PromoterOptions
+            {
+                FeedUrl = PromoterOptions.DefaultFeedUrl,
+                CacheDirectory = AppPaths.PromoterCacheDirectory,
+                UserAgent = $"FishZeta/{versionInfo.DisplayText}"
+            };
+
+            return new PrecursorPromoterService(
+                options: options,
+                defaultContextFactory: () => new PromoterClientContext(
+                    AppVersion: versionInfo.DisplayVersion,
+                    BuildVersion: versionInfo.BuildVersion,
+                    Locale: CultureInfo.CurrentUICulture.Name),
+                logger: sp.GetRequiredService<ILogger<PrecursorPromoterService>>());
+        });
         services.AddSingleton<IWindowFactory, WindowFactory>();
         services.AddSingleton<IToastNotificationService, ToastNotificationService>();
         services.AddSingleton<SingleInstanceIpcService>();

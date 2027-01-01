@@ -206,6 +206,9 @@ public sealed class AppConfig
     public bool AutoCheckUpdatesEnabled { get; set; } = true;
     public DateTimeOffset? LastUpdateCheckUtc { get; set; }
     public string? CustomUpdateFeedUrl { get; set; }
+    public bool EnableRemotePromotions { get; set; } = true;
+    public DateTimeOffset? LastPromoterSyncUtc { get; set; }
+    public string? CustomPromoterFeedUrl { get; set; }
 
     public List<FenceModel> Fences { get; set; } = [];
     public List<WidgetInstanceConfig> Widgets { get; set; } = [];
@@ -230,6 +233,7 @@ public sealed class AppConfig
         clone.NativeHiddenAttributes = new(StringComparer.OrdinalIgnoreCase);
         clone.NativeIconPositions = new(StringComparer.OrdinalIgnoreCase);
         clone.LastUpdateCheckUtc = null;
+        clone.LastPromoterSyncUtc = null;
         return clone;
     }
 }

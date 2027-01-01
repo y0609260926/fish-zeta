@@ -18,4 +18,5 @@ internal static class AppPaths
     public static string UpdatesDirectory => Path.Combine(DataRoot, "Updates");
     public static string VaultDirectory => Path.Combine(DataRoot, "Vault");
     public static string WidgetCacheDirectory => Path.Combine(DataRoot, "WidgetCache");
+    public static string PromoterCacheDirectory => Path.Combine(DataRoot, "Promoter");
 }

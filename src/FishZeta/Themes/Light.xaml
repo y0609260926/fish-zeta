@@ -45,6 +45,19 @@
     <SolidColorBrush x:Key="InputBottomBorderBrush" Color="#8A000000" po:Freeze="True" />
     <SolidColorBrush x:Key="InputHoverBorderBrush" Color="#3D000000" po:Freeze="True" />
 
+    <!-- Precision Soft-Square Toggle Switch -->
+    <SolidColorBrush x:Key="SwitchTrackOffBgBrush" Color="#22000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchTrackOffHoverBgBrush" Color="#2E000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchTrackOffBorderBrush" Color="#22000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchTrackOffHoverBorderBrush" Color="#36000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchTrackInnerShadowBrush" Color="#16000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchThumbOffBgBrush" Color="#FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchThumbOffHoverBgBrush" Color="#FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchThumbOnBgBrush" Color="#FFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchThumbBorderBrush" Color="#1A000000" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchThumbHighlightBrush" Color="#CCFFFFFF" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchThumbGripOffBrush" Color="#38000000" po:Freeze="True" />
+
     <!-- Typography -->
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#EB000000" po:Freeze="True" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#AD000000" po:Freeze="True" />
@@ -60,6 +73,7 @@
     <SolidColorBrush x:Key="AccentSubtleFillBrush" Color="#26005FB8" po:Freeze="True" />
     <SolidColorBrush x:Key="AccentSubtleHoverFillBrush" Color="#38005FB8" po:Freeze="True" />
     <SolidColorBrush x:Key="AccentSubtleBorderBrush" Color="#75005FB8" po:Freeze="True" />
+    <SolidColorBrush x:Key="SwitchThumbGripOnBrush" Color="#005FB8" po:Freeze="True" />
 
     <!-- Semantic Status Brushes (WinUI 3 Light) -->
     <SolidColorBrush x:Key="StatusSuccessOnAccentBrush" Color="#FFFFFF" po:Freeze="True" />

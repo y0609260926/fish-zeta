@@ -214,4 +214,111 @@ public sealed class SpringMotionTests
 
         Assert.Null(threadEx);
     }
+
+    [Fact]
+    public void SwitchStyles_DarkAndLightThemes_DefineAllFrozenSwitchTokens()
+    {
+        string[] requiredKeys =
+        [
+            "SwitchTrackOffBgBrush",
+            "SwitchTrackOffHoverBgBrush",
+            "SwitchTrackOffBorderBrush",
+            "SwitchTrackOffHoverBorderBrush",
+            "SwitchTrackInnerShadowBrush",
+            "SwitchThumbOffBgBrush",
+            "SwitchThumbOffHoverBgBrush",
+            "SwitchThumbOnBgBrush",
+            "SwitchThumbBorderBrush",
+            "SwitchThumbHighlightBrush",
+            "SwitchThumbGripOffBrush",
+            "SwitchThumbGripOnBrush"
+        ];
+
+        RunOnStaThread(() =>
+        {
+            foreach (var themeUri in new[] { "/FishZeta;component/Themes/Dark.xaml", "/FishZeta;component/Themes/Light.xaml" })
+            {
+                var dict = Assert.IsType<System.Windows.ResourceDictionary>(
+                    System.Windows.Application.LoadComponent(new Uri(themeUri, UriKind.Relative)));
+
+                foreach (var key in requiredKeys)
+                {
+                    Assert.True(dict.Contains(key), $"Missing '{key}' in {themeUri}");
+                    var brush = Assert.IsType<System.Windows.Media.SolidColorBrush>(dict[key]);
+                    Assert.True(brush.IsFrozen, $"Expected frozen brush for '{key}' in {themeUri}");
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public void SwitchStyles_MainAndWidgetTemplates_ApplyAndSyncKnobTravel()
+    {
+        RunOnStaThread(() =>
+        {
+            var mainControls = Assert.IsType<System.Windows.ResourceDictionary>(
+                System.Windows.Application.LoadComponent(new Uri("/FishZeta;component/Themes/Controls.xaml", UriKind.Relative)));
+
+            var pillStyle = Assert.IsType<System.Windows.Style>(mainControls["FluentPillSwitchStyle"]);
+            var boundToggle = new BoundToggleButton { Style = pillStyle };
+            Assert.True(boundToggle.ApplyTemplate());
+            Assert.Equal(16.0, FluentMotion.GetToggleKnobTravel(boundToggle));
+            AssertSwitchTemplatePartsAndSync(boundToggle, expectedTravel: 16.0, syncAction: tb => FluentMotion.SyncToggleKnob(tb, animate: false));
+
+            var checkBoxStyle = Assert.IsType<System.Windows.Style>(mainControls["FluentCheckBoxSwitchStyle"]);
+            var checkBox = new System.Windows.Controls.CheckBox { Style = checkBoxStyle };
+            Assert.True(checkBox.ApplyTemplate());
+            Assert.Equal(16.0, FluentMotion.GetToggleKnobTravel(checkBox));
+            AssertSwitchTemplatePartsAndSync(checkBox, expectedTravel: 16.0, syncAction: tb => FluentMotion.SyncToggleKnob(tb, animate: false));
+
+            var widgetResources = Assert.IsType<System.Windows.ResourceDictionary>(
+                System.Windows.Application.LoadComponent(new Uri("/Fish.Precursor.EngineRender;component/Views/WidgetSharedResources.xaml", UriKind.Relative)));
+
+            var widgetStyle = Assert.IsType<System.Windows.Style>(widgetResources["WidgetPillSwitchStyle"]);
+            var widgetToggle = new System.Windows.Controls.Primitives.ToggleButton { Style = widgetStyle };
+            Assert.True(widgetToggle.ApplyTemplate());
+            Assert.Equal(14.0, Fish.Precursor.EngineRender.Views.WidgetMotion.GetToggleKnobTravel(widgetToggle));
+            AssertSwitchTemplatePartsAndSync(widgetToggle, expectedTravel: 14.0, syncAction: tb => Fish.Precursor.EngineRender.Views.WidgetMotion.SyncToggleKnob(tb, animate: false));
+        });
+    }
+
+    private static void AssertSwitchTemplatePartsAndSync(
+        System.Windows.Controls.Primitives.ToggleButton tb,
+        double expectedTravel,
+        Action<System.Windows.Controls.Primitives.ToggleButton> syncAction)
+    {
+        var knobTranslate = Assert.IsType<System.Windows.Media.TranslateTransform>(tb.Template.FindName("PART_KnobTranslate", tb));
+        Assert.NotNull(tb.Template.FindName("KnobStretchBox", tb));
+        Assert.NotNull(tb.Template.FindName("Knob", tb));
+        Assert.NotNull(tb.Template.FindName("KnobGrip", tb));
+
+        tb.IsChecked = false;
+        syncAction(tb);
+        Assert.Equal(0.0, knobTranslate.X, precision: 3);
+
+        tb.IsChecked = true;
+        syncAction(tb);
+        Assert.Equal(expectedTravel, knobTranslate.X, precision: 3);
+    }
+
+    private static void RunOnStaThread(Action action)
+    {
+        Exception? threadEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(threadEx);
+    }
 }

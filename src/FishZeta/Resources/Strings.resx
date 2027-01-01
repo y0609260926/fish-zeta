@@ -1636,4 +1636,19 @@
   <data name="QuickSearch_BrokenBadge" xml:space="preserve">
     <value>失效</value>
   </data>
+  <data name="Promoter_DismissTooltip" xml:space="preserve">
+    <value>关闭此提示</value>
+  </data>
+  <data name="Promoter_AcknowledgeAction" xml:space="preserve">
+    <value>我已知晓</value>
+  </data>
+  <data name="Promoter_LearnMoreAction" xml:space="preserve">
+    <value>查看详情</value>
+  </data>
+  <data name="Promoter_WarningDialogTitle" xml:space="preserve">
+    <value>重要提示</value>
+  </data>
+  <data name="Promoter_TipDialogTitle" xml:space="preserve">
+    <value>使用提示</value>
+  </data>
 </root>
